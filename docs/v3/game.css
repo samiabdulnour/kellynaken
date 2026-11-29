@@ -9,8 +9,8 @@
   color-scheme:dark;
 }
 /* The font is Pixelify Sans with C, c and Z drawn again so they cannot be read as O, o and 2 (tools/font.py), under its own name. */
-@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Regular.woff2?v=3fbddf57f6) format('woff2');font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Bold.woff2?v=3fbddf57f6) format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Regular.woff2?v=aa6e947187) format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Bold.woff2?v=aa6e947187) format('woff2');font-weight:700;font-style:normal;font-display:swap}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--ink);color:var(--paper);display:grid;place-items:center;overflow:hidden;
@@ -65,6 +65,7 @@ button{font:inherit;color:inherit}
 #ui > .tip{pointer-events:none}
 .tip:empty{display:none}
 .tip.up{inset:4em 0 auto}
+.tip.seek{max-width:calc(100% - 9em)}
 .count{min-width:4em}
 /* Buš: the tip sits low, over the bushes, never over the trees the koalas hide in. The count has a koala in front of
    it (the 'happy' frame of the koala sheet) and jumps when it goes up; the clock blinks red in the last seconds.
@@ -133,7 +134,7 @@ button{font:inherit;color:inherit}
 .pin.below{transform:translate(-50%,.35em)}
 .pin.right{transform:translate(.9em,-155%)}
 .pin.left{transform:translate(calc(-100% - .9em),-155%)}
-.pin.todo{background:var(--yellow)}
+.pin.todo,.pin.gate{background:var(--yellow)}
 .pin.done{background:var(--green);color:var(--paper)}
 .pin.locked,.pin.soon{background:#D8CFC4;color:var(--ink-soft);border-color:var(--ink-soft)}
 @keyframes arrive{from{opacity:0}}
@@ -289,3 +290,30 @@ button{font:inherit;color:inherit}
 .meter.flags{position:relative}
 .meter.flags b{position:absolute;top:-.25em;width:.25em;height:1.25em;margin-left:-.125em;background:var(--paper)}
 .meter.flags b.on{background:var(--red)}
+/* The bag (Batoh): a little backpack in the corner of the maps, the story screen and the lock, with how many things
+   are in it; it pops when a thing lands in it. Opened, a card: the things in it with their names, and below, small
+   and grey, the ones already used (the collection). */
+.bagbtn{position:absolute;right:.5em;bottom:.6em;width:3.25em;height:3.25em;padding:.3em;background:var(--paper);border:.25em solid var(--ink);
+  box-shadow:.25em .25em 0 var(--dim);cursor:pointer;z-index:2}
+.bagbtn.up{top:3.6em;bottom:auto}
+.bagbtn canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+.bagbtn b{position:absolute;left:-.55em;top:-.55em;min-width:1.4em;padding:0 .2em;font-size:.9em;line-height:1.4em;text-align:center;color:var(--paper);background:var(--red);border:.15em solid var(--ink)}
+.bagbtn b:empty{display:none}
+.bagbtn.pop{animation:pop .35s ease-out}
+.card.bag .loot{display:flex;flex-wrap:wrap;justify-content:center;gap:.6em}
+.card.bag .loot i{display:grid;justify-items:center;gap:.2em;font-style:normal;font-size:.85em;max-width:6em}
+.card.bag .loot canvas{image-rendering:pixelated;image-rendering:crisp-edges}
+.card.bag .loot.used canvas{filter:grayscale(1) opacity(.55)}
+.card.bag .small{font-size:.85em;color:var(--ink-soft)}
+.flying.thing{transform-origin:50% 50%;transform:translate(-50%,-50%);z-index:4}
+.flying.thing canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+/* The lock of the new level: what is shut and what it waits for, the things in the bag to choose from (the one chosen
+   lifted, yellow), and the way back to the level where the thing hides when it is not in the bag. */
+.gate{position:absolute;inset:auto 4.4em 4.4em .75em;display:grid;gap:.5em;justify-items:center;text-align:center;padding:.6em .75em;
+  color:var(--ink);background:var(--paper);border:.25em solid var(--ink);box-shadow:.25em .25em 0 var(--dim);font-weight:700}
+.gate p{margin:0}
+.gate .strip{display:flex;flex-wrap:wrap;justify-content:center;gap:.4em}
+.gate .strip[hidden],.gate [hidden]{display:none}
+.gate .slot{padding:.25em;background:#F2E4BE;border:.2em solid var(--ink);cursor:pointer}
+.gate .slot canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+.gate .slot.held{background:var(--yellow);transform:translateY(-.4em);box-shadow:0 .4em 0 var(--dim)}
