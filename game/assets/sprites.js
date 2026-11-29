@@ -1632,5 +1632,117 @@ window.SPRITES = {
         38
       ]
     }
+  },
+  "loot": {
+    "file": "loot.png",
+    "w": 38,
+    "h": 44,
+    "scale": 0.5,
+    "fps": 1,
+    "poses": {
+      "klice": [
+        0
+      ],
+      "vizitka": [
+        1
+      ],
+      "klic": [
+        2
+      ],
+      "listky": [
+        3
+      ],
+      "propustka": [
+        4
+      ],
+      "klicek": [
+        5
+      ],
+      "trsatko": [
+        6
+      ],
+      "letenky": [
+        7
+      ],
+      "prkno": [
+        8
+      ],
+      "dalekohled": [
+        9
+      ],
+      "kruh": [
+        10
+      ],
+      "plany": [
+        11
+      ],
+      "seznam": [
+        12
+      ],
+      "klicbyt": [
+        13
+      ],
+      "stand": [
+        0
+      ]
+    },
+    "sizes": {
+      "klice": [
+        37,
+        39
+      ],
+      "vizitka": [
+        34,
+        28
+      ],
+      "klic": [
+        31,
+        38
+      ],
+      "listky": [
+        38,
+        38
+      ],
+      "propustka": [
+        17,
+        41
+      ],
+      "klicek": [
+        34,
+        33
+      ],
+      "trsatko": [
+        23,
+        26
+      ],
+      "letenky": [
+        38,
+        32
+      ],
+      "prkno": [
+        17,
+        44
+      ],
+      "dalekohled": [
+        35,
+        27
+      ],
+      "kruh": [
+        32,
+        32
+      ],
+      "plany": [
+        36,
+        39
+      ],
+      "seznam": [
+        32,
+        38
+      ],
+      "klicbyt": [
+        29,
+        33
+      ]
+    }
   }
 };

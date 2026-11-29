@@ -430,6 +430,10 @@ OBJECT_ROWS = {                                  # code: (name in the game, what
     'P21': ('band', ['kit1', 'kit2', 'kitjoy']),                                   # Alan at his drum kit: sticks up, sticks down, a cheer (the kit stays put)
     'P23': ('bondi', ['castle', 'castle2', 'rocks', 'esky', 'boards', 'chair', 'umbrella', 'boat']),       # the walk along Bondi Beach: things to climb (a big and a small sandcastle, a lifeguard's high chair, a beach umbrella to bounce on, a washed-up boat)
     'P22': ('bondilife', ['crab1', 'crab2', 'crabhide', 'scrap', 'wave', 'gull', 'gullup', 'gulldown', 'gulldive', 'gullpaper']),   # its crabs (walking, hiding in the sand), a scrap of the message, a wave washing in, and silver gulls
+    # The backpack: the one special thing each level hides, drawn as small icons (shown about 18 pixels tall). The
+    # objects were generated on three pictures (a few twice, keeping the clearer one); each was sampled back onto
+    # its own drawn grid, cleaned of magenta fringe and laid out in one row, already on the 6-pixel grid, as for P21.
+    'P24': ('loot', ['klice', 'vizitka', 'klic', 'listky', 'propustka', 'klicek', 'trsatko', 'letenky', 'prkno', 'dalekohled', 'kruh', 'plany', 'seznam', 'klicbyt']),
 }
 
 
