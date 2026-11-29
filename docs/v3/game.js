@@ -20,7 +20,7 @@
     function take(m) {
       if (m.type === 'state') {
         off = off === null ? m.now - Date.now() : Math.max(off, m.now - Date.now());   // the room's clock, as near as the fastest message shows
-        state = m; save.places = m.save.places; save.album = m.save.album; save.round = m.save.round | 0; save.stars = m.save.stars || {}; write();     // each device remembers too, in case the server forgets
+        state = m; save.places = m.save.places; save.album = m.save.album; save.round = m.save.round | 0; save.stars = m.save.stars || {}; save.things = m.save.things || []; save.used = m.save.used || []; write();     // each device remembers too, in case the server forgets
         hear.state(m);
       } else if (m.type === 'fx') hear.fx(m);
       else if (m.type === 'taken') { leave(); hear.taken(); }
@@ -29,14 +29,14 @@
     // The stream to the server. If it breaks (a tunnel, a sleeping server) it is opened afresh, bringing along what this
     // device remembers, so a server that has just woken up with an empty memory is told how far they had got.
     function listen() {
-      const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {} };
+      const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}) };
       es = new EventSource(`${base}/v2/api/stream?who=${who}&id=${save.id}&save=${encodeURIComponent(JSON.stringify(mine))}`);
       es.onmessage = (e) => { let m = null; try { m = JSON.parse(e.data); } catch (err) {} if (m) take(m); };
       es.onerror = () => { if (!es) return; es.close(); es = null; if (who) again = setTimeout(listen, 1500); };
     }
     function join(w) {
       leave(); who = w;
-      const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {} };
+      const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}) };
       if (solo) {
         const r = Room.create({ world: WORLD, solo: true, open: INSPECT, now: () => Date.now(), emit: (to, m) => { if (to === 'all' || to === who) { const copy = JSON.parse(JSON.stringify(m)); setTimeout(() => { if (room === r) take(copy); }, 0); } } });
         room = r; clearInterval(ticker); ticker = setInterval(() => { if (room === r) r.tick(); }, 250);
@@ -59,28 +59,45 @@
 
   // Who may play what. In the version for trying levels out (v3, window.INSPECT) everything is open.
   const progress = (p) => (st() && st().save.places[p.id]) || { scene: 0, done: false };
-  const isOpen = (p) => { const i = places.indexOf(p); return INSPECT || i === 0 || (i > 0 && progress(places[i - 1]).done); };
-  const todo = (p) => isOpen(p) && !progress(p).done;
-  // A level: done, the one to play next (todo), open to play again or in any order (open), or not yet (locked).
-  const levelState = (p, i) => { const pr = progress(p); return pr.done || i < pr.scene ? 'done' : INSPECT ? 'todo' : isOpen(p) && i === pr.scene ? 'todo' : 'locked'; };
+  // Every level in the order they are played, and what each is now (the room's rule, Room.status): 'done' (won before:
+  // played again whenever they like), 'todo' (the one new level), 'gate' (the new level, locked until the thing found
+  // in the level before it is used on it), 'locked' (later).
+  const LEVELS = Room.chain(WORLD);
+  const states = () => Room.status(WORLD, st() && st().save, INSPECT);
+  const levelOf = (p, i) => LEVELS.find((l) => l.p === p && l.i === i);
+  const levelState = (p, i) => states()[levelOf(p, i).g];
   const fullName = (p) => (p.area ? `${p.name} · ${p.area}` : p.name);
   const inRegion = (r) => places.filter((p) => p.region === r);
-  const regionState = (r) => { const ps = inRegion(r); return ps.some(todo) ? 'todo' : ps.length && ps.every((p) => progress(p).done) ? 'done' : 'locked'; };
+  // A place or a region as one pin: 'todo' when the new level is in it (open, or waiting at its lock), 'done' when
+  // everything in it is won (or some of it, with the new level elsewhere), 'locked' when none of it is reached yet.
+  const groupState = (ps) => {
+    const s8 = states(), mine = LEVELS.filter((l) => ps.includes(l.p)).map((l) => s8[l.g]);
+    if (!mine.length) return 'soon';
+    if (mine.some((x) => x === 'todo' || x === 'gate')) return 'todo';
+    return mine.some((x) => x === 'done') ? 'done' : 'locked';
+  };
+  const regionState = (r) => groupState(inRegion(r));
   const behind = (pin) => (pin.map ? places.filter((p) => WORLD.regions[p.region].up === 'map') : pin.region ? inRegion(pin.region) : (pin.places || []).map((id) => places.find((p) => p.id === id)));
   const later = (pin) => (pin.later || []).map((id) => (WORLD.later || []).find((p) => p.id === id)).filter(Boolean);   // places that open in the future
-  const pinState = (pin) => {
-    const ps = behind(pin);
-    if (!ps.length) return 'soon';
-    if (ps.some(todo)) return 'todo';
-    return ps.some((p) => progress(p).done) ? 'done' : 'locked';
-  };
+  const pinState = (pin) => groupState(behind(pin));
+  // The things in the bag (found, not used yet) and the collection (used on a lock): see WORLD.things.
+  const bag = () => (st() && st().save.things) || [];
+  const usedThings = () => (st() && st().save.used) || [];
+  const haveThing = (id) => bag().includes(id) || usedThings().includes(id);
   // A pin on a flat map: a little flag on a post. Red and bobbing for what is next, green when done, grey when shut.
   const flag = (x, y, state, t) => {
-    const bob = state === 'todo' ? Math.round(Math.sin(t * 5) * 2) : 0, lit = state === 'todo' || state === 'done';
+    const next = state === 'todo' || state === 'gate', bob = next ? Math.round(Math.sin(t * 5) * 2) : 0, lit = next || state === 'done';
     rect(x - 1, y - 2, 2, 6, INK);
     rect(x - 5, y - 12 + bob, 10, 10, INK);
-    rect(x - 4, y - 11 + bob, 8, 8, state === 'done' ? '#1FA463' : state === 'todo' ? '#CC2233' : '#7A6F6A');
+    rect(x - 4, y - 11 + bob, 8, 8, state === 'done' ? '#1FA463' : next ? '#CC2233' : '#7A6F6A');
     rect(x - 2, y - 9 + bob, 4, 4, lit ? '#FFD43A' : '#B8ADA6');
+    if (state === 'gate') padlock(x + 4, y - 1, 1);                                  // waiting at its lock for a thing from the bag
+  };
+  // A little padlock (the lock of the new level, until the thing from the bag opens it): k is its size in pixels a block.
+  const padlock = (x, y, k) => {
+    x = Math.round(x); y = Math.round(y);
+    rect(x - 2 * k, y - 7 * k, 4 * k, 1 * k, INK); rect(x - 3 * k, y - 6 * k, 1 * k, 3 * k, INK); rect(x + 2 * k, y - 6 * k, 1 * k, 3 * k, INK);   // the shackle
+    rect(x - 4 * k, y - 3 * k, 8 * k, 6 * k, INK); rect(x - 3 * k, y - 2 * k, 6 * k, 4 * k, '#FFD43A'); rect(x - 1 * k, y - 1 * k, 2 * k, 2 * k, INK);
   };
   const pinAt = ([x, y]) => `left:${(x / W) * 100}%;top:${(y / H) * 100}%`;    // a name next to its pin, in the UI layer
   // Praise in big letters across the middle of the screen for a moment ("Perfektní!"), or a little "+1" rising from a
@@ -113,22 +130,172 @@
     if (K.has('things', k)) K.figure('things', x + 13 * (flip ? -1 : 1), footY, k, 0, flip, w === 'ken' ? 0.5 : 0.45);
   };
 
+  // ---- the things to find (WORLD.things) and the bag they go into ----
+  // A thing on the picture, its middle at x, y, about px pixels tall (the 'loot' sheet); until its picture has come,
+  // a little parcel tied with a red ribbon.
+  const thingAt = (id, x, y, px) => {
+    const sp = K.sprites.loot, sz = sp && sp.sizes && sp.sizes[id];
+    if (sz && K.has('loot', id)) { const k = px / Math.max(sz[0], sz[1]); return K.figure('loot', x, y + Math.round((sz[1] * k) / 2), id, 0, false, k); }   // fitted into a px square, so a long board and a round pick look as big
+    x = Math.round(x); y = Math.round(y);
+    rect(x - 5, y - 5, 10, 10, INK); rect(x - 4, y - 4, 8, 8, '#D9A441'); rect(x - 1, y - 4, 2, 8, '#CC2233'); rect(x - 4, y - 1, 8, 2, '#CC2233');
+  };
+  // A glint over a thing still to find: a little four-pointed star that grows and goes, every `every` seconds.
+  const glint = (x, y, t, every) => {
+    const u = (t % every) / 0.5; if (u > 1) return;
+    const r = Math.round(Math.sin(u * Math.PI) * 4); x = Math.round(x); y = Math.round(y);
+    rect(x - r, y, 2 * r + 1, 1, '#FFF8E7'); rect(x, y - r, 1, 2 * r + 1, '#FFF8E7'); if (r > 1) rect(x - 1, y - 1, 3, 3, '#FFD43A');
+  };
+  let lootImg = null;
+  // The same thing as a little picture in the HTML (the bag, the lock): a canvas `em` tall.
+  const thingIcon = (id, em) => {
+    const c = document.createElement('canvas'), sp = K.sprites.loot, sz = sp && sp.sizes && sp.sizes[id];
+    if (!sz) { c.width = c.height = 10; const g = c.getContext('2d'); g.fillStyle = INK; g.fillRect(0, 0, 10, 10); g.fillStyle = '#D9A441'; g.fillRect(1, 1, 8, 8); g.fillStyle = '#CC2233'; g.fillRect(4, 1, 2, 8); g.fillRect(1, 4, 8, 2); }
+    else {
+      const [w, h] = sz, f = sp.poses[id][0]; c.width = w; c.height = h;
+      if (!lootImg) { lootImg = new Image(); lootImg.src = K.asset(`assets/sprites/${sp.file}`); }
+      const put = () => c.getContext('2d').drawImage(lootImg, f * sp.w + Math.floor((sp.w - w) / 2), sp.h - h, w, h, 0, 0, w, h);
+      if (lootImg.complete && lootImg.naturalWidth) put(); else lootImg.addEventListener('load', put, { once: true });
+    }
+    const k = em / Math.max(c.width, c.height); c.style.width = `${c.width * k}em`; c.style.height = `${c.height * k}em`;
+    return c;
+  };
+  const thingName = (id) => (WORLD.things[id] || { name: id }).name;
+  // Where a thing is to be found: the level it hides in (its scene's `thing`).
+  const thingHome = (id) => LEVELS.find((l) => l.sc.thing && l.sc.thing.id === id);
+  // The bag, a button in the corner of the maps and the lock: a little backpack with how many things are in it.
+  const BAG = ['..####..', '.#....#.', '########', '#oooooo#', '#o####o#', '#o#yy#o#', '#oooooo#', '########'];
+  function bagButton() {
+    const b = add(`<button class="bagbtn" aria-label="Batoh"><b></b></button>`), c = document.createElement('canvas');
+    c.width = c.height = 8; const g = c.getContext('2d');
+    BAG.forEach((row, y) => [...row].forEach((q, x) => { if (q !== '.') { g.fillStyle = q === '#' ? INK : q === 'y' ? '#FFD43A' : '#C9772F'; g.fillRect(x, y, 1, 1); } }));
+    b.prepend(c);
+    const count = () => { const n = bag().length; b.querySelector('b').textContent = n ? String(n) : ''; };
+    count();
+    b.addEventListener('click', () => { beep(520, 660); openBag(); });
+    return (bagUi = { el: b, count });
+  }
+  let bagUi = null;                                                     // the bag button now on screen, counted again with every change
+  // The bag opened: what is in it, and below, smaller and grey, the things already used on a lock (the collection).
+  function openBag() {
+    K.ui.querySelectorAll('.card.bag').forEach((c) => c.remove());
+    const mine = bag(), used = usedThings(), all = Object.keys(WORLD.things);
+    const card = add(`<div class="card bag"><h2>Batoh</h2>${mine.length ? '<div class="loot"></div>' : '<p>Zatím je prázdný. V každé úrovni se něco schovává: hledejte!</p>'}
+      ${used.length ? `<p class="small">Sbírka: ${used.length} z ${all.length}</p><div class="loot used"></div>` : ''}<button class="btn">Zavřít</button></div>`);
+    const fill = (box, ids, big) => ids.forEach((id) => { const i = document.createElement('i'); i.appendChild(thingIcon(id, big ? 2.2 : 1.4)); if (big) { const n = document.createElement('span'); n.textContent = thingName(id); i.appendChild(n); } box.appendChild(i); });
+    if (mine.length) fill(card.querySelector('.loot'), mine, true);
+    if (used.length) fill(card.querySelector('.loot.used'), used, false);
+    card.querySelector('.btn').addEventListener('click', () => { beep(440); card.remove(); });
+  }
+  // A thing just found flies from where it was (x, y on the picture) up into the bag in the corner.
+  function intoBag(id, x, y) {
+    const box = K.ctx.canvas.getBoundingClientRect(), ui = K.ui.getBoundingClientRect(), target = K.ui.querySelector('.bagbtn');
+    const el = document.createElement('div'); el.className = 'flying thing'; el.appendChild(thingIcon(id, 2.4)); K.ui.appendChild(el);
+    const from = { x: box.left - ui.left + (x / W) * box.width, y: box.top - ui.top + (y / H) * box.height };
+    const to = target ? (() => { const r = target.getBoundingClientRect(); return { x: r.left - ui.left + r.width / 2, y: r.top - ui.top + r.height / 2 }; })() : { x: ui.width - 30, y: 30 };
+    el.style.left = `${from.x}px`; el.style.top = `${from.y}px`;
+    const done = () => { el.remove(); if (target) { target.classList.remove('pop'); void target.offsetWidth; target.classList.add('pop'); } };
+    if (!el.animate) return setTimeout(done, 600);
+    el.animate([{ transform: 'translate(-50%,-50%) scale(1)' }, { transform: 'translate(-50%,-90%) scale(1.8)', offset: 0.35 },
+      { transform: `translate(calc(-50% + ${to.x - from.x}px), calc(-50% + ${to.y - from.y}px)) scale(0.6)` }], { duration: 900, easing: 'ease-in' }).onfinish = done;
+  }
+
+  // ---- the lock of the new level: it waits for the thing found in the level before it. Choose it in the bag, then
+  // tap the lock. Without it, back to that level to find it. ----
+  const Gate = (place, index) => {
+    const l = levelOf(place, index), need = Room.needOf(LEVELS, l.g), from = LEVELS[l.g - 1], info = WORLD.things[need] || { name: need, lock: '' };
+    let t = 0, held = null, shake = -9, opened = -9, sent = false, text = null, strip = null, bagBtn = null;
+    const LX = W / 2, LY = 150;                                          // where the lock hangs on the picture
+    const say = (s) => { if (text) text.textContent = s; };
+    function fillStrip() {
+      if (!strip) return;
+      strip.innerHTML = '';
+      const mine = bag();
+      if (!mine.length) { strip.hidden = true; return; }
+      strip.hidden = false;
+      for (const id of mine) {
+        const b = document.createElement('button'); b.className = 'slot' + (held === id ? ' held' : ''); b.dataset.id = id; b.appendChild(thingIcon(id, 2)); b.setAttribute('aria-label', thingName(id));
+        b.addEventListener('click', () => { beep(660); held = held === id ? null : id; fillStrip(); say(held ? `${thingName(held)}: teď klepni na zámek.` : info.lock); });
+        strip.appendChild(b);
+      }
+    }
+    function hint() {
+      if (bag().includes(need)) return say(`${info.lock} Vyberte něco z batohu a klepněte na zámek.`);
+      say(`${info.lock} Hledejte v úrovni ${from.sc.name}!`);
+    }
+    function useOn() {
+      if (opened > 0) return;
+      if (!held) { beep(180); shake = t; return hint(); }
+      if (held !== need) { beep(220, 160); shake = t; return say('Tohle sem nepasuje. Zkuste něco jiného.'); }
+      beep(523, 659, 784); Net.send({ type: 'use', id: held });
+    }
+    return {
+      enter() {
+        const bar = add(`<div class="bar"><button data-back>&lt; ${esc(WORLD.regions[place.region].name)}</button><span>${esc(l.sc.name)}</span></div>`);
+        bar.querySelector('[data-back]').addEventListener('click', () => { beep(440); Net.send({ type: 'back' }); });
+        const card = add(`<div class="gate"><p></p><div class="strip"></div><button class="btn" data-find hidden></button></div>`);
+        text = card.querySelector('p'); strip = card.querySelector('.strip');
+        const find = card.querySelector('[data-find]');
+        if (!bag().includes(need)) { find.hidden = false; find.textContent = `Hledat: ${from.sc.name}`; find.addEventListener('click', () => { beep(520, 780); Net.send({ type: 'play', place: from.p.id, index: from.i }); }); }
+        bagBtn = bagButton();
+        fillStrip(); hint();
+        draft(l.sc.bg);
+      },
+      sync(s) {
+        if (bagBtn) bagBtn.count();
+        if (held && !bag().includes(held)) held = null;
+        fillStrip();
+        const o = s.opened;
+        if (o && o.key === `${place.id}:${index}` && opened < 0 && Net.now() - o.at < 5000) {      // it opened (here, or on the other phone)
+          opened = t; held = null; fillStrip(); say(`Odemčeno! ${l.sc.name}, jdeme na to!`); beep(784, 988, 1175); cheer('Odemčeno!');
+        }
+        if (opened < 0 && Room.status(WORLD, s.save, INSPECT)[l.g] !== 'gate') { opened = t; say('Odemčeno!'); }
+      },
+      tap(x, y) { if (Math.hypot(x - LX, y - LY) < 30) useOn(); else if (held) { beep(180); say('Klepni přímo na zámek.'); } },
+      update(dt) {
+        t += dt;
+        if (opened > 0 && !sent && t - opened > 1.3) {                       // the lock has sprung open: in they go
+          if (!st().ready) say(`Odemčeno! Čekám na ${heroName(mate())}.`);
+          else { sent = true; Net.send({ type: 'play', place: place.id, index }); }
+        }
+      },
+      draw() {
+        if (!K.picture(l.sc.bg)) return K.background(l.sc.bg);
+        K.background(l.sc.bg, 0, place.look);
+        ctx.fillStyle = 'rgba(26,27,54,0.55)'; ctx.fillRect(0, 0, W, H);                         // the way in is shut: the picture dark behind the lock
+        const sx = t - shake < 0.35 ? Math.round(Math.sin((t - shake) * 60) * 2) : 0, u = opened > 0 ? Math.min(1, (t - opened) / 0.5) : 0;
+        const k = 4, x = LX + sx, y = LY;
+        // the lock: its shackle lifts as it opens, and it falls away
+        const drop = opened > 0 ? Math.max(0, t - opened - 0.5) * 120 : 0;
+        if (drop < H) {
+          rect(x - 2 * k, y - 7 * k - u * 10 + drop, 4 * k, k, INK); rect(x - 3 * k, y - 6 * k - u * 10 + drop, k, 3 * k + u * 10, INK); rect(x + 2 * k, y - 6 * k - u * 10 + drop, k, 3 * k - u * 2 * k, INK);
+          rect(x - 4 * k, y - 3 * k + drop, 8 * k, 6 * k, INK); rect(x - 3 * k, y - 2 * k + drop, 6 * k, 4 * k, opened > 0 ? '#FFE98A' : '#FFD43A'); rect(x - k, y - k + drop, 2 * k, 2 * k, INK);
+        }
+        if (opened < 0) {                                                                         // what it waits for, faint above it (or in the hand, held)
+          ctx.save(); ctx.globalAlpha = held ? 1 : 0.35; thingAt(held || need, x, y - 46 + Math.round(Math.sin(t * 3) * 2), 22); ctx.restore();
+          if (!held) { rect(x - 1, y - 62, 3, 3, '#FFF8E7'); glint(x + 12, y - 52, t, 1.6); }
+        } else for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, r = (t - opened) * 70; if (r < 60) rect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), 2, 2, i % 2 ? '#FFD43A' : '#FFF8E7'); }
+      },
+    };
+  };
+
   // ---- which screen is up: the room says where everyone is, and both devices follow ----
   let shown = null, away = false;               // away: looking at the album, which is one's own business
   const waiting = document.getElementById('wait');
   function route() {
     const s = st(); if (!s) return;
-    const key = s.where.screen === 'scene' ? 'scene:' + s.scene.key : s.where.screen + ':' + (s.where.place || s.where.region || '');
+    const key = s.where.screen === 'scene' ? 'scene:' + s.scene.key : s.where.screen + ':' + (s.where.place || s.where.region || '') + (s.where.screen === 'gate' ? ':' + s.where.index : '');
     if (key !== shown) {
       shown = key; away = false;
       const p = places.find((x) => x.id === s.where.place);
-      go(s.where.screen === 'region' ? Region(s.where.region) : s.where.screen === 'scene' ? Play(p, s.scene) : s.where.screen === 'rescued' ? Rescued(p) : s.where.screen === 'planet' ? Planet : Czechia);
+      go(s.where.screen === 'region' ? Region(s.where.region) : s.where.screen === 'scene' ? Play(p, s.scene) : s.where.screen === 'rescued' ? Rescued(p) : s.where.screen === 'gate' ? Gate(p, s.where.index) : s.where.screen === 'planet' ? Planet : Czechia);
     } else if (!away && K.scene && K.scene.sync) K.scene.sync(s);
+    if (bagUi && bagUi.el.isConnected) bagUi.count();
     waiting.hidden = s.ready;
     waiting.textContent = `Čekám na ${heroName(mate())}. Hraje se ve dvou, každý na svém telefonu.`;
   }
   // The bar along the top of the globe and the map of Czechia: the album, saving, and who is playing.
   function menu(name) {
+    bagButton();
     const bar = add(`<div class="bar"><span>${esc(name)}</span><span><button data-go="album">Album</button><button data-go="save">Uložit</button><button data-go="title">${esc(heroName())}</button></span></div>`);
     bar.addEventListener('click', (e) => {
       const b = e.target.closest('[data-go]'); if (!b) return;
@@ -300,7 +467,7 @@
           const name = pin.region ? WORLD.regions[pin.region].name : laterOf(pin).name;
           add(`<button class="pin ${pin.label || 'below'} ${state(pin)}" data-id="${pin.region || pin.later}" style="${pinAt(pin.at)}">${esc(name)}</button>`).addEventListener('click', () => pick(pin));
         }
-        add(`<p class="tip map">${allDone() ? 'V Česku je hotovo. Další mise čeká ve světě!' : TIP}</p>`);
+        add(`<p class="tip map">${allDone() ? 'Česko máte za sebou. Klepněte na Prahu a hrajte znovu, nebo jeďte do světa.' : TIP}</p>`);
         add(`<button class="btn zoom${allDone() ? ' go' : ''}">Svět &gt;</button>`).addEventListener('click', () => { beep(520, 660); Net.send({ type: 'zoom', to: 'planet' }); });
         draft(M.bg);
       },
@@ -324,13 +491,14 @@
       ...(R.later || []).map((l) => ({ key: l.id, soon: (WORLD.later || []).find((x) => x.id === l.id), at: l.at, label: l.label }))];
     const state = (pin) => (pin.soon ? 'soon' : levelState(pin.p, pin.i));
     // A level not reached yet keeps its name to itself, like the rest of the story.
-    const name = (pin) => (pin.soon ? pin.soon.name : state(pin) === 'locked' ? '???' : pin.sc.name);
+    const name = (pin) => (pin.soon ? pin.soon.name : state(pin) === 'locked' ? '???' : pin.sc.name);   // the new level, even at its lock, has its name
     let t = 0, tip = null;
     const say = (text) => { if (tip) tip.textContent = text; };
     function pick(pin) {
       const st8 = state(pin);
       if (st8 === 'soon') { beep(180); return say(`${fullName(pin.soon)} se teprve otevře.`); }
       if (st8 === 'locked') { beep(180); return say('Tam se dostanete později. Nejdřív to, co svítí červeně.'); }
+      if (st8 === 'gate') { beep(520, 660); return Net.send({ type: 'gate', place: pin.p.id, index: pin.i }); }      // to its lock: a thing from the bag opens it
       if (!st().ready) { beep(180); return say(`Čekám na ${heroName(mate())}.`); }
       beep(520, 780); Net.send({ type: 'play', place: pin.p.id, index: pin.i });
     }
@@ -345,6 +513,7 @@
         t = 0;
         const bar = add(`<div class="bar"><button data-back>&lt; ${esc(up)}</button><span>${esc(R.name)}</span></div>`);
         bar.querySelector('[data-back]').addEventListener('click', () => { beep(440); Net.send({ type: 'back' }); });
+        bagButton();
         const done = inRegion(id).every((p) => progress(p).done);
         tip = add(`<p class="tip map">${INSPECT ? 'Zkušební verze: všechno je odemčené.' : done ? 'Tady je hotovo! Zahrát si můžete cokoli znovu.' : 'Klepni na místo, které svítí červeně.'}</p>`);
         labels();
@@ -366,6 +535,11 @@
     const sc = place.scenes[first.index], who = me();
     let sn = first, was = null, line = -1, box = null, act = null, t = 0, lineAt = 0, go = null, saidAt = 0;   // saidAt: when the line now up appeared
     const nods = { ken: -9, kel: -9 }, heard = {};                    // a hero who taps on (read it) nods: at once on their phone, on the other when the room says so
+    // The thing hidden on this level's picture (its scene's `thing.at`), to find while the story is told: a tap on it
+    // puts it in the bag (on both phones); a tap anywhere else on the picture looks there (a ring) and the story waits.
+    const hid = sc.thing && sc.thing.at ? sc.thing : null, rings = [];
+    let gotAt = haveThing(hid ? hid.id : '') ? -1 : 0, bagBtn = null;               // gotAt: when it was found here (0: not yet, -1: had it already)
+    let seek = null; const seekAfter = LEVELS.findIndex((l) => l.sc === sc) === 0 ? 4 : 12;   // a word for whoever has not spotted it yet: soon on the very first level, later after that
     // For the story screen (draw): the lines on which a grown-up shows something (their act: Sami holds out his plans,
     // Žofia points at the kerb, Alan plays, Mamka reads out the jobs), and Žofia's line giving out the crane jobs.
     const SHOWS = /^(Navrhl jsem|Seznam máte|V Sydney lidi|Nejdřív zkouška|Trefujte noty|Bubny nechte mně|Naše písnička|Umýt, ostříhat)/;
@@ -402,6 +576,9 @@
       if (sn.phase === 'play' && !act) act = { run: Runner, platform: Platform, drums: Drums, shoot: Shoot, echo: Echo, find: Find, salon: Salon, memory: Memory, rescue: Rescue, tower: Tower, flat: Flat }[sc.play](sc, place, sn);
       if (act) act.sync(sn);
       if (act && (sn.phase === 'won' || sn.phase === 'lost') && was !== sn.phase) act.over(sn.phase === 'won');
+      if (sn.phase === 'won' && was !== 'won' && was !== null && sc.thing && sc.thing.win) {          // a thing that comes with the win: off into the bag
+        const id = sc.thing.id; setTimeout(() => { if (K.scene && K.scene.act === act) { beep(784, 988, 1319); intoBag(id, W / 2, 150); } }, 1400);
+      }
       const held = K.ui.querySelector('.card.pause');
       if (sn.paused && sn.phase === 'play' && !held) {                                    // paused, by either of them: both see it
         const by = sn.pausedBy && sn.pausedBy !== who && mateHere() ? `${heroName(sn.pausedBy)} dal${sn.pausedBy === 'kel' ? 'a' : ''} pauzu.` : 'Hra stojí.';
@@ -410,24 +587,47 @@
       } else if (held && (!sn.paused || sn.phase !== 'play')) held.remove();
       was = sn.phase; line = sn.line;
     }
+    // The thing found: it pops and flies into the bag (here, or when the room says the other one found it).
+    function found(mine) {
+      gotAt = t || 0.01; if (seek) { seek.remove(); seek = null; }
+      if (mine) Net.send({ type: 'thing', id: hid.id });
+      beep(784, 988, 1319); cheer(`${thingName(hid.id)}!`);
+      intoBag(hid.id, hid.at[0], hid.at[1]);
+    }
     return {
       music: sc.music,                                                  // the level's own tune, if it has one (world.js)
       enter() {
         const bar = add(`<div class="bar"><button data-back>&lt; ${esc(WORLD.regions[place.region].name)}</button><span>${esc(sc.name)}</span></div>`);
         bar.querySelector('[data-back]').addEventListener('click', () => Net.send({ type: 'back' }));
+        if (sn.phase === 'talk') { bagBtn = bagButton(); bagBtn.el.classList.add('up'); }               // up in the corner, clear of the story's box
         draft(sc.bg);
         paint();
       },
-      sync(s) { sn = s.scene; paint(); },
+      sync(s) {
+        sn = s.scene; paint();
+        if (bagBtn && sn.phase !== 'talk') { bagBtn.el.remove(); bagBtn = null; }
+        if (bagBtn) bagBtn.count();
+        if (hid && gotAt === 0 && haveThing(hid.id)) found(false);                      // the other one found it
+      },
       fx(m) { if (act && act.fx) act.fx(m); },
       leave() { if (act && act.leave) act.leave(); },                                    // a game with sounds of its own still to come stops them
       get act() { return act; },
       down(x, y, id) { if (act && sn.phase === 'play' && !sn.paused) act.down(x, y, id); },      // games answer the moment a finger lands, not when it lifts
       move(x, y, dx, id) { if (act && act.move && !sn.paused) act.move(x, y, dx, id); },
       up(x, y, tapped, id) { if (act && act.up) act.up(x, y, tapped, id); },                   // always heard, paused or not: whatever is held is let go
-      tap(x, y) { if (act && act.tap) { if (!sn.paused) act.tap(x, y); } else if (!act && box) box.click(); },
+      tap(x, y) {
+        if (act && act.tap) { if (!sn.paused) act.tap(x, y); return; }
+        if (act || !box) return;
+        if (hid && gotAt === 0) {                                                       // looking for the thing on the picture
+          if (Math.hypot(x - hid.at[0], y - hid.at[1]) < 16) return found(true);
+          beep(300); rings.push({ x, y, at: t }); return;
+        }
+        box.click();
+      },
       update(dt) {
         t += dt; if (act && !sn.paused) act.update(dt);                                   // paused: everything stands still
+        if (hid && gotAt === 0 && !act && sn.phase === 'talk' && !sc.talk[sn.line][3] && t > seekAfter && !seek) seek = add('<p class="tip up seek">Něco se tu leskne. Najdi to a klepni na to!</p>');
+        else if (seek && (act || sn.phase !== 'talk' || sc.talk[sn.line][3])) { seek.remove(); seek = null; }
         K.hush(!!sn.paused && sn.phase === 'play');                                       // and the music goes quiet
         if (act && sn.phase === 'play' && !sn.paused) {                                  // 2, 1, Start! while the game gets going
           const c = (sn.startAt - Net.now()) / 1000;
@@ -442,6 +642,8 @@
         if (sc.bg && !K.picture(sc.bg)) return K.background(sc.bg);         // the level's picture is still on its way: only the loading dots
         if (act) return act.draw();
         K.background(sc.bg, 0, place.look);
+        if (hid && gotAt === 0) { thingAt(hid.id, hid.at[0], hid.at[1], hid.px || 12); glint(hid.at[0] + 4, hid.at[1] - 5, t + 0.7, t > 10 ? 1.4 : 2.6); }   // the longer they look, the more it twinkles
+        for (const r of rings) { const u = (t - r.at) / 0.4; if (u < 1) { const k = Math.round(4 + u * 8); ctx.strokeStyle = `rgba(255,248,231,${1 - u})`; ctx.lineWidth = 1; ctx.strokeRect(Math.round(r.x - k) + 0.5, Math.round(r.y - k) + 0.5, 2 * k, 2 * k); } }
         const gy = (sc.ground || GROUND) - 10;                                // a little further back, clear of the speech box
         const rock = sc.play === 'rescue' && sc.rescue.land;
         // Every new line (the room's, so both phones at once): a grown-up who speaks faces us ('front'), bobbing 1 px every
@@ -535,8 +737,9 @@
       end(won, title, text) {
         tip.remove(); quit.remove(); K.ui.querySelectorAll('.pad, .card.pause').forEach((p) => p.remove());
         const stars = won && st() && st().scene && st().scene.stars;                       // how well it went, from the room
-        const card = add(`<div class="card"><h2>${esc(title)}</h2>${stars ? `<p class="stars" aria-label="${stars} ${stars === 1 ? 'hvězda' : 'hvězdy'} ze 3">${starText(stars)}</p>` : ''}<p>${esc(text)}</p>${won ? '<p class="saved">✓ Uloženo</p>' : ''}<div class="two"><button class="btn" data-a="${won ? 'cont' : 'retry'}">${won ? 'Dál' : 'Znovu'}</button>${won ? '' : '<button class="btn" data-a="map">Mapa</button>'}</div></div>`);
-        card.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b) return; beep(520, 660); Net.send({ type: b.dataset.a === 'map' ? 'back' : b.dataset.a }); });
+        const card = add(`<div class="card"><h2>${esc(title)}</h2>${stars ? `<p class="stars" aria-label="${stars} ${stars === 1 ? 'hvězda' : 'hvězdy'} ze 3">${starText(stars)}</p>` : ''}<p>${esc(text)}</p>${won ? '<p class="saved">✓ Uloženo</p>' : ''}<div class="two"><button class="btn" data-a="${won ? 'cont' : 'retry'}">${won ? 'Dál' : 'Znovu'}</button><button class="btn" data-a="map">Mapa</button></div></div>`);   // Dál: straight on to the next level (or its lock)
+        const shownAt = Date.now();                                                         // a finger still tapping away at the game does not press Dál by accident
+        card.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || Date.now() - shownAt < 700) return; beep(520, 660); Net.send({ type: b.dataset.a === 'map' ? 'back' : b.dataset.a }); });
         beep(...(won ? [520, 660, 780, 1040] : [220, 160]));
       },
     };
@@ -623,6 +826,9 @@
     const dims = (kind) => { if (kind === 'scrap') return SCRAP; const [sheet, k] = PIECE[kind], sz = art(sheet, kind) || [40, 40]; return { w: Math.round(sz[0] * k), h: Math.round(sz[1] * k), k, sheet }; };
     const named = (kind) => PIECE[kind][2];
     const taken = new Set(), seen = new Set(sn.got || []);    // taken: found on this phone (the room hears of it a moment later); seen: shown as found
+    // The thing of this walk (its scene's `thing.path` [x, height]): lying on the way, walked or jumped into, into the bag.
+    const TH = sc.thing && sc.thing.path ? sc.thing : null;
+    let thingGot = TH ? haveThing(TH.id) : true;
     // cfg.later: a piece that a neighbour puts out only once another is found; until then it is not on the kerb.
     const LATER = cfg.later || {}, there = (it) => !LATER[it.kind] || pieces.some((o) => o.kind === LATER[it.kind] && found(o));
     // Acting it out (see acting()), for each of them: the act a press started ({ name, at, ... }), when they last did
@@ -957,6 +1163,11 @@
         const g = carrying(it);
         if (g && Math.abs(g.x - m.x) < 10 + HALF - 2 && g.y - 8 < m.y + TALL && g.y + 8 > m.y) { letGo(it, g); const d = g.x < m.x ? -1 : 1; m.act = { name: 'swat', at: s.t, dir: d }; tell('swat', { d }); }   // swiped at, where it is
       }
+      if (!thingGot && haveThing(TH.id)) thingGot = true;                                     // the other one got there first
+      if (!thingGot && Math.abs(TH.path[0] - m.x) < 12 && TH.path[1] + 26 > m.y && TH.path[1] - 8 < m.y + TALL) {     // walked into, or caught on a low jump over it
+        thingGot = true; Net.send({ type: 'thing', id: TH.id }); beep(784, 988, 1319); cheer(`${thingName(TH.id)}!`);
+        intoBag(TH.id, clamp(TH.path[0] - s.cam, 10, W - 10), GY - TH.path[1] - 8);
+      }
       for (const it of L.items) {
         if (pieces.includes(it) || it.kind === 'scrap') continue;
         if (it.kind === 'pickup' ? live.picked || !sc.pickup : live.got.includes(it.id)) continue;
@@ -1124,6 +1335,7 @@
         if (cfg.gate === 'flat') tower(X(L.goal), tt); else if (cfg.gate === 'bottle') bottleGoal(X, Y, tt); else gate(cfg.gate, X(L.goal + 12));
         for (const it of pieces) if (!found(it) && there(it)) piece(it, X(it.x), Y(it.h), tt);
         for (const it of scraps) scrapDraw(it, X, Y, tt);
+        if (!thingGot && !haveThing(TH.id)) { const x = X(TH.path[0]), y = Y(TH.path[1]) - 8 - Math.round(Math.sin(tt * 3) * 2); if (x > -12 && x < W + 12) { thingAt(TH.id, x, y, 14); glint(x + 5, y - 6, tt, 1.8); } }   // the thing to find, on the way
         for (const it of L.items) {
           if (pieces.includes(it) || it.kind === 'scrap') continue;
           if (it.kind === 'pickup' ? live.picked || !sc.pickup : live.got.includes(it.id)) continue;
@@ -6541,17 +6753,17 @@
   // copy. The save code carries it to another phone or browser: how many levels are done (they are played in
   // order), as the word of the last one won and four digits that check it, e.g. KOALA-4721. Nothing is kept on the
   // server for it, so it works even after the server has forgotten everything.
-  const LEVELS = places.flatMap((p) => p.scenes);
+  const SCENES = places.flatMap((p) => p.scenes);
   const levelsDone = () => {
     let n = 0;
     for (const p of places) { const pr = progress(p); if (pr.done) { n += p.scenes.length; continue; } n += Math.min(pr.scene | 0, p.scenes.length); break; }
     return n;
   };
   const digits = (n) => String((n * 1543 + 2718) % 10000).padStart(4, '0');
-  const codeOf = (n) => `${n ? LEVELS[n - 1].code || 'MISE' : 'START'}-${digits(n)}`;
+  const codeOf = (n) => `${n ? SCENES[n - 1].code || 'MISE' : 'START'}-${digits(n)}`;
   const fromCode = (text) => {
     const d = (String(text).match(/\d/g) || []).join('');
-    for (let n = 0; d.length === 4 && n <= LEVELS.length; n++) if (digits(n) === d) return n;
+    for (let n = 0; d.length === 4 && n <= SCENES.length; n++) if (digits(n) === d) return n;
     return null;
   };
   const progressFor = (n) => Object.fromEntries(places.map((p) => { const k = Math.min(p.scenes.length, n); n -= k; return [p.id, { scene: k, done: k === p.scenes.length }]; }));
@@ -6574,10 +6786,10 @@
         e.preventDefault();
         const field = box.querySelector('input'), n = fromCode(field.value), had = levelsDone();
         if (n === null) { beep(180); note.textContent = 'Tenhle kód neznám. Zkontrolujte čtyři čísla.'; return; }
-        if (n <= had) { beep(180); note.textContent = 'Tady už jste stejně daleko, nebo dál.'; return; }
+        if (n <= had) { beep(180); note.textContent = 'Tady už jste stejně daleko, nebo dál. Odehrané úrovně si zahrajete znovu: klepněte na ně na mapě.'; return; }
         beep(520, 660, 780); field.value = '';
         Net.send({ type: 'load', places: progressFor(n) });
-        note.textContent = `Načteno! ${n < LEVELS.length ? `Pokračujete: ${LEVELS[n].name}.` : 'Všechno je hotové.'}`;
+        note.textContent = `Načteno! ${n < SCENES.length ? `Pokračujete: ${SCENES[n].name}.` : 'Všechno je hotové.'}`;
         setTimeout(show, 600);
       });
       box.querySelector('[data-new]').addEventListener('click', () => {

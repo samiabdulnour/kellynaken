@@ -58,6 +58,27 @@ window.WORLD = {
     drumstick: { name: 'Palička', art: ['strahov', 'sticks'], use: 'hit', dash: 'Palička! Chvíli praštíš do všeho, co ti stojí v cestě.', shot: 'Palička! Každá rána je dvojitá.', drums: 'Alan má paličku! Každá trefa dvakrát.' },
     boomerang: { name: 'Bumerang', art: ['aussie', 'boomerang'], use: 'throw', dash: 'Bumerang! Klepni na Hoď.', shot: 'Bumerang! Každá rána se vrací.' },
   },
+  // The things to find, as in the Polda games: one in every level but the last, kept in the bag. Each opens the level
+  // after the one it is found in: that level waits at its lock (`lock` says what is shut) until the thing is taken out
+  // of the bag and used on it. A level says where its thing is (`thing` in its scene): `at` [x, y] hidden somewhere
+  // on its picture before it starts (tap it), `path` [x, y] lying on the way in a walk (walk into it), or `win`: it
+  // comes with winning (the key under the last pair). The pictures are the 'loot' sheet (art/source/objects/P24).
+  things: {
+    klice: { name: 'Klíče od domu', lock: 'Dveře z domu jsou zamčené. Čím je otevřete?' },
+    vizitka: { name: 'Vizitka kadeřnictví', lock: 'Kde je to kadeřnictví? Bez adresy ho nenajdete.' },
+    klic: { name: 'Klíč od salonu', lock: 'Dveře salonu jsou zamčené.' },
+    listky: { name: 'Vstupenky na koncert', lock: 'Na Strahov na koncert pustí jen se vstupenkou.' },
+    propustka: { name: 'Propustka', lock: 'Brána stadionu je zavřená. Bez propustky ani krok.' },
+    klicek: { name: 'Klíček od zkušebny', lock: 'Zkušebna je zamčená.' },
+    trsatko: { name: 'Trsátko', lock: 'Kendrick nemá čím hrát na kytaru.' },
+    letenky: { name: 'Letenky do Austrálie', lock: 'Do Austrálie se letí letadlem. Kde máte letenky?' },
+    prkno: { name: 'Surfové prkno', lock: 'Na vlny se bez prkna nedá.' },
+    dalekohled: { name: 'Dalekohled', lock: 'Koaly sedí vysoko ve stromech. Bez dalekohledu je neuvidíte.' },
+    kruh: { name: 'Záchranný kruh', lock: 'K útesu se bez záchranného kruhu nevydávejte.' },
+    plany: { name: 'Plány domu', lock: 'Jak má ten dům vypadat? Chybí plány.' },
+    seznam: { name: 'Seznam nábytku', lock: 'Co všechno do bytu potřebujete? Chybí seznam.' },
+    klicbyt: { name: 'Klíč od bytu', lock: 'Byt je zamčený.' },
+  },
   // Czechia, close up: Prague under the glass (tapping anywhere on the glass opens it), and Ostrov.
   map: {
     bg: 'czech-map', name: 'Česko',
@@ -98,7 +119,7 @@ window.WORLD = {
       saves: [],
       look: { sky: '#8FD3F4', far: '#F2C078', far2: '#E7A6B5', ground: '#A39B96', line: '#7A6F6A' },
       scenes: [
-        { id: 'praha-home', name: 'Doma', at: [22, 234], label: 'below', bg: 'praha-home', play: 'shoot', code: 'ZAMEK',
+        { id: 'praha-home', name: 'Doma', at: [22, 234], label: 'below', bg: 'praha-home', play: 'shoot', code: 'ZAMEK', thing: { id: 'klice', at: [166, 122] },
           shoot: { need: 16, every: 1.5, fast: 1.0, stay: 3.4, sway: 2, gold: [96, 104], target: 'zámek',   // padlocks on the lamp, the three portraits, the shelves and baskets, the sofa, the TV and its cabinet
             spots: [[96, 30], [60, 76], [94, 76], [128, 76], [9, 46], [8, 112], [70, 138], [126, 142], [176, 110], [168, 42], [180, 74], [178, 162]] },
           talk: [['', 'Doma je divné ticho. Někdo tu chybí…'], ['', 'A někdo vás zamkl! Na dveřích, na skříních, všude visí zámky.'], ['hero', 'Ty zámky sestřelím!']] },
@@ -106,7 +127,7 @@ window.WORLD = {
         // blocks [x, width, height, kind] stand on the pavement and can be climbed; foes [kind, from, to, height,
         // speed, every]; items [kind, x, height]. Heights are above the pavement, in game pixels. Flyers swoop 12 up and
         // down, and fly 60 above whatever is under them: they only catch someone who jumps into them.
-        { id: 'praha-street', name: 'Ulice', at: [52, 250], label: 'right', bg: 'praha-street', scroll: true, play: 'platform', music: 'street', code: 'HOLUB',
+        { id: 'praha-street', name: 'Ulice', at: [52, 250], label: 'right', bg: 'praha-street', scroll: true, play: 'platform', music: 'street', code: 'HOLUB', thing: { id: 'vizitka', path: [2040, 4] },
           platform: { length: 2640, goal: 2552, gate: 'salon',
             // parked cars 24 high, a bench seat 13, a waste container 28, a brick wall 26 (the pictures in tools/sprites.py, P17)
             blocks: [[170, 40, 13, 'bench'], [330, 30, 28, 'bin'], [460, 50, 24, 'car1'], [610, 60, 24, 'car2'],
@@ -136,11 +157,12 @@ window.WORLD = {
       look: { sky: '#8FD3F4', far: '#F2C078', far2: '#E7A6B5', ground: '#A39B96', line: '#7A6F6A' },
       scenes: [
         { id: 'praha-door', name: 'Před salonem', at: [62, 284], label: 'right', bg: 'praha-door', play: 'memory', code: 'KLIC',
-          memory: { pairs: 8, miss: 10, key: true, won: 'A pod poslední dvojicí byl klíč. Dveře jsou odemčené!',
+          thing: { id: 'klic', win: true },
+          memory: { pairs: 8, miss: 10, key: true, won: 'A pod poslední dvojicí byl klíč od salonu. Šup s ním do batohu!',
             faces: [['salonkit', 'scissors', 'Nůžky'], ['salonkit', 'comb', 'Hřeben'], ['salonkit', 'brush', 'Kartáč'], ['salonkit', 'dryer', 'Fén'], ['salonkit', 'spray', 'Lak na vlasy'], ['salonkit', 'dye', 'Barva'], ['salonkit', 'curlers', 'Natáčky'], ['salonkit', 'mirror', 'Zrcátko']] },
           talk: [['', 'Kadeřnictví je zamčené. Na dveřích visí cedulka: Klíč dostane, kdo najde všechny dvojice.'], ['', 'Na lavičce před dveřmi leží kartičky. Samé kadeřnické věci.'], ['hero', 'Pexeso! Jeden otočí první kartičku, druhý k ní hledá dvojici.']] },
         // From here on she is found: the salon is full and she cannot get away until every customer is done.
-        { id: 'praha-salon', name: 'V salonu', at: [44, 262], label: 'right', bg: 'praha-salon', play: 'salon', code: 'NUZKY', cast: ['leila'],
+        { id: 'praha-salon', name: 'V salonu', at: [44, 262], label: 'right', bg: 'praha-salon', play: 'salon', code: 'NUZKY', thing: { id: 'listky', at: [96, 104] }, cast: ['leila'],
           salon: {
             seconds: 180, need: 7, patience: 36, every: [11, 15],
             // along the back wall: the basin, the picture's own two chairs at the mirrors (cutting, dyeing) and the dryer;
@@ -160,7 +182,7 @@ window.WORLD = {
       look: { sky: '#BFE3F2', far: '#A9A6A0', far2: '#8A9A72', ground: '#7FAE66', line: '#5C8650' },
       scenes: [
         // Up the hill to the stadium, on foot: stone stairs with cones rolling down them, crows overhead, and the drumstick.
-        { id: 'strahov-hill', name: 'Do kopce', at: [40, 196], label: 'right', bg: 'strahov-hill', scroll: true, play: 'platform', music: 'street', code: 'SISKA', pickup: 'drumstick',
+        { id: 'strahov-hill', name: 'Do kopce', at: [40, 196], label: 'right', bg: 'strahov-hill', scroll: true, play: 'platform', music: 'street', code: 'SISKA', thing: { id: 'propustka', path: [2140, 4] }, pickup: 'drumstick',
           platform: { length: 2640, goal: 2552, gate: 'stadium',
             // terraces of stone (any size), a boulder 22 high and a pile of logs 22, standing on whatever is under them (P18)
             blocks: [[260, 380, 8, 'stones'], [300, 340, 16, 'stones'], [340, 300, 24, 'stones'], [470, 30, 46, 'boulder'],
@@ -177,17 +199,17 @@ window.WORLD = {
               ['note', 1710, 40], ['note', 1775, 60], ['note', 1830, 40], ['note', 1950, 12], ['note', 1970, 12], ['heart', 2060, 36], ['note', 2215, 28],
               ['note', 2345, 36], ['note', 2460, 36], ['note', 2500, 12]] },
           talk: [['', 'Z kopce nad městem někdo volá o pomoc.'], ['', 'Nahoru se musí pěšky. Pozor na šišky a vrány!'], ['', 'Když najdeš paličku, chvíli smeteš všechno v cestě.']] },
-        { id: 'strahov-gate', name: 'Brána stadionu', at: [62, 149], label: 'below', bg: 'strahov-gate', play: 'shoot', code: 'BRANA',
+        { id: 'strahov-gate', name: 'Brána stadionu', at: [62, 149], label: 'below', bg: 'strahov-gate', play: 'shoot', code: 'BRANA', thing: { id: 'klicek', at: [126, 176] },
           shoot: { need: 16, every: 1.3, fast: 0.85, stay: 3.2, sway: 3, gold: [96, 132], target: 'zámek',   // padlocks on the gates under the stands, the stair railing and the rail above
             spots: [[52, 186], [70, 186], [88, 186], [106, 186], [124, 186], [140, 186], [164, 160], [180, 150], [120, 150], [96, 152]] },
           talk: [['', 'Velký strahovský stadion. Všechny vchody jsou zavřené a na mřížích visí zámky.']] },
         // From here on he is found: he shows the rhythm, and at the concert he plays along.
-        { id: 'strahov-drums', name: 'Zkušebna', at: [18, 136], label: 'below', bg: 'strahov-drums', play: 'echo', code: 'BUBEN', cast: ['alan'],
+        { id: 'strahov-drums', name: 'Zkušebna', at: [18, 136], label: 'below', bg: 'strahov-drums', play: 'echo', code: 'BUBEN', thing: { id: 'trsatko', at: [22, 136] }, cast: ['alan'],
           // 2 strokes, then one more each round up to 7; a drum lights up as a hint after `hint` seconds of waiting
           echo: { rounds: 6, first: 2, beat: 0.62, hint: { first: 1, ken: 3, kel: 2 } },
           talk: [['', 'Pod tribunou je zkušebna. A v ní někdo bubnuje!'], ['alan', 'Večer hraju na stadionu a kapela nikde. Zahrajete to se mnou?'], ['alan', 'Nejdřív zkouška. Já zahraju, vy to po mně zopakujete. A pokaždé přidám jeden úder.']] },
         // The band plays a song of its own: Alan the drums, Kendrick the guitar, Kellyn the bass.
-        { id: 'strahov-concert', name: 'Koncert', at: [42, 125], label: 'right', bg: 'strahov-concert', play: 'drums', code: 'PODIUM', pickup: 'drumstick', cast: ['alan'],
+        { id: 'strahov-concert', name: 'Koncert', at: [42, 125], label: 'right', bg: 'strahov-concert', play: 'drums', code: 'PODIUM', thing: { id: 'letenky', at: [16, 132] }, pickup: 'drumstick', cast: ['alan'],
           drums: { pass: 0.6, passKel: 0.55, song: {                // the share of the notes that wins; Kellyn alone a little less
             // "Hrajeme spolu!" in C major. The hook is Kendrick's rising "la la do, ti ti re, do do mi" over F G C G:
             // heard slowly in the intro, plainly in the first chorus, with quick answers in the second and once more
@@ -260,7 +282,7 @@ window.WORLD = {
         // ['crab', from, to, 0, speed, every] scuttle to and fro and every `every` seconds dig in for a moment, eyes out;
         // jellyfish ['jelly', x] lie on the sand, to be jumped over (never where a jump off something high comes down).
         // Shells are the coins; an arc of them over a jellyfish shows the jump. No step is taller than 23.
-        { id: 'australia-beach', name: 'Pláž Bondi', at: [120, 244], label: 'below', bg: 'bondi-walk', scroll: true, play: 'platform', music: 'street', code: 'LAHEV', ground: 230,
+        { id: 'australia-beach', name: 'Pláž Bondi', at: [120, 244], label: 'below', bg: 'bondi-walk', scroll: true, play: 'platform', music: 'street', code: 'LAHEV', thing: { id: 'prkno', path: [790, 4] }, ground: 230,
           platform: { length: 2720, goal: 2590, gate: 'bottle', forgiving: true,
             note: { text: 'POMOC! JSME NA|SKÁLE ZA ÚTESEM', torn: [2, 2, 2, 2, 2, 2, 2, 3], won: 'Na vzkazu stojí: „Pomoc! Jsme na skále za útesem.“' },
             waves: { from: 228, first: 22, every: [14, 13, 12, 11, 10, 10, 9], warn: [3.6, 2.8] },
@@ -289,14 +311,14 @@ window.WORLD = {
             ['', 'Dnes se po stopách pradědy Václava vydali dva cestovatelé. Chtěli vidět místa, kde kdysi žil.', null, 'travellers'],
             ['', 'Na pláži Bondi vyplavilo moře láhev se vzkazem. Papír je roztrhaný a vítr rozfoukal kousky po celé pláži.'], ['hero', 'Posbíráme je! A až přijde vlna, vylezeme nahoru.']] },
         // Byron Bay: the bulge of the east coast north of Sydney, the easternmost point of the mainland
-        { id: 'australia-sea', name: 'Na vlně', at: [167, 106], label: 'below', bg: 'australia-sea', scroll: true, play: 'run', code: 'SURF', ground: 200, tile: 'repeat', pickup: 'boomerang',
+        { id: 'australia-sea', name: 'Na vlně', at: [167, 106], label: 'below', bg: 'australia-sea', scroll: true, play: 'run', code: 'SURF', thing: { id: 'dalekohled', at: [150, 150] }, ground: 200, tile: 'repeat', pickup: 'boomerang',
           // `speed`: how fast the sea goes by at the start and at the end, in pixels a second; `heart`: when a heart floats by, to
           // jump into for one back (room.js: course.run lays the course out)
           run: { seconds: 40, speed: [70, 105], heart: 0.62, low: 'žralok', high: 'papoušek', board: true, art: { low: ['aussie', 'fin', 'fin2'], high: ['parrot', 'parrot1', 'parrot2'] } },
           talk: [['', 'V Byron Bay se zvedají pořádné vlny. Vy to zvládnete na prkně!'], ['', 'Na prkno! Žraloka přeskoč, pod papouškem zůstaň dole.']] },
         // Koalas sit still, small, in the forks and on the trunks of the bush picture (S15). A hiding place is [x, y, pose]:
         // where its feet are on the picture, and whether it hugs the trunk (branch), looks round it (side) or peeks over leaves (peek).
-        { id: 'australia-outback', name: 'Buš', at: [151, 102], label: 'left', bg: 'australia-bush', play: 'find', code: 'KOALA', ground: 284,
+        { id: 'australia-outback', name: 'Buš', at: [151, 102], label: 'left', bg: 'australia-bush', play: 'find', code: 'KOALA', thing: { id: 'kruh', at: [60, 112] }, ground: 284,
           // Alone 10 of the 21 hiding places have a koala in them, with two 14.
           find: { seconds: 100, need: 10, needTwo: 14, hidden: true, size: 0.28, show: 0.45, every: [6, 10],     // a wide bush, four and a half screens
             spots: [[78, 130, 'branch'], [36, 94, 'peek'], [132, 80, 'peek'], [205, 140, 'branch'], [262, 88, 'side'], [190, 52, 'peek'], [152, 170, 'side'],
@@ -304,7 +326,7 @@ window.WORLD = {
               [640, 150, 'branch'], [606, 40, 'peek'], [706, 160, 'branch'], [766, 112, 'peek'], [820, 150, 'branch'], [792, 60, 'peek'], [742, 176, 'side']] },
           talk: [['', 'Cesta vede buší. Ve stromech se něco hýbe…'], ['hero', 'Koaly! Najdeme je všechny.']] },
         // From here on they are found: stranded on the rock, waving.
-        { id: 'australia-reef', name: 'Žraločí útes', at: [147, 63], label: 'left', bg: 'australia-reef', play: 'rescue', code: 'ZRALOK', ground: 246, cast: ['sami', 'zofia'],
+        { id: 'australia-reef', name: 'Žraločí útes', at: [147, 63], label: 'left', bg: 'australia-reef', play: 'rescue', code: 'ZRALOK', thing: { id: 'plany', at: [178, 182] }, ground: 246, cast: ['sami', 'zofia'],
           // hits: buoys to land on the rock (half as many again for two); lives: buoys each may lose, alone and with two;
           // swing: how fast the needle goes (a share of the meter a second), at the first throw and at the last; lunge: seconds
           // between the shark's dashes at the jetty; pull: taps to bring the raft over (four fifths more for two), in `seconds`,
@@ -312,7 +334,7 @@ window.WORLD = {
           rescue: { hits: 4, lives: [4, 3], swing: [0.5, 0.95], lunge: [8, 11], pull: 36, seconds: 24, drain: 3, land: { x: 92, y: 140, w: 18 }, green: [0.18, 0.44], jetty: 206 },
           talk: [['', 'Támhle někdo mává! Na skále uprostřed moře, a kolem krouží žralok.'], ['hero', 'Hodíme jim záchranné kruhy!']] },
         // After the rescue: Sami is an architect, and his house in Sydney is waiting to be built.
-        { id: 'australia-sydney', name: 'Sydney', at: [98, 228], label: 'left', bg: 'australia-sydney', play: 'tower', code: 'JERAB', cast: ['sami', 'zofia'],
+        { id: 'australia-sydney', name: 'Sydney', at: [98, 228], label: 'left', bg: 'australia-sydney', play: 'tower', code: 'JERAB', thing: { id: 'seznam', at: [16, 134] }, cast: ['sami', 'zofia'],
           // 14 storeys on the lobby (two: 16), the last one the crown; the higher, the harder (room.js: course.sway, course.slack).
           // `stack`: where the storeys wait on the ground, to be picked up one by one (clear of the picture's edge);
           // `check`: every so many storeys a flag, where a lost game goes on from.
@@ -331,7 +353,7 @@ window.WORLD = {
         // No step is taller than 23 (a short press of Skok), from either side, so a child going back is never stuck.
         // `later`: a piece a neighbour puts out only once another is found (the plant, once the shelf is): it turns up a
         // little way back, so it is found by turning round. The rug in the dip between two TVs can be jumped over too.
-        { id: 'sydney-kerb', name: 'Nábytek', at: [112, 204], label: 'left', bg: 'sydney-street', scroll: true, play: 'platform', music: 'street', code: 'GAUC', cast: ['sami', 'zofia'], ground: 228,
+        { id: 'sydney-kerb', name: 'Nábytek', at: [112, 204], label: 'left', bg: 'sydney-street', scroll: true, play: 'platform', music: 'street', code: 'GAUC', thing: { id: 'klicbyt', path: [1250, 4] }, cast: ['sami', 'zofia'], ground: 228,
           platform: { length: 2640, goal: 2552, gate: 'flat', forgiving: true, list: ['sofa', 'armchair', 'lamp', 'table', 'chair', 'shelf', 'rugroll', 'plant', 'bed'], later: { plant: 'shelf' },
             blocks: [[400, 34, 18, 'box'], [490, 34, 18, 'box'], [524, 34, 18, 'box'],
               [720, 34, 18, 'box'], [754, 30, 23, 'tv'], [752, 34, 41, 'box'], [786, 34, 18, 'box'], [1010, 24, 23, 'bin'], [1090, 34, 18, 'box'],

@@ -246,20 +246,48 @@
     },
   };
 
+  // The levels in the order they are played, one after another through every place: { p, i, sc, g }.
+  function chain(world) { const out = []; for (const p of world.places) p.scenes.forEach((sc, i) => out.push({ p, i, sc, g: out.length })); return out; }
+  // What every level is now, for a save (the same rule on the server and on both phones):
+  //   'done'   won before: it can be played again at any time;
+  //   'todo'   the one new level, open to play;
+  //   'gate'   the one new level, still locked: it opens with the thing found in the level before it (its `thing`),
+  //            taken out of the bag and used on the lock (see 'use');
+  //   'locked' later.
+  // `open` (the version for trying levels out): everything is open.
+  function status(world, save, open) {
+    const L = chain(world), used = (save && save.used) || [], prog = (id) => (save && save.places && save.places[id]) || { scene: 0, done: false };
+    let next = true;
+    return L.map((l, g) => {
+      const pr = prog(l.p.id);
+      if (pr.done || l.i < (pr.scene | 0)) return 'done';
+      if (open) return 'todo';
+      if (!next) return 'locked';
+      next = false;
+      const need = needOf(L, g);
+      return need && !used.includes(need) ? 'gate' : 'todo';
+    });
+  }
+  // The thing that opens level g: the one found in the level before it.
+  function needOf(L, g) { const t = g > 0 && L[g - 1].sc.thing; return t ? t.id : null; }
+
   // `open`: every level may be played in any order (the version for trying levels out).
   function create({ world, solo, now, emit, open }) {
     const places = world.places, GAMES = ['run', 'platform', 'drums', 'shoot', 'echo', 'find', 'salon', 'memory', 'rescue', 'tower', 'flat'];
     const owner = (pad) => (pad < 2 ? 'ken' : 'kel');                                 // in the echo game each of them has two of the four drums
-    const S = { online: { ken: false, kel: false }, save: { places: {}, album: [], round: 0, stars: {} }, where: { screen: 'map' }, scene: null };
+    const S = { online: { ken: false, kel: false }, save: fresh(0), where: { screen: 'map' }, scene: null };
     let serial = 0;
+    function fresh(round) { return { places: {}, album: [], round, stars: {}, things: [], used: [] }; }   // things: found, in the bag; used: used on a lock (kept, as a collection)
+    const L = chain(world), level = (p, i) => L.find((l) => l.p === p && l.i === i), states = () => status(world, S.save, open);
     const prog = (id) => (S.save.places[id] = S.save.places[id] || { scene: 0, done: false });
-    const isOpen = (p) => { const i = places.indexOf(p); return !!open || i === 0 || (i > 0 && prog(places[i - 1].id).done); };
+    const stateOf = (l) => states()[l.g];                                                   // see status(): done, todo, gate, locked
+    const playable = (l) => { const s8 = stateOf(l); return s8 === 'done' || s8 === 'todo'; };
     const both = () => S.online.ken && S.online.kel;
     const ready = () => !!solo || both();
     const place = () => places.find((p) => p.id === S.where.place);
     const regionOf = (p) => ({ screen: 'region', region: p.region });                       // the map a place's levels are on
     const SCREENS = ['planet', 'map', ...Object.keys(world.regions || {})];
-    const push = () => record() || emit('all', { type: 'state', now: now(), ready: ready(), solo: !!solo, online: S.online, save: S.save, where: S.where, scene: S.scene });
+    const push = () => record() || emit('all', { type: 'state', now: now(), ready: ready(), solo: !!solo, online: S.online, save: S.save, where: S.where, scene: S.scene, opened: S.opened || null });
 
     // Praha 5 used to be one place of four scenes (pexeso, street, padlocks, salon). It is now two on the map of
     // Czechia: Domov (padlocks, street) and Kadeřnictví (pexeso, salon). Carry what was played over.
@@ -276,7 +304,7 @@
       if (!save || typeof save !== 'object') return;
       const round = Math.max(0, save.round | 0), ours = S.save.round | 0;
       if (round < ours) return;
-      if (round > ours) S.save = { places: {}, album: [], round, stars: {} };
+      if (round > ours) S.save = fresh(round);
       const saved = upgrade(save.places);
       for (const p of places) {
         const theirs = saved && saved[p.id];
@@ -286,9 +314,24 @@
         mine.done = mine.done || !!theirs.done;
       }
       for (const p of places) if (prog(p.id).done) for (const s of p.saves) if (!S.save.album.includes(s.id)) S.save.album.push(s.id);
+      // the bag: whatever either of them found or used, each thing once; a thing used is no longer in the bag
+      const known = (id) => L.some((l) => l.sc.thing && l.sc.thing.id === id), list = (a) => (Array.isArray(a) ? a.filter((id) => typeof id === 'string' && known(id)) : []);
+      S.save.used = [...new Set([...list(S.save.used), ...list(save.used)])];
+      S.save.things = [...new Set([...list(S.save.things), ...list(save.things)])].filter((id) => !S.save.used.includes(id));
+      if (!Array.isArray(save.used)) legacy(save.places);
       S.save.stars = S.save.stars || {};                                                 // the best stars each level has been won with
       for (const [key, n] of Object.entries((save.stars && typeof save.stars === 'object') ? save.stars : {}))
         if (/^[a-z0-9]+:\d+$/.test(key) && (n | 0) >= 1 && (n | 0) <= 3) S.save.stars[key] = Math.max(S.save.stars[key] || 0, n | 0);
+    }
+
+    // A save from before there were things to find (or a save code, which only says how far): the level it had got to
+    // stays open, so nobody is stopped at a lock they never had the chance to open. Earlier things can still be found
+    // by playing the earlier levels again (they go straight to the collection).
+    function legacy(theirs) {
+      const g = status(world, { places: upgrade(theirs) || {}, used: [] }, false).indexOf('gate');
+      if (g < 0 || states()[g] !== 'gate') return;
+      const need = needOf(L, g);
+      S.save.used.push(need); S.save.things = S.save.things.filter((id) => id !== need);
     }
 
     function start(index, skipTalk) {
@@ -427,6 +470,8 @@
       sn.stars = starsFor(sn, p.scenes[sn.index]);
       S.save.stars = S.save.stars || {}; S.save.stars[key] = Math.max(S.save.stars[key] || 0, sn.stars);
       if (!pr.done && sn.index >= pr.scene) pr.scene = sn.index + 1;
+      const sc = p.scenes[sn.index];
+      if (sc.thing && sc.thing.win) found(sc.thing.id, level(p, sn.index));             // a thing that comes with the win (the key under the last pair)
       if (pr.scene >= p.scenes.length && !pr.done) {
         pr.done = true; sn.rescued = true;                                          // the last level of the place: they are saved
         for (const s of p.saves) if (!S.save.album.includes(s.id)) S.save.album.push(s.id);
@@ -451,9 +496,29 @@
     }
     function complete() {
       record();
-      const p = place(), rescued = S.scene.rescued;
+      const p = place(), sn = S.scene, rescued = sn.rescued;
       S.scene = null;
-      S.where = rescued ? { screen: 'rescued', place: p.id, region: p.region } : regionOf(p);
+      if (rescued) S.where = { screen: 'rescued', place: p.id, region: p.region };          // a place finished: the people are free (then on, from 'home')
+      else onFrom(level(p, sn.index));
+    }
+    // On to the level after l, the way the story goes: it starts at once if it is open (won before, or the new one,
+    // opened), or its lock comes up if it waits for a thing from the bag. After the last level: the map.
+    function onFrom(l) {
+      const next = l && L[l.g + 1];
+      if (!next) { S.where = l ? regionOf(l.p) : { screen: 'map' }; return; }
+      if (stateOf(next) === 'gate') { S.where = { screen: 'gate', place: next.p.id, index: next.i, region: next.p.region }; return; }
+      if (!ready()) { S.where = regionOf(next.p); return; }
+      S.where = { screen: 'scene', place: next.p.id, region: next.p.region }; start(next.i);
+    }
+    // A thing found (on the picture, on the way, or for a win): into the bag, or straight into the collection when the
+    // level it opens is open already (found again, or found after that level was played).
+    function found(id, l) {
+      if (!l || !l.sc.thing || l.sc.thing.id !== id) return false;
+      const sv = S.save; sv.things = sv.things || []; sv.used = sv.used || [];
+      if (sv.things.includes(id) || sv.used.includes(id)) return false;
+      const next = L[l.g + 1];
+      (next && stateOf(next) !== 'gate' && stateOf(next) !== 'locked' ? sv.used : sv.things).push(id);
+      return true;
     }
 
     // Something that counts, reported by a device while a game is on.
@@ -689,20 +754,40 @@
       // A save code typed in (see game.js): how far they had got, added to what is here.
       else if (m.type === 'load' && m.places && typeof m.places === 'object') merge({ places: m.places, round: S.save.round });
       // A new game: everything played is forgotten, on both phones.
-      else if (m.type === 'restart' && S.where.screen !== 'scene') { S.save = { places: {}, album: [], round: (S.save.round | 0) + 1, stars: {} }; S.scene = null; S.where = { screen: 'map' }; }
+      else if (m.type === 'restart' && S.where.screen !== 'scene') { S.save = fresh((S.save.round | 0) + 1); S.scene = null; S.where = { screen: 'map' }; }
       else if (m.type === 'back') {
-        if (S.where.screen === 'scene' || S.where.screen === 'rescued') { S.scene = null; S.where = regionOf(place()); }
+        if (S.where.screen === 'scene' || S.where.screen === 'rescued' || S.where.screen === 'gate') { S.scene = null; S.where = regionOf(place()); }
         else if (S.where.screen === 'region') S.where = { screen: world.regions[S.where.region].up };
-      } else if (m.type === 'home') S.where = place() ? regionOf(place()) : { screen: 'map' };
+      } else if (m.type === 'home') {
+        const p = place();
+        if (S.where.screen === 'rescued' && p) onFrom(level(p, p.scenes.length - 1));   // the people saved: on with the story
+        else S.where = p ? regionOf(p) : { screen: 'map' };
+      }
+      // A thing found: picked up on the level's picture or on its way (a level of theirs is on, the room checks it is its thing).
+      else if (m.type === 'thing') { if (sn && S.where.screen === 'scene') found(String(m.id), level(place(), sn.index)); }
+      // The lock of the new level, from its pin on a map.
+      else if (m.type === 'gate') {
+        const p = places.find((x) => x.id === m.place), l = p && p.scenes[m.index | 0] && level(p, m.index | 0);
+        if (l && S.where.screen !== 'scene' && stateOf(l) === 'gate') S.where = { screen: 'gate', place: p.id, index: l.i, region: p.region };
+      }
+      // A thing from the bag used on the lock: the right one opens it, and the level starts (with both of them there).
+      else if (m.type === 'use') {
+        const p = place(), l = S.where.screen === 'gate' && p && level(p, S.where.index), id = String(m.id), sv = S.save;
+        if (l && stateOf(l) === 'gate' && needOf(L, l.g) === id && (sv.things || []).includes(id)) {
+          sv.things = sv.things.filter((x) => x !== id); sv.used = [...(sv.used || []), id];
+          S.opened = { id, at: now(), key: p.id + ':' + l.i };                               // for both phones to see the lock spring open, then they go in ('play')
+        }
+      }
       else if (m.type === 'zoom') {                                                   // looking round the maps needs no partner
         const to = String(m.to), region = world.regions && world.regions[to];
-        if (S.where.screen !== 'scene' && S.where.screen !== 'rescued' && SCREENS.includes(to) && (!region || places.some((p) => p.region === to && isOpen(p))))
+        if (S.where.screen !== 'scene' && S.where.screen !== 'rescued' && SCREENS.includes(to) && (!region || L.some((l) => l.p.region === to && stateOf(l) !== 'locked')))
           S.where = region ? { screen: 'region', region: to } : { screen: to };
       }
       else if (!ready()) { /* nothing below may happen until both are here */ }
-      else if (m.type === 'play' && S.where.screen === 'region') {
+      else if (m.type === 'play' && (S.where.screen === 'region' || S.where.screen === 'gate')) {   // from a map, or from a lock just opened
         const p = places.find((x) => x.id === m.place), i = m.index | 0;
-        if (p && p.region === S.where.region && isOpen(p) && p.scenes[i] && (open || prog(p.id).done || i <= prog(p.id).scene)) { S.where = { screen: 'scene', place: p.id, region: p.region }; start(i); }
+        const l = p && p.scenes[i] && level(p, i);
+        if (l && (p.region === S.where.region || S.where.screen === 'gate') && playable(l)) { S.where = { screen: 'scene', place: p.id, region: p.region }; start(i); }   // from a lock: also back to find its thing
       }
       else if (m.type === 'next' && sn && sn.phase === 'talk' && (m.line === undefined || m.line === sn.line)) {
         sn.read = { ...(sn.read || {}), [who]: true };                                // with two playing, a line stays until both have read it
@@ -732,5 +817,5 @@
     };
   }
 
-  root.Room = { rng, course, create };
+  root.Room = { rng, course, create, chain, status, needOf };
 })(typeof window !== 'undefined' ? window : globalThis);
