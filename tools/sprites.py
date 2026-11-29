@@ -347,6 +347,11 @@ def pose_sheet(name):
     if not any(fr[0] == 'stand' for fr in frames):
         step = [fr for fr in frames if fr[0] == 'run'][1]
         frames.append(('stand', step[1], step[2], 0))
+    if name == 'kel':                                     # her far eye comes out of the shrink as a smudge: see tools/eyes.py
+        from eyes import crisp_eyes, idle_like
+        frames = [(pose, crisp_eyes(f), ax, lift) for pose, f, ax, lift in frames]
+        stand = next(f for pose, f, _, _ in frames if pose == 'stand')
+        frames = [(pose, idle_like(f, stand) if pose == 'idle' else f, ax, lift) for pose, f, ax, lift in frames]
     out = Image.new('RGBA', (cw * len(frames), ch))
     poses = {}
     for k, (pose, f, ax, lift) in enumerate(frames):
