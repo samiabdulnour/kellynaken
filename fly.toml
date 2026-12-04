@@ -1,5 +1,5 @@
-# Fly.io settings for the site plus the play-together server.
-# The co-op room lives in one process's memory, so this must run as exactly ONE machine:
+# Fly.io settings for the game plus the room the two of them play in.
+# The room lives in one process's memory, so this must run as exactly ONE machine:
 # deploy with `fly deploy --ha=false` and keep `fly scale count 1`.
 app = "kellynaken"
 primary_region = "fra"
