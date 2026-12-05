@@ -901,7 +901,9 @@
   // the bar as they are picked up, and two are snatched by seagulls; now and then a wave floods the sand and washes
   // back whoever is still standing on it; crabs dig in and pop out; and the walk ends at a bottle on the rocks, which
   // the two of them open together once the message is complete (see "the beach" further down).
-  function Platform(sc, place, sn) {
+  // `still`: only the street as it stands, to look at (the old level's place, Look): no bar, no buttons, nobody on it;
+  // it then returns just { scenery(cam, t) }.
+  function Platform(sc, place, sn, still) {
     const cfg = sc.platform, who = me(), GY = sc.ground || GROUND, SPEED = 66, G = 640, JUMP = 250, STEP = 9, HALF = 7, TALL = 40, DUCK = 24;
     const L = Room.course.platform(sc), LEN = L.length;
     // The things to climb are pictures (tools/sprites.py: P17 in the street, P18 on the hill), each fitted to its
@@ -1000,12 +1002,12 @@
     let live = sn;
     const found = (it) => taken.has(it.id) || live.got.includes(it.id);
     const missing = () => (NOTE ? scraps : pieces).filter((it) => !found(it));
-    const view = LIST ? stage('<span class="lives"></span><span class="meter"><i></i></span>', mateHere() ? 'Najděte všechno ze seznamu!' : 'Najdi všechno ze seznamu!')
+    const view = still ? null : LIST ? stage('<span class="lives"></span><span class="meter"><i></i></span>', mateHere() ? 'Najděte všechno ze seznamu!' : 'Najdi všechno ze seznamu!')
       : NOTE ? stage('<span class="lives"></span><span class="count shells"></span><span class="meter"><i></i></span>', mateHere() ? 'Posbírejte kousky vzkazu!' : 'Posbírej kousky vzkazu!')
       : stage('<span class="lives"></span><span class="count"></span><span class="meter"><i></i></span>', 'Šipkami jdeš a skrčíš se, Skok skáče, Hoď hází.');
     if (LIST || NOTE) s.tipAt = 1.5;                                                             // the advice goes once the walk is under way
     const steer = () => { s.dir = (s.held.right ? 1 : 0) - (s.held.left ? 1 : 0); };
-    const keys = pad([
+    const keys = still ? null : pad([
       { id: 'left', side: 'left', press: () => { s.held.left = true; steer(); s.me.busyAt = s.t; if (out(who) && !s.over) blub(); }, release: () => { s.held.left = false; steer(); } },
       { id: 'duck', side: 'left', press: () => { s.held.down = true; s.me.busyAt = s.t; if (out(who) && !s.over) blub(); }, release: () => { s.held.down = false; } },   // ▼ down: a crouch, as long as it is held
       { id: 'right', side: 'left', press: () => { s.held.right = true; steer(); s.me.busyAt = s.t; if (out(who) && !s.over) blub(); }, release: () => { s.held.right = false; steer(); } },
@@ -1037,7 +1039,7 @@
       if (img.complete && img.naturalWidth) put(); else img.addEventListener('load', put);
       return c;
     }
-    if (LIST) {
+    if (LIST && !still) {
       for (const it of pieces) if (there(it)) s.born[it.id] = -9;                               // already out on the kerb (a game picked up again)
       s.strip = add(`<div class="list">${LIST.map((k, i) => `<i data-k="${k}" style="--n:${i}" title="${esc(named(k))}"></i>`).join('')}</div>`);
       for (const k of LIST) { slots[k] = s.strip.querySelector(`[data-k="${k}"]`); slots[k].appendChild(pic(k, 2, 1.6)); }
@@ -1047,7 +1049,7 @@
     // order they lie along the beach; the rest is in the bottle). The shells found are counted in the bar, by a little shell.
     const cells = [], partOf = [];
     let noteEl = null, shellsEl = null;
-    if (NOTE) {
+    if (NOTE && !still) {
       view.hud.insertAdjacentHTML('beforeend', `<div class="note" aria-label="Vzkaz"><div>${NOTE.text.split('|').map((row) => `<p>${[...row].map((c) => (c === ' ' ? '<i></i>' : `<b>${esc(c)}</b>`)).join('')}</p>`).join('')}</div></div>`);
       noteEl = view.hud.lastElementChild; cells.push(...noteEl.querySelectorAll('b'));
       let n = 0; NOTE.torn.forEach((k, i) => { for (let j = 0; j < k; j++) partOf[n++] = i; });
@@ -1064,7 +1066,7 @@
     const WALKS = ['carry', 'run', 'haulrun'], AIRS = ['airgear', 'jump'];                                // the other phone's word for how they stand: walking, in the air
     // How long each act lasts (a throw says its own), and the fist a drumstick is held in while jumping (no hand is measured for 'jump').
     const ACT = { twitch: 0.12, look: 0.15, whack: 0.25, pick: 0.4, lift: 0.5, grab: 0.3, swat: 0.25, knock: 1, haul: 0.45 }, JUMPFIST = { ken: [7, -20], kel: [12, -17] };
-    paint();
+    if (!still) paint();
     function jump() {
       const m = s.me; m.busyAt = s.t; if (out(who) && !s.over) return blub();
       if (s.over || s.t < 0 || out(who) || m.done || s.pull) return;
@@ -1555,6 +1557,7 @@
       });
       for (const sh of was) if (sh.w === 'kel' && !s.shots.includes(sh) && s.t >= (sh.rel || 0)) s.back.push({ x: sh.x, y: sh.y, at: s.t });   // the bunny hops home to her hand
     }
+    if (still) return { scenery: (cam, tt) => { cam = Math.round(cam); scenery(cam, (x) => Math.round(x - cam), (y) => Math.round(GY - y), tt, null); } };
     return {
       s, kind: 'platform',
       control: { hold(dir) { s.held.left = dir < 0; s.held.right = dir > 0; steer(); }, duck(on) { s.held.down = !!on; }, jump, cut, throwIt },
@@ -1679,17 +1682,8 @@
       draw() {
         const tt = Math.max(0, s.t), jolt = SOFT && tt - s.quake < 0.25 ? Math.round(Math.sin(tt * 70) * 2) : 0;   // hurt: the picture jolts
         const cam = Math.round(s.cam) + jolt, X = (x) => Math.round(x - cam), Y = (y) => Math.round(GY - y);
-        K.background(sc.bg, cam * 0.6, place.look, sc.tile === 'repeat');
         const w = WAVES && surf();
-        if (w) seaBack(w, cam, tt);                                                               // a wave: the sea drawing back, the wave rising, the water over the sand
-        for (const f of L.foes) if (f.kind === 'cone') pine(X(f.x1 + 4), Y(L.top(f.x1)));         // the spruces the cones drop from
-        for (const st of STREAMS) water(st, X, tt);
-        for (const e of LEDGES) ledge(e, X, Y, tt);
-        if (UTE.length) ute(X, Y, tt);
-        for (const b of solids()) if (b.x + (b.whole || b.w) > cam - 12 && b.x < cam + W + 12) block(b, X(b.x));
-        for (const h of HEAVY) if (!upNow(h)) heavyDraw(h, X, Y, tt);
-        for (const sp of L.springs) umbrella(sp, X(sp.x + sp.w / 2), tt);
-        if (cfg.gate === 'flat') tower(X(L.goal), tt); else if (cfg.gate === 'bottle') bottleGoal(X, Y, tt); else gate(cfg.gate, X(L.goal + 12));
+        scenery(cam, X, Y, tt, w);
         for (const it of pieces) if (!found(it) && there(it) && lightPiece(it)) piece(it, X(it.x), Y(it.h), tt);
         for (const it of scraps) scrapDraw(it, X, Y, tt);
         if (!thingGot && !haveThing(TH.id)) { const x = X(TH.path[0]), y = Y(TH.path[1]) - 8 - Math.round(Math.sin(tt * 3) * 2); if (x > -12 && x < W + 12) { thingAt(TH.id, x, y, 14); glint(x + 5, y - 6, tt, 1.8); } }   // the thing to find, on the way
@@ -2087,6 +2081,21 @@
           rect(x - 2 - g, y - 13 - g, 5 + g * 2, 7 + g * 2, c);
         }
       }
+    }
+    // The street itself, behind everything that moves: the picture, the sea drawing back for a wave (w), the spruces the
+    // cones drop from, the water, the ledges, the truck, everything to climb, the heavy things lying about, the umbrellas
+    // and the goal.
+    function scenery(cam, X, Y, tt, w) {
+      K.background(sc.bg, cam * 0.6, place.look, sc.tile === 'repeat');
+      if (w) seaBack(w, cam, tt);                                                                 // a wave: the sea drawing back, the wave rising, the water over the sand
+      for (const f of L.foes) if (f.kind === 'cone') pine(X(f.x1 + 4), Y(L.top(f.x1)));
+      for (const st of STREAMS) water(st, X, tt);
+      for (const e of LEDGES) ledge(e, X, Y, tt);
+      if (UTE.length) ute(X, Y, tt);
+      for (const b of solids()) if (b.x + (b.whole || b.w) > cam - 12 && b.x < cam + W + 12) block(b, X(b.x));
+      for (const h of HEAVY) if (!upNow(h)) heavyDraw(h, X, Y, tt);
+      for (const sp of L.springs) umbrella(sp, X(sp.x + sp.w / 2), tt);
+      if (cfg.gate === 'flat') tower(X(L.goal), tt); else if (cfg.gate === 'bottle') bottleGoal(X, Y, tt); else gate(cfg.gate, X(L.goal + 12));
     }
     function block(b, x) {
       if (b.kind === 'part' || b.kind === 'rung' || b.kind === 'bridge') return;                // the rest of a big sandcastle, drawn with its first tower; a ladder or a log, drawn whole
