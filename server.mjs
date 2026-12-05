@@ -4,7 +4,7 @@
 // per hero: Kendrick ("ken") and Kellyn ("kel"). The page listens on a server-sent event stream and posts its moves back.
 //   /api/stream   the room's state, as it changes (one seat per hero; the same device can take its seat again)
 //   /api/act      a move from one hero
-//   /api/ping     a knock that keeps the free server awake
+//   /api/ping     a knock that keeps the free server awake; says which build it serves (a page played alone asks)
 // The game used to live at /v2/: that address, and the room's old paths there, still work for phones that kept it.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -77,7 +77,7 @@ const API = { '/api/stream': 'stream', '/api/act': 'act', '/api/ping': 'ping', '
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   const api = API[url.pathname];
-  if (api === 'ping') return json(res, 200, { ok: true });
+  if (api === 'ping') return json(res, 200, { ok: true, build: BUILD });
   if (api === 'stream' && req.method === 'GET') {
     const who = url.searchParams.get('who'), id = url.searchParams.get('id') || '';
     if (!WHO.includes(who) || !id) return json(res, 400, { error: 'who must be ken or kel, with an id' });
