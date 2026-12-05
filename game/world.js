@@ -40,7 +40,8 @@
 //   kitchen cooking from the great-grandmothers' recipes (`kitchen`, with the dishes in `cookbook` below). mode 'learn':
 //           one dish after another: read its card, pick what goes in from the shelf (with two, each sees half of the
 //           shelf, so they have to tell each other), then chop, stir, pound, roll or crumb it, and take it out of the
-//           pot, pan or oven while its bar is green; never lost. mode 'serve': a busy kitchen, orders hang at the top;
+//           pot, pan or oven while its bar is green; never lost. `book`: the recipes they cook from, as the grown-up says
+//           it: "Otevřeme <acc>!", "Další recept <from>.". mode 'serve': a busy kitchen, orders hang at the top;
 //           take food from a crate, carry it from station to station (the hands do the work while one stands there,
 //           Pracuj held makes it quicker; pot, pan and oven cook by themselves and burn if left), and put it on the pass
 //   stub    not built yet: shows a card and lets you carry on
@@ -510,7 +511,7 @@ window.WORLD = {
         // TODO: the user will send two or three sentences of Dalal's story; they replace the two film lines below, which
         // say only what is known so far.
         { id: 'jachymov-dalal', name: 'Dalalina kuchyně', at: [62, 92], label: 'left', bg: 'jachymov-kitchen', play: 'kitchen', code: 'TABULE', thing: { id: 'zastera', win: true }, cast: ['kladis'],
-          kitchen: { mode: 'learn', dishes: ['hummus', 'tabule', 'fattus', 'chleb', 'kibbe', 'ryzesmasem', 'ryba', 'labne'], book: 'sešit prababi Dalal' },
+          kitchen: { mode: 'learn', dishes: ['hummus', 'tabule', 'fattus', 'chleb', 'kibbe', 'ryzesmasem', 'ryba', 'labne'], book: { acc: 'sešit prababi Dalal', from: 'ze sešitu prababi Dalal' } },
           say: { won: ['Hostina!', 'Uvařili jste všech osm jídel podle receptů prababi Dalal.'] },
           talk: [['', 'Prababi Dalal vařila v malém rodinném hotelu tady v Jáchymově.', 'dalal', 'dalal'],
             ['', 'Vařila libanonská jídla. Bydlela tu s prastrýcem Fadim a pratetou Kladis.', 'dalal', 'dalal'],
@@ -564,7 +565,7 @@ window.WORLD = {
         // Prababi Maruška's kuchařka (mode 'learn'), read out by Babi Monika. Maruška is remembered: an old photo of her
         // kitchen opens it ('maruska', game.js; there is no picture of her yet).
         { id: 'vaclav-kuchyne', name: 'Maruščina kuchyně', at: [108, 180], label: 'left', bg: 'maruska-kitchen', play: 'kitchen', code: 'RIZEK', thing: { id: 'fotka', win: true }, cast: ['monika'],
-          kitchen: { mode: 'learn', dishes: ['rizek', 'salat', 'knedliky', 'strudl', 'babovka', 'rohlicky'], book: 'kuchařka prababi Marušky' },
+          kitchen: { mode: 'learn', dishes: ['rizek', 'salat', 'knedliky', 'strudl', 'babovka', 'rohlicky'], book: { acc: 'kuchařku prababi Marušky', from: 'z kuchařky prababi Marušky' } },
           say: { won: ['Hostina!', 'Uvařili jste všechno z kuchařky prababi Marušky.'] },
           talk: [['', 'Prababi Maruška vařila v Ostrově česká jídla.', 'maruska', 'maruska'],
             ['', 'A v létě vařila pro celý dětský tábor v Manětíně.', 'maruska', 'maruska'],

@@ -5598,7 +5598,7 @@
       const btn = card.querySelector('button');
       btn.addEventListener('click', () => { if (btn.disabled || live.paused || s.over) return; beep(520, 660); s.okSent = Date.now(); Net.send({ type: 'ev', e: 'ok', d: live.dish }); cardState(); });
       s.card = card; s.okSent = 0; cardState(); beep(660, 880);
-      say(live.dish ? `Další recept z: ${cfg.book}.` : `Otevřeme ${cfg.book}!`);
+      say(live.dish ? `Další recept ${cfg.book.from}.` : `Otevřeme ${cfg.book.acc}!`);
     }
     // Waiting for the other one only while the room says this one's Dál is in (or it has only just been sent): a tap
     // the room never got (a pause, a blink of the network) leaves the button ready to be tapped again. Paused, the card
