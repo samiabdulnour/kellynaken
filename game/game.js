@@ -957,7 +957,7 @@
     const s = st(), p = s && places.find((x) => x.id === s.where.place), sn = s && s.scene, sc = p && sn && p.scenes[sn.index], th = sc && sc.thing;
     if (!th || !(th.at || th.path) || haveThing(th.id)) return '';
     const next = Room.nextOf(WORLD, LEVELS, levelOf(p, sn.index).g);
-    return next && states()[next.g] === 'gate' ? `Zůstalo tu ležet: ${thingName(th.id)}. Nevadí, ${mateHere() ? 'dojdete' : 'dojdeš'} si pro to.` : '';
+    return next && states()[next.g] === 'gate' ? `Něco tu zůstalo ležet: ${thingName(th.id)}. Nevadí, ${mateHere() ? 'dojdete' : 'dojdeš'} si pro to.` : '';
   }
   // What every game shares: its own bar in place of the scene's, a line of advice, and the card at the end.
   function stage(barHtml, advice) {
