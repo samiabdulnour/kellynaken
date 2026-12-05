@@ -37,13 +37,13 @@ The crane level. The game builds the pergola piece by piece over the empty terra
 ```text
 S20, a small family hotel in a snowy mountain village, in winter. Portrait, 2:3 (1024x1536).
 
-The top quarter is open winter sky, pale blue and soft, with a few falling snowflakes and a spruce-covered hill behind. Left empty, because a crane arm crosses it.
+Above the roof line is open winter sky, pale blue and soft, with a few falling snowflakes and a spruce-covered hill behind. On the right half the sky reaches down to the hill, because a crane arm crosses it.
 
-On the left two thirds stands a three-storey house painted pale sky blue, under a dark grey roof that overhangs a lot. The top floor is a white glassed-in balcony with many small panes. The windows have white surrounds with small pointed pediments above them. On the first floor, about one third across the image, one window has a wide white sill, empty, with a little snow on it. On the ground floor: a small white gabled porch over a brown wooden front door on the far left, and a cream canvas awning over the ground-floor windows.
+On the left two thirds stands a house painted pale sky blue, under a dark grey roof that overhangs a lot; the roof line is at about 15% of the height. Under the roof, the top floor is a white glassed-in balcony with many small panes. Below it are two rows of windows with white surrounds and small pointed pediments above them. In the upper of these two rows, about one third across the image and 37% down, one window has a wide white sill, empty, with a little snow on it. On the ground floor: a small white gabled porch over a brown wooden front door on the far left, and a cream canvas awning over the ground-floor windows.
 
 In front of the house, on the right side of the image, is a raised stone terrace. Its flat floor of pale stone slabs is at about 72% of the height. Its front is a low wall of light grey stone, and a white wrought-iron railing with small curls runs along its front edge. The terrace is completely empty: no tables, chairs, umbrellas or roof. At the far right edge, five stone steps lead down from the terrace to the pavement, with snow on them.
 
-Below the terrace: a cleared grey pavement, then smooth snow to the bottom edge. The bottom-left quarter is plain snow, because the game puts a timber pile and a small platform there.
+Below the house and the terrace: a cleared grey pavement, then smooth snow to the bottom edge. On the left, below the house, from about 72% of the height down, there is only plain snow crossed by the pavement, because the game puts a timber pile and a small platform there.
 
 Same pixel-art style and palette as set up. No people, no text, no hotel name.
 ```
@@ -51,7 +51,7 @@ Same pixel-art style and palette as set up. No people, no text, no hotel name.
 ### S21. Dalal's kitchen (learning to cook)
 
 ```text
-S21, the kitchen of a small mountain hotel, run by a Lebanese family, in winter. Portrait, 2:3 (1024x1536).
+S21, the kitchen of a small family hotel in the mountains, in winter. Portrait, 2:3 (1024x1536).
 
 A warm, homely working kitchen seen straight from the front. On the back wall: a big window with a snowy spruce forest outside, white tiles with a border of blue-and-white patterned tiles, open wooden shelves with glass jars of spices, lentils and rice, a row of copper pots and pans on hooks, a brass Turkish coffee pot, a string of dried red peppers, and bunches of fresh herbs hanging to dry. On the right, a big old stove with a hood. On the left, a tall pantry cupboard with its doors open, full of jars.
 
@@ -65,7 +65,7 @@ Same pixel-art style and palette as set up. No people, no text.
 ```text
 S22, the restaurant of a small mountain hotel, on a winter evening. Portrait, 2:3 (1024x1536).
 
-A cosy old dining room seen straight from the front. On the left, a bar built in the shape of a wooden ship's bow, with light curved hull planks, and above it a canvas sail hanging from a rough log mast. In the middle of the back wall, a white stone chimney hood over a red-brick fireplace with an arched opening, a small fire and an iron grate, and a small pair of antlers on the chimney. Dark wood panelling on the upper walls, light stone tiles on the lower walls. A shelf with old oil lamps and a jug. On the right, a doorway to a hall with stairs. A few wooden tables and chairs with woven backs stand against the back wall. A small window shows falling snow outside.
+A cosy old dining room seen straight from the front. On the left, a white stone chimney hood over a red-brick fireplace with an arched opening, a small fire and an iron grate, and a small pair of antlers on the chimney. In the middle of the back wall, a bar built in the shape of a wooden ship's bow, with light curved hull planks, and above it a canvas sail hanging from a rough log beam. Dark wood panelling on the upper walls, light stone tiles on the lower walls. A shelf with old oil lamps and a jug. On the right, a doorway to a hall with stairs. A few wooden tables and chairs with woven backs stand against the back wall. A small window shows falling snow outside.
 
 The bottom third is a wooden floor, clear and empty, because the game adds the counters, guests and cooks. Warm, golden light.
 
@@ -101,7 +101,7 @@ Upper level: a whitewashed cellar corridor with a low vaulted ceiling. High on t
 
 Middle: the concrete slab between the levels, from 47.5% to 51.5% of the height.
 
-Lower level: storage compartments of vertical wooden slats with dark gaps along the back wall. In the right part, a closed slatted wooden compartment door with a small window of horizontal slats at head height, a Z-shaped brace and a brass handle (from 83% to 97% of the width, 60% to 87.5% of the height). A second bare bulb on a cord. An old red-brick floor from 79.5% to 98% of the height, empty.
+Lower level: storage compartments of vertical wooden slats with dark gaps along the back wall. In the right part, a closed slatted wooden compartment door with a small window of horizontal slats at head height, a Z-shaped brace and a brass handle (from 83% to 97% of the width, 60% to 87.5% of the height, so it reaches down into the floor area: the game opens this door). A second bare bulb on a cord. An old red-brick floor from 79.5% to 98% of the height, empty.
 
 No loose objects anywhere: no boxes, furniture, bicycles, jars or sacks, nothing on the floors or against the walls. I add them myself.
 
@@ -143,7 +143,7 @@ The painting level. The canvas and the easel are drawn by the game, in the middl
 ```text
 S27, the living room of an old couple's flat in a Czech town, in winter. Portrait, 2:3 (1024x1536).
 
-A cosy 1970s living room seen straight from the front. Along the back wall runs a long, glossy, orange-brown veneer wall unit with glass cabinets full of blue-patterned white porcelain, small figurines and a little clock. The ceiling has white embossed flower tiles. A window with a white net curtain with a lace hem hangs over a radiator, with snowy apartment blocks outside. On the left, a teal velvet wingback armchair. On the wall, two framed oil paintings of snowy mountain landscapes in soft, misty, wet-on-wet colours. A light wooden table with chairs with floral cushions stands to one side.
+A cosy 1970s living room seen straight from the front. Along the back wall runs a long, glossy, orange-brown veneer wall unit with glass cabinets full of blue-patterned white porcelain, small figurines and a little clock. The ceiling has white embossed flower tiles. A window with a white net curtain with a lace hem hangs over a radiator, with snowy apartment blocks outside, and a teal velvet wingback armchair stands under it. A teal sofa stands against the right wall, out of the middle. On the wall hangs one framed oil painting of a snowy mountain landscape in soft, misty, wet-on-wet colours. A light wooden table with chairs with checked and floral cushions stands to one side.
 
 The middle of the room in front of the wall unit is open, with plenty of space, because the game puts an easel and a canvas there. The bottom third is a light wooden floor, clear and empty. Soft winter daylight.
 
