@@ -999,6 +999,10 @@
     const dims = (kind) => { if (kind === 'scrap') return SCRAP; const [sheet, k] = PIECE[kind], sz = art(sheet, kind) || [40, 40]; return { w: Math.round(sz[0] * k), h: Math.round(sz[1] * k), k, sheet }; };
     const named = (kind) => PIECE[kind][2];
     const taken = new Set(), seen = new Set(sn.got || []);    // taken: found on this phone (the room hears of it a moment later); seen: shown as found
+    // Coins, hearts, shells and the drumstick taken on this phone: gone here at once, even if the room's next state was
+    // sent before it heard (see owe).
+    const gotHere = new Set(); let pickedHere = false;
+    const has = (id) => gotHere.has(id) || live.got.includes(id), picked = () => pickedHere || !!live.picked;
     // The thing of this walk (its scene's `thing.path` [x, height]): lying on the way, walked or jumped into, into the bag.
     const TH = sc.thing && sc.thing.path ? sc.thing : null;
     let thingGot = TH ? haveThing(TH.id) : true;
@@ -1016,6 +1020,7 @@
     let live = sn;
     s.me.gx = s.me.x; s.me.gy = 0;                                                               // the last spot stood on safely (see move)
     s.posOut = new Map();                                                                        // my positions on their way to the other phone (see update)
+    s.owe = new Map();                                                                           // knocked out or picked up here, not yet in the room's state (see owe)
     // The page loaded afresh in the middle of the walk (a tab Safari dropped, a pull down): back where the hero was.
     try { const k = JSON.parse(sessionStorage.getItem('kk-walk') || 'null'); if (k && k.k === sn.key + ':' + sn.seed && clock(sn) > 0 && Number.isFinite(k.x) && Number.isFinite(k.y)) standAt(k.x, k.y); } catch (e) { /* no storage */ }
     const found = (it) => taken.has(it.id) || live.got.includes(it.id);
@@ -1035,7 +1040,7 @@
     const out = (w) => !!(live.out && live.out[w]);
     const floating = (w) => out(w) && !!(live.float && live.float[w]);                          // in a bubble of one's own, floating after the other (see lonely)
     const powered = () => !!sc.pickup && Net.now() < live.power;
-    const beaten = (id) => live.beaten.includes(id);
+    const beaten = (id) => live.beaten.includes(id) || s.popped.has(id);                     // the room says so, or it was seen knocked out here
     const paint = () => {
       hearts(view.hud.firstElementChild, out(who) && !floating(who) ? 0 : live.hp[who], live.max);   // floating after the other: no heart was lost
       if (NOTE) paintNote();
@@ -1177,9 +1182,22 @@
     function beat(p, how) {
       if (beaten(p.id)) return;
       live.beaten.push(p.id); s.popped.add(p.id);                                              // gone here at once; the room tells the other phone
-      Net.send({ type: 'ev', e: 'beat', id: p.id });
+      Net.send({ type: 'ev', e: 'beat', id: p.id }); owe('beat', p.id);
       s.pops.push({ x: p.x, y: p.y + 10, at: s.t, kind: kindOf(p.id), dir: p.dir || 1, away: p.x >= s.me.x ? 1 : -1, how });
       beep(how === 'stomp' ? 700 : 300, 900);
+    }
+    // A knock-out, a coin (heart, shell) or the drumstick taken here, until a state from the room has it (see sync): on
+    // a slow or broken line the word may be lost, so it is sent again after 1.5 s, up to 5 times (the room takes each
+    // only once). If the room never takes it, it is let go of here too: it comes back, as it is on the other phone.
+    function owe(e, id) { s.owe.set(e + ':' + id, { e, id, at: s.t, n: 0 }); }
+    const owed = (o, n) => (o.e === 'beat' ? (n.beaten || []).includes(o.id) : o.e === 'got' ? (n.got || []).includes(o.id) : !!n.picked);
+    function resend() {
+      if (s.over) return;
+      for (const [k, o] of s.owe) {
+        if (s.t - o.at < 1.5) continue;
+        if (o.n >= 5) { s.owe.delete(k); if (o.e === 'beat') s.popped.delete(o.id); else if (o.e === 'got') gotHere.delete(o.id); else pickedHere = false; continue; }
+        o.n++; o.at = s.t; Net.send(o.e === 'pick' ? { type: 'ev', e: 'pick' } : { type: 'ev', e: o.e, id: o.id });
+      }
     }
     function hurt(p) {
       const m = s.me; if (m.inv > 0 || out(who) || m.done || s.pull) return;
@@ -1421,15 +1439,15 @@
       }
       for (const it of L.items) {
         if (pieces.includes(it) || it.kind === 'scrap') continue;
-        if (it.kind === 'pickup' ? live.picked || !sc.pickup : live.got.includes(it.id)) continue;
+        if (it.kind === 'pickup' ? picked() || !sc.pickup : has(it.id)) continue;
         if (Math.abs(it.x - m.x) < 10 && it.h + 6 > m.y && it.h - 6 < m.y + TALL) {
           if (it.kind === 'pickup') {                                                          // the drumstick: held up high for a moment
-            live.picked = true; Net.send({ type: 'ev', e: 'pick' }); beep(660, 880, 1100);
+            live.picked = true; pickedHere = true; Net.send({ type: 'ev', e: 'pick' }); owe('pick', ''); beep(660, 880, 1100);
             m.act = { name: 'pick', at: s.t }; tell('pick'); s.pops.push({ x: it.x, y: it.h + 14, at: s.t, got: 'pickup' }); continue;
           }
           const coin = it.kind === 'coin' || it.kind === 'shell';
           if (it.kind === 'shell') { tell('grab', { id: it.id }); hold(m, it, 'grab'); }        // a shell is picked up (and put away)
-          live.got.push(it.id); Net.send({ type: 'ev', e: 'got', id: it.id }); beep(coin ? 990 : 660, coin ? 1320 : 990);
+          live.got.push(it.id); gotHere.add(it.id); Net.send({ type: 'ev', e: 'got', id: it.id }); owe('got', it.id); beep(coin ? 990 : 660, coin ? 1320 : 990);
           if (it.kind === 'heart') say(live.hp[who] < live.max ? 'Srdíčko navíc!' : 'Srdíčko! (Už máš všechna.)');
           if (it.kind !== 'shell') s.pops.push({ x: it.x, y: it.h + 14, at: s.t, got: it.kind });
         }
@@ -1697,7 +1715,7 @@
       s, kind: 'platform',
       control: { hold(dir) { s.held.left = dir < 0; s.held.right = dir > 0; steer(); }, duck(on) { s.held.down = !!on; }, jump, cut, throwIt },
       peek: () => ({ x: s.me.x, y: s.me.y, gx: s.me.gx, gy: s.me.gy, ground: s.me.ground, done: s.me.done, out: out(who), mateOut: mateHere() && out(mate()), face: s.me.face,
-        foes: foesNow().map((p) => ({ dx: p.x - s.me.x, y: p.y, dir: p.dir, kind: kindOf(p.id), hidden: !!p.hidden })), wall: solids().filter((b) => b.x - s.me.x > -4 && b.x - s.me.x < 26 && b.h > s.me.y + STEP).map((b) => b.h)[0] || 0,
+        foes: foesNow().map((p) => ({ id: p.id, dx: p.x - s.me.x, y: p.y, dir: p.dir, kind: kindOf(p.id), hidden: !!p.hidden })), wall: solids().filter((b) => b.x - s.me.x > -4 && b.x - s.me.x < 26 && b.h > s.me.y + STEP).map((b) => b.h)[0] || 0,
         // together: on the partner's head, holding a hand out, being pulled up, the end held, what is carried, a wall too
         // high for one in front, the heavy things, the partner (as seen here), the button's word
         on: !!s.me.on, reach: s.me.reach || null, pull: !!s.pull, grab: s.grab, carry: carrying() ? { id: carrying().h.id, side: carrying().side, x: heavyX(carrying().h), to: carrying().h.to } : null,
@@ -1719,6 +1737,7 @@
           s.popped.add(id); const f = L.foes[parseInt(id, 10)], p = f && dive(f, L.at(f, s.t));
           if (p && Math.abs(p.x - s.cam - W / 2) < W) s.pops.push({ x: p.x, y: p.y + 10, at: s.t, kind: f.kind, dir: p.dir || 1, away: p.x >= s.mate.x ? 1 : -1, how: 'hit' });
         }
+        if (n !== live) for (const [k, o] of s.owe) if (owed(o, n)) s.owe.delete(k);           // the room has it (a state seen here before is not asked: this phone wrote into it)
         live = n;
         if (wasOut && !out(who)) {                                                               // let out of the bubble: where the partner stood (the room says), else as near it as is known
           const f = live.freed && live.freed[who], b = s.mate;
@@ -1795,7 +1814,7 @@
         if (m.inv > 0) m.inv -= dt;
         if (m.cool > 0) m.cool -= dt;
         if (s.t >= 0 && !out(who)) { move(dt); touch(); lowBird(); }
-        together(); lonely(dt); popFloat(dt);
+        together(); lonely(dt); popFloat(dt); resend();
         if (m.wantThrow && m.cool <= 0) { m.wantThrow = false; throwIt(); }
         acts();
         fly(dt); drift(dt);
@@ -1852,7 +1871,7 @@
         if (!thingGot && !haveThing(TH.id)) { const x = X(TH.path[0]), y = Y(TH.path[1]) - 8 - Math.round(Math.sin(tt * 3) * 2); if (x > -12 && x < W + 12) { thingAt(TH.id, x, y, 14); glint(x + 5, y - 6, tt, 1.8); } }   // the thing to find, on the way
         for (const it of L.items) {
           if (pieces.includes(it) || it.kind === 'scrap') continue;
-          if (it.kind === 'pickup' ? live.picked || !sc.pickup : live.got.includes(it.id)) continue;
+          if (it.kind === 'pickup' ? picked() || !sc.pickup : has(it.id)) continue;
           const x = X(it.x), y = Y(it.h) - Math.round(Math.sin(tt * 4 + it.id) * 2);
           if (x < -10 || x > W + 10) continue;
           if (it.kind === 'coin') coin(x, y, tt + it.id * 0.3);
