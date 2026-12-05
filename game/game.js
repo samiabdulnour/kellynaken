@@ -67,7 +67,8 @@
       if (room) return room.act(who, m);
       if (!who) return;
       if (m.type === 'fx') m = { ...m, n: ++seq, ...(off !== null ? { w: Math.round(Date.now() + off) } : {}) };
-      fetch(`${base}/api/act`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...m, who, key: save.id }) }).catch(() => {});      // `key` is this device; a message may carry an `id` of its own
+      // `key` is this device; a message may carry an `id` of its own. The answer (or null) comes once it has got there.
+      return fetch(`${base}/api/act`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...m, who, key: save.id }) }).then((r) => r.json()).catch(() => null);
     }
     return { hear, join, leave, send, solo, now: () => Date.now() + (off || 0), get who() { return who; }, get state() { return state; } };
   })();
@@ -1005,6 +1006,7 @@
       steal: {}, dropped: {}, leave: {}, cried: {}, said: {}, wave0: null, waveSent: -9, warned: -1, rushed: -1, soaked: -1, wetAt: -99, mateWet: -99, noteFly: {}, openAt: 0, corked: false, endIn: 0 };
     let live = sn;
     s.me.gx = s.me.x; s.me.gy = 0;                                                               // the last spot stood on safely (see move)
+    s.posOut = new Map();                                                                        // my positions on their way to the other phone (see update)
     // The page loaded afresh in the middle of the walk (a tab Safari dropped, a pull down): back where the hero was.
     try { const k = JSON.parse(sessionStorage.getItem('kk-walk') || 'null'); if (k && k.k === sn.key + ':' + sn.seed && clock(sn) > 0 && Number.isFinite(k.x) && Number.isFinite(k.y)) standAt(k.x, k.y); } catch (e) { /* no storage */ }
     const found = (it) => taken.has(it.id) || live.got.includes(it.id);
@@ -1748,11 +1750,15 @@
         if (NOTE && m.done && mateHere()) { m.x += clamp(SPOT[who] - m.x, -SPEED * dt, SPEED * dt); m.face = 1; }   // at the bottle: a few steps to one's own place at it
         if (live.fin && live.fin[who] === undefined && m.done && Net.now() - (m.sentFin || 0) > 1500) { m.sentFin = Net.now(); Net.send({ type: 'ev', e: 'finish' }); }   // in case the first was lost
         if (mateHere() && s.t - (s.keptAt || -9) > 0.5) { s.keptAt = s.t; try { sessionStorage.setItem('kk-walk', JSON.stringify({ k: live.key + ':' + live.seed, x: Math.round(m.gx), y: Math.round(m.gy) })); } catch (e) { /* no storage */ } }
-        // where I am, for the other phone, a few times a second
-        if (mateHere() && Net.now() - m.sent > 140) {
+        // where I am, for the other phone, a few times a second. On a slow line they would queue up and arrive seconds
+        // late, so at most 3 are on the way at once (a place is free again once one has got there, or after 4 s); with
+        // 3 out this tick is skipped and the next one sends where I am then.
+        for (const [k, at] of s.posOut) if (Date.now() - at > 4000) s.posOut.delete(k);
+        if (mateHere() && Net.now() - m.sent > 140 && s.posOut.size < 3) {
           m.sent = Net.now();
           const pose = m.done ? (NOTE ? 'heave' : 'cheer') : s.t - s.wetAt < 0.5 ? 'dizzy' : coPose(m) || base(who, m, true);   // at the bottle: holding on to it, waiting
-          Net.send({ type: 'fx', k: 'pos', x: Math.round(m.x), y: Math.round(m.y), f: m.face, p: pose, ...(bunnyOut(who, m) ? { b: 1 } : {}), ...(pose === 'reach' ? { hx: m.reach.hx, hy: m.reach.hy, hd: m.reach.dir } : {}) });
+          const k = {}, way = Net.send({ type: 'fx', k: 'pos', x: Math.round(m.x), y: Math.round(m.y), f: m.face, p: pose, ...(bunnyOut(who, m) ? { b: 1 } : {}), ...(pose === 'reach' ? { hx: m.reach.hx, hy: m.reach.hy, hd: m.reach.dir } : {}) });
+          if (way && typeof way.then === 'function') { s.posOut.set(k, Date.now()); way.then(() => s.posOut.delete(k)); }
         }
         const b = s.mate; s.mateX0 = b.x;
         if (b.tx !== null) { b.x += (b.tx - b.x) * Math.min(1, dt * 10); b.y += (b.ty - b.y) * Math.min(1, dt * 10); }
