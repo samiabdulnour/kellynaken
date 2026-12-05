@@ -37,6 +37,8 @@
 //           come from `every` to `fast` seconds apart; after `need` a big golden padlock comes down at `gold` [x, y], to be hit by both at once
 //   flat    moving in: drag the furniture from the heap to its silhouette in the rooms, tap a piece to turn it round,
 //           before the sun goes down in the windows
+//   paint   a winter picture painted together on an easel, layer by layer inside faint pencil lines (`paint`): drag to
+//           paint, tap for trees, the window, the chimney and snowflakes. Calm: no clock, nothing to lose
 //   stub    not built yet: shows a card and lets you carry on
 //
 // `pickup` puts one of the `items` into a scene, to grab like a power-up: jump into it in a dash, hit it in a shot,
@@ -473,10 +475,50 @@ window.WORLD = {
           talk: [['', 'Prababi Maruška vařila nejlepší řízky v Ostrově.'], ['', 'Podle její kuchařky se naučíte bramborový salát, knedlíky i bábovku.']] },
         { id: 'vaclav-tabor', name: 'Tábor v Manětíně', at: [148, 252], label: 'left', bg: 'manetin-camp', play: 'kitchen', code: 'TABOR', thing: { id: 'stetec', win: true },
           talk: [['', 'Na staré fotce je letní tábor v Manětíně.'], ['', 'Prababi Maruška tam vařila pro všechny děti. Teď pomůžete vy!']] },
-        { id: 'vaclav-malovani', name: 'Malování', at: [128, 180], label: 'right', bg: 'maruska-flat', play: 'paint', code: 'OBRAZ',
-          talk: [['', 'Praděda Václav rád maloval. Na stěně visí jeho obraz hor.'], ['', 'Namalujte spolu zimní krajinu, jako to dělal on.']] },
+        // In their living room, on an easel: a winter landscape painted wet on wet, one layer after another, inside
+        // faint pencil lines (play 'paint', Room.course.paint). The picture is made in code from the shapes below, on
+        // a canvas of 176 x 176 (`canvas`: where it stands on the screen) cut into cells of 4 x 4: the room counts the
+        // cells painted. Each layer (`steps`) has its colours (shown on the palette), brushes (`r`: Kellyn's, Kendrick's,
+        // alone) and tips (Kendrick's and Kellyn's with two, alone). A layer can be called done from `enough` of it
+        // painted (Hotovo, both of them), closes by itself at `auto`, and earns a gold dot from `gold`. With two,
+        // Kellyn has the big easy parts (the upper sky, the big mountain, the mist, the snow), Kendrick the fiddly ones.
+        // Trees are tapped onto the snow (`trees.band`, rows of the canvas) and tapped again to grow: `need` alone and
+        // with two, `most` at most, `gap` apart. The painting is kept in the save (S.save.paint) and hangs at the end.
+        { id: 'vaclav-malovani', name: 'Malování', at: [128, 180], label: 'right', bg: 'maruska-flat', play: 'paint', code: 'OBRAZ', cast: ['monika'],
+          paint: { canvas: [8, 26, 176, 176], cell: 4, enough: 0.6, auto: 0.92, gold: 0.85, horizon: 108, split: 54,
+            // back to front: the far mountain, the big one on the left, the little near one; right of a ridge is in the light
+            mountains: [{ poly: [[60, 108], [96, 62], [108, 56], [124, 46], [146, 64], [176, 74], [176, 108]], ridge: [[124, 46], [128, 64], [124, 84], [131, 108]] },
+              { poly: [[0, 108], [0, 90], [16, 78], [30, 60], [46, 40], [60, 56], [72, 64], [92, 76], [110, 108]], ridge: [[46, 40], [50, 58], [47, 78], [53, 108]] },
+              { poly: [[120, 108], [150, 86], [160, 80], [176, 88], [176, 108]], ridge: [[160, 80], [163, 94], [161, 108]] }],
+            caps: [[[46, 40], [57, 55], [52, 53], [49, 57], [45, 51], [40, 54], [37, 52]], [[124, 46], [137, 59], [132, 57], [128, 61], [124, 55], [118, 56], [113, 52]]],
+            mist: [90, 108], lake: [84, 124, 66, 13],
+            cabin: { walls: [134, 142, 24, 18], roof: [[130, 143], [146, 129], [162, 143]], chimney: [151, 130, 4, 8], window: [139, 147, 6, 6], door: [149, 149, 6, 11] },
+            trees: { band: [113, 174], need: [4, 6], most: 12, gap: 8 },
+            steps: [
+              { k: 'sky', name: 'Nebe', colors: ['#2C3E78', '#BB9DC2', '#F6D9A6'], r: [8, 6, 10],
+                tip: ['Nebe! Ty maluješ dole u hor, Kellyn nahoře.', 'Nebe! Ty maluješ nahoře, Kendrick dole u hor.', 'Nebe! Nahoře tmavě modré, dole u hor růžové.'] },
+              { k: 'hills', name: 'Hory', colors: ['#8591BE', '#56638F'], r: [8, 6, 10],
+                tip: ['Hory! Ty maluješ vpravo, Kellyn tu velkou vlevo.', 'Hory! Ty tu velkou vlevo, Kendrick vpravo.', 'Hory! Maluj uvnitř tužkové čáry.'] },
+              { k: 'peaks', name: 'Sníh na horách', colors: ['#F6F8FB', '#BCC6DC'], r: [8, 4, 7],
+                tip: ['Na vrcholky bílý sníh! Kellyn dělá mlhu.', 'Pod horami je mlha. Maluj dole bílou.', 'Na vrcholky sníh a pod hory mlhu.'] },
+              { k: 'snow', name: 'Jezero a sníh', colors: ['#B8D0E2', '#F1F3F7'], r: [8, 6, 10],
+                tip: ['Zamrzlé jezero! Ty led, Kellyn sníh kolem.', 'Kolem jezera je sníh. Maluj všude bílou!', 'Zamrzlé jezero a kolem dokola sníh.'] },
+              { k: 'trees', name: 'Stromečky', colors: ['#3F6B4F', '#2E4A3A'],
+                tip: ['Šťastné stromečky! Klepni na sníh.', 'Šťastné stromečky! Klepni na sníh.', 'Šťastné stromečky! Klepni na sníh.'] },
+              { k: 'cabin', name: 'Chaloupka', colors: ['#8A5A34', '#FFD27A'], r: [4, 4, 5],
+                tip: ['Chaloupka! Namaluj ji, Kellyn rozsvítí okno.', 'Klepni na okýnko, ať svítí. Pak na komín.', 'Chaloupka! Pak klepni na okno a na komín.'] },
+            ] },
+          talk: [['', 'Praděda Václav rád maloval.', 'vaclav'],
+            ['', 'Malovat se dá i mokrou barvou do mokré. Barvy se pak na plátně samy míchají.', 'vaclav'],
+            ['monika', ['Namalujete spolu zimní krajinu? Předkreslila jsem vám ji tužkou.', 'Namaluješ zimní krajinu? Předkreslila jsem ti ji tužkou.']],
+            ['hero', ['Jasně! Každý jedním štětcem.', 'Jasně, to zvládnu!']],
+            ['monika', 'Pěkně pomalu, vrstvu po vrstvě. Nikam nespěcháme.'],
+            ['', ['Táhněte prstem po plátně. Kde se vaše barvy potkají, samy se smíchají.', 'Táhni prstem po plátně. Barvy se samy smíchají.']]] },
       ],
-      done: [['', 'Vánoce u Babi Moniky: voní cukroví, svítí stromeček a na stěně visí váš obraz.'], ['monika', 'Veselé Vánoce, děti! Praděda by měl radost.']],
+      // The end of Ostrov: Christmas evening at Babi Monika's flat (`finale`: its picture), with the painting on her wall.
+      done: [['', 'Vánoční večer u Babi Moniky. Svítí stromeček a voní cukroví.'], ['monika', 'Váš obraz už visí na zdi. Krásnější dárek jsem nedostala!'],
+        ['hero', 'Veselé Vánoce, Babi!'], ['monika', 'Veselé Vánoce, děti!']],
+      finale: 'monika-flat',
     },
   ],
 };
