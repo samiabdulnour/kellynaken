@@ -16,11 +16,14 @@
     const solo = INSPECT || /[?&]solo\b/.test(location.search);         // one device, for trying things out
     const base = location.protocol === 'file:' || /github\.io$/.test(location.hostname) ? WORLD.server : '';
     if (!save.id) { save.id = Math.random().toString(36).slice(2, 10); write(); }      // this device, so it can take its seat again
-    let who = null, state = null, off = null, es = null, room = null, again = 0, ticker = 0;
+    let who = null, state = null, off = null, es = null, room = null, again = 0, ticker = 0, latest = '';
     const hear = { state() {}, fx() {}, taken() {} };
     // A newer game went live while this page was open (the server says which build it serves, when it serves the page
     // too): load it, at once if the room is somewhere this page does not know (a place added since), otherwise as soon
     // as no level is on. The page comes back as the same hero by itself. Never twice in a minute.
+    // Played alone (?solo, v3) the room runs in this page, so the page asks the server itself (`latest`, see ask), and
+    // loads it only on a map: the room starts again from the save there, so a lock or a thank-you card would be lost.
+    const calm = (w) => !w || w.screen === 'map' || w.screen === 'planet' || w.screen === 'region';
     function newer(m) {
       if (base || !m.build || !window.BUILD || m.build === window.BUILD) return false;
       if (knownWhere(m.where) && m.where.screen === 'scene') return false;
@@ -34,7 +37,8 @@
       if (m.type === 'state') {
         if (newer(m)) return;
         off = off === null ? m.now - Date.now() : Math.max(off, m.now - Date.now());   // the room's clock, as near as the fastest message shows
-        state = m; save.places = m.save.places; save.album = m.save.album; save.round = m.save.round | 0; save.stars = m.save.stars || {}; save.things = m.save.things || []; save.used = m.save.used || []; write();     // each device remembers too, in case the server forgets
+        state = m; save.places = m.save.places; save.album = m.save.album; save.round = m.save.round | 0; save.stars = m.save.stars || {}; save.things = m.save.things || []; save.used = m.save.used || []; save.paint = m.save.paint || null; write();     // each device remembers too, in case the server forgets
+        if (latest && calm(m.where) && newer({ ...m, build: latest })) return;         // alone: saved first, as the room lives only in this page
         hear.state(m);
       } else if (m.type === 'fx') hear.fx(m);
       else if (m.type === 'taken') { leave(); hear.taken(); }
@@ -43,14 +47,14 @@
     // The stream to the server. If it breaks (a tunnel, a sleeping server) it is opened afresh, bringing along what this
     // device remembers, so a server that has just woken up with an empty memory is told how far they had got.
     function listen() {
-      const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}) };
+      const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}), ...(save.paint ? { paint: save.paint } : {}) };
       es = new EventSource(`${base}/api/stream?who=${who}&id=${save.id}&save=${encodeURIComponent(JSON.stringify(mine))}`);
       es.onmessage = (e) => { let m = null; try { m = JSON.parse(e.data); } catch (err) {} if (m) take(m); };
       es.onerror = () => { if (!es) return; es.close(); es = null; if (who) again = setTimeout(listen, 1500); };
     }
     function join(w) {
       leave(); who = w;
-      const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}) };
+      const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}), ...(save.paint ? { paint: save.paint } : {}) };
       if (solo) {
         const r = Room.create({ world: WORLD, solo: true, open: INSPECT, now: () => Date.now(), emit: (to, m) => { if (to === 'all' || to === who) { const copy = JSON.parse(JSON.stringify(m)); setTimeout(() => { if (room === r) take(copy); }, 0); } } });
         room = r; clearInterval(ticker); ticker = setInterval(() => { if (room === r) r.tick(); }, 250);
@@ -59,6 +63,13 @@
       listen();
     }
     setInterval(() => { if (es) fetch(`${base}/api/ping`).catch(() => {}); }, 240000);        // the free server dozes off unless somebody knocks now and then
+    // Alone, with no stream to say so: which build the server serves now, asked when the page comes back into view
+    // (a phone woken, the home-screen app opened again) and every two minutes while it is on screen.
+    function ask() {
+      if (base || document.hidden) return;
+      fetch('/api/ping', { cache: 'no-store' }).then((r) => r.json()).then((m) => { if (m && m.build) { latest = m.build; if (calm(state && state.where)) newer({ build: latest }); } }).catch(() => {});
+    }
+    if (solo) { document.addEventListener('visibilitychange', ask); setInterval(ask, 120000); }
     function send(m) {
       if (room) return room.act(who, m);
       if (who) fetch(`${base}/api/act`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...m, who, key: save.id }) }).catch(() => {});      // `key` is this device; a message may carry an `id` of its own
@@ -247,6 +258,9 @@
     return c;
   };
   const thingName = (id) => (WORLD.things[id] || { name: id }).name;
+  // Who someone is, by the name the kids know them by: anyone saved anywhere (so Babi Monika can speak in a later place),
+  // or one of the people the story only remembers (`WORLD.people`: praděda Václav, the great-grandmothers).
+  const personName = (key) => (WORLD.people && WORLD.people[key]) || (WORLD.places.flatMap((p) => p.saves).find((s) => s.id === key) || { name: key }).name;
   // Where a thing is to be found: the level it hides in (its scene's `thing`).
   const thingHome = (id) => LEVELS.find((l) => l.sc.thing && l.sc.thing.id === id);
   // The bag, a button in the corner of the maps and the lock: a little backpack with how many things are in it.
@@ -783,7 +797,7 @@
       rect(x + 3, y - 7, 1, 4, INK); rect(x + 3, y - 8, 1, 1, Math.floor(t * 3) % 2 ? '#CC2233' : '#FFF8E7');
     };
     const post = (x, y) => { rect(x - 1, y - 14, 2, 14, '#7A6F6A'); rect(x, y - 14, 1, 14, '#5B524E'); rect(x - 4, y - 17, 8, 3, INK); rect(x - 3, y - 17, 6, 2, '#FFD43A'); };
-    const speaker = (key) => (key === 'hero' ? heroName() : key ? (place.saves.find((s) => s.id === key) || { name: key }).name : '');
+    const speaker = (key) => (key === 'hero' ? heroName() : key ? personName(key) : '');
     function paint() {
       if (sn.phase === 'talk' && (was !== 'talk' || line !== sn.line)) {
         if (box) box.remove();
@@ -805,17 +819,21 @@
         const card = add(`<div class="card"><h2>${esc(sc.name)}</h2><p>Tahle část se teprve staví.</p><button class="btn">Dál</button></div>`);
         card.querySelector('button').addEventListener('click', () => { beep(520, 660); Net.send({ type: 'done' }); });
       }
-      if (sn.phase === 'play' && !act) act = { run: Runner, platform: Platform, drums: Drums, shoot: Shoot, echo: Echo, find: Find, salon: Salon, memory: Memory, rescue: Rescue, tower: Tower, flat: Flat }[sc.play](sc, place, sn);
+      if (sn.phase === 'play' && !act) act = { run: Runner, platform: Platform, drums: Drums, shoot: Shoot, echo: Echo, find: Find, salon: Salon, memory: Memory, rescue: Rescue, tower: Tower, flat: Flat, kitchen: Kitchen, paint: Paint }[sc.play](sc, place, sn);
       if (act) act.sync(sn);
       if (act && (sn.phase === 'won' || sn.phase === 'lost') && was !== sn.phase) act.over(sn.phase === 'won');
       if (sn.phase === 'won' && was !== 'won' && was !== null && sc.thing && sc.thing.win) {          // a thing that comes with the win: off into the bag
-        const id = sc.thing.id; setTimeout(() => { if (K.scene && K.scene.act === act) { beep(784, 988, 1319); intoBag(id, W / 2, 150); } }, 1400);
+        const id = sc.thing.id, at = sc.thing.from || [W / 2, 150];                                 // `from`, `after`: out of someone's hands (Sklep)
+        setTimeout(() => { if (K.scene && K.scene.act === act) { beep(784, 988, 1319); intoBag(id, at[0], at[1]); } }, sc.thing.after || 1400);
       }
       const held = K.ui.querySelector('.card.pause');
       if (sn.paused && sn.phase === 'play' && !held) {                                    // paused, by either of them: both see it
         const by = sn.pausedBy && sn.pausedBy !== who && mateHere() ? `${heroName(sn.pausedBy)} dal${sn.pausedBy === 'kel' ? 'a' : ''} pauzu.` : 'Hra stojí.';
-        const card = add(`<div class="card pause"><h2>Pauza</h2><p>${esc(by)}</p><div class="two"><button class="btn" data-a="resume">Hrát dál</button><button class="btn red" data-a="back">Zpět na mapu</button></div></div>`);
-        card.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) { beep(520); Net.send({ type: b.dataset.a }); } });
+        // Up at the top, clear of the middle where the other one may still be tapping away at the game (to jump), with
+        // Zpět na mapu small under Hrát dál; and, like the card at the end, deaf for a moment after it appears.
+        const card = add(`<div class="card pause top"><h2>Pauza</h2><p>${esc(by)}</p><button class="btn" data-a="resume">Hrát dál</button><button class="btn red" data-a="back">Zpět na mapu</button></div>`);
+        const shownAt = Date.now();
+        card.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || Date.now() - shownAt < 700) return; beep(520); Net.send({ type: b.dataset.a }); });
       } else if (held && (!sn.paused || sn.phase !== 'play')) held.remove();
       was = sn.phase; line = sn.line;
     }
@@ -861,7 +879,7 @@
         if (hid && gotAt === 0 && !act && sn.phase === 'talk' && !sc.talk[sn.line][3] && t > seekAfter && !seek) seek = add('<p class="tip up seek">Něco se tu leskne. Najdi to a klepni na to!</p>');
         else if (seek && (act || sn.phase !== 'talk' || sc.talk[sn.line][3])) { seek.remove(); seek = null; }
         K.hush(!!sn.paused && sn.phase === 'play');                                       // and the music goes quiet
-        if (act && sn.phase === 'play' && !sn.paused) {                                  // 2, 1, Start! while the game gets going
+        if (act && sn.phase === 'play' && !sn.paused && sc.play !== 'paint') {          // 2, 1, Start! while the game gets going (not for calm painting)
           const c = (sn.startAt - Net.now()) / 1000;
           if (!go) go = add('<p class="go"></p>');
           const text = c > 0 ? String(Math.ceil(c)) : c > -0.6 ? 'Start!' : '';
@@ -874,6 +892,10 @@
         if (sc.bg && !K.picture(sc.bg)) return K.background(sc.bg);         // the level's picture is still on its way: only the loading dots
         if (act) return act.draw();
         K.background(sc.bg, 0, place.look);
+        if (sc.play === 'paint') PAINT.easel(12, 134, 46, 226, PAINT.sketch(sc, 46));          // Malování: the easel waiting, the picture in pencil on it
+        if (sc.play === 'flat' && sc.flat.pile) FLAT.pile(sc, sn.seed, t);                   // the cellar: the heap already there, and the hand in the door
+        const ski = sc.run && sc.run.skin === 'ski';                            // the ski run: its piste here too, where the two stand (a little further back)
+        if (ski) skiSlope((sc.ground || GROUND) - 10, 0);
         if (hid && gotAt === 0) { thingAt(hid.id, hid.at[0], hid.at[1], hid.px || 12); glint(hid.at[0] + 4, hid.at[1] - 5, t + 0.7, t > 10 ? 1.4 : 2.6); }   // the longer they look, the more it twinkles
         for (const r of rings) { const u = (t - r.at) / 0.4; if (u < 1) { const k = Math.round(4 + u * 8); ctx.strokeStyle = `rgba(255,248,231,${1 - u})`; ctx.lineWidth = 1; ctx.strokeRect(Math.round(r.x - k) + 0.5, Math.round(r.y - k) + 0.5, 2 * k, 2 * k); } }
         const gy = (sc.ground || GROUND) - 10;                                // a little further back, clear of the speech box
@@ -894,19 +916,21 @@
         const e = Math.min(1, t / 1.2), came = 1 - (1 - e) * (1 - e), on = e < 1, landed = t - 1.2, joy = t - Math.max(saidAt, 1.26);    // walking in from the left as the scene opens
         const at = (x) => Math.round(-26 + (x + 26) * came), jobs = crane >= 0 && said && sn.line >= crane;
         const kid = (w, x, lag) => {
-          let pose = K.pose(w, gear ? 'idle' : 'stand', 'stand'), f = K.loop(t + lag, 1.5), y = gy, squash = !on && landed < 0.06;
+          let pose = K.pose(w, gear ? 'idle' : 'stand', 'stand'), f = K.loop(t + lag, 1.5), y = ski ? slopeY(gy, x) : gy, squash = !on && landed < 0.06;
           const n = t - nods[w];
-          if (on) { pose = board ? 'surf' : gear ? K.pose(w, 'carry', 'run') : 'run'; f = (x + 26) / 90; }   // a step every 10 px: no running on the spot as they slow down
+          if (on) { pose = board || ski ? 'surf' : gear ? K.pose(w, 'carry', 'run') : 'run'; f = (x + 26) / 90; }   // a step every 10 px: no running on the spot as they slow down
           else if (key === 'hero' && joy >= 0 && joy < 0.5) { pose = 'cheer'; f = 0; y -= Math.round(Math.sin((joy / 0.5) * Math.PI) * 3); }
           else if (n < 0.05) squash = true;                                                                // the nod (read it, on we go): a dip,
           else if (n < 0.3) y -= Math.round(Math.sin(((n - 0.05) / 0.25) * Math.PI) * 4);                    // then a hop
           if (board) K.figure('aussie', x - 2, gy + 4, 'surfboard', 0, true, 0.48);
+          if (ski) { const fy = slopeY(gy, x); skiGear(w, x - 2, fy, false, 26); if (pose === 'surf') skiPoles(w, x, fy, 'surf', 1, 1); }
           if (gear && pose === 'cheer') gearAtFeet(w, x, gy, false);
           if (squash) { ctx.save(); ctx.translate(x, y); ctx.scale(1.08, 0.92); K.hero(w, 0, 0, pose, f); ctx.restore(); }   // the landing squash, the nod's dip
           else K.hero(w, x, y, pose, f);
           if (!jobs) return;
           const up = pose === 'cheer', p = K.hand(w, up ? 'cheer' : 'stand', 1), sx = squash ? 1.08 : 1, sy = squash ? 0.92 : 1;
           if (w === (mateHere() ? 'ken' : who)) remote(x + p.x * sx + (up ? 5 : 0), y + p.y * sy - (up ? 3 : 0));   // waved up high: held by its corner, clear of the face
+          else if (sc.tower && sc.tower.officers) tray(x + p.x * sx, y + p.y * sy);   // at the pergola: Kellyn's tray of coffee and baklava
           else post(x + 13, gy);
         };
         if (mateHere()) kid(mate(), at(98), 0.3);
@@ -925,6 +949,7 @@
     for (let i = 0; i < 6; i++) { const a = 0.07 * (6 - i); rect(x + i, y + i, w - 2 * i, 1, `rgba(43,31,26,${a})`); rect(x + i, y + h - 1 - i, w - 2 * i, 1, `rgba(43,31,26,${a})`); rect(x + i, y + i, 1, h - 2 * i, `rgba(43,31,26,${a})`); rect(x + w - 1 - i, y + i, 1, h - 2 * i, `rgba(43,31,26,${a})`); }
   }
   function memory(kind, u, t) {
+    if (kitchenFilm(kind, u, t)) return;                                 // the great-grandmothers, remembered (see Kitchen)
     const wait = { ship: 'australia-sea', travellers: 'australia-beach' }[kind];
     if (wait && !K.picture(wait)) return K.background(wait);           // its picture is still on its way: only the loading dots
     if (kind === 'ship') {                                              // the refugee ship crossing the ocean after the war
@@ -1025,6 +1050,68 @@
     if (art && K.has(art[0], art[1])) { const sp = K.sprites[art[0]]; return K.figure(art[0], x, y + 7, art[1], 0, false, 14 / Math.max(sp.w, sp.h) * 1.15); }
     if (kind === 'drumstick') { for (let i = 0; i < 8; i++) rect(x - 5 + i, y + 3 - i, 2, 2, '#B98850'); rect(x + 2, y - 6, 4, 4, '#8A5A2B'); }
     else { rect(x - 5, y - 4, 10, 3, '#D2A064'); rect(x - 5, y - 4, 3, 9, '#D2A064'); rect(x + 2, y - 4, 3, 3, '#CC2233'); rect(x - 5, y + 2, 3, 3, '#CC2233'); }
+  }
+
+  // ---- the ski run: a skin of the surf (world.js run.skin 'ski'), down Klínovec ----
+  // The piste falls to the right, `tilt` px down per px across, crossing the run's ground line at x = `at` (where the
+  // front skier stands), so the jump and the hit rule stay the surf's. The picture goes by slowly, once across (Runner).
+  const SLOPE = { at: 50, tilt: 0.08 };
+  const slopeY = (ground, x) => ground + Math.round((x - SLOPE.at) * SLOPE.tilt);
+  const SKI_HANDS = { ken: { surf: [[-20, -19], [16, -20]], jump: [[8, -18]] }, kel: { surf: [[-16, -20], [18, -20]], jump: [[10, -18]] } };   // measured on the pose sheets (engine HANDS has no surf)
+  const SKIS = { ken: ['#3E7BD6', '#2E5EA8'], kel: ['#F07CA0', '#C96A80'] };
+  // The piste over the bottom of the picture: groomed snow with a white lip, corduroy going by (`off`: how far the run
+  // has gone, may be negative in the countdown), orange poles along its edge.
+  function skiSlope(ground, off) {
+    for (let x = 0; x < W; x += 2) { const y = slopeY(ground, x); rect(x, y - 1, 2, 1, '#FFFFFF'); rect(x, y, 2, H - y, '#F4F8FC'); }
+    for (let k = 1; k <= 12; k++) {
+      const P = 24, o = (((off * (1 + k * 0.04) + k * 11) % P) + P) % P;        // the nearer lines go by a little faster
+      for (let x = -Math.round(o); x < W; x += P) for (let j = 0; j < 12; j += 6) rect(x + j, slopeY(ground, x + j) + k * 7, 6, 1, '#E3ECF6');
+    }
+    for (let x = 30 - Math.round(((off % 64) + 64) % 64); x < W + 4; x += 64) {
+      const y = slopeY(ground, x) - 3;
+      for (let r = 0; r < 10; r += 2) rect(x, y - 10 + r, 1, 2, (r >> 1) % 2 ? INK : '#E8742A');
+    }
+  }
+  // Skis `len` long, centred on x (whole px) under feet at `foot`: along the slope, level in the air.
+  function skiGear(w, x, foot, air, len) {
+    const [c1, c2] = SKIS[w] || SKIS.ken;
+    for (const [dx, dy, c] of [[2, -1, c2], [0, 0, c1]]) {                      // the far ski a little ahead and higher, then the near one
+      const xa = x - (len >> 1) + dx, at = (xx) => foot + dy + (air ? 0 : Math.round((xx - x) * SLOPE.tilt));
+      for (let xx = xa; xx < xa + len; xx += 2) { rect(xx, at(xx), 2, 1, c); rect(xx, at(xx) + 1, 2, 1, INK); }
+      const xe = xa + len; rect(xe, at(xe) - 1, 1, 1, c); rect(xe + 1, at(xe) - 2, 1, 1, INK);   // the tip curls up
+    }
+  }
+  // The poles from the hands: planted behind the boots while skiing, tucked back under the arm in the air.
+  function skiPoles(w, x, foot, pose, sx, sy) {
+    for (const [hx0, hy0] of ((SKI_HANDS[w] || SKI_HANDS.ken)[pose] || [])) {
+      const hx = x + Math.round(hx0 * sx), hy = foot + Math.round(hy0 * sy);
+      const tx = hx - (pose === 'surf' ? 8 : 16), ty = pose === 'surf' ? foot - 2 : hy + 14, n = Math.max(Math.abs(tx - hx), Math.abs(ty - hy), 1);
+      for (let k = 0; k <= n; k++) rect(Math.round(hx + (tx - hx) * k / n), Math.round(hy + (ty - hy) * k / n), 1, 1, '#5B524E');
+      rect(tx - 1, ty - 1, 3, 1, INK);                                            // the basket
+    }
+  }
+  // What stands on the slope until its art comes (the 'slope' sheet, P33): x its middle, y the snow under it (crow: its body).
+  function skiThing(kind, x, y, t) {
+    x = Math.round(x); y = Math.round(y);
+    if (kind === 'shadow') return rect(x - 7, y, 14, 2, '#C9D8E8');
+    if (kind === 'rock') { rect(x - 7, y - 6, 14, 6, INK); rect(x - 6, y - 7, 11, 1, INK); rect(x - 6, y - 6, 12, 5, '#8A8F9C'); rect(x - 5, y - 6, 6, 2, '#B8BEC6'); rect(x - 4, y - 7, 7, 2, '#FFFFFF'); rect(x + 2, y - 3, 3, 2, '#6E737F'); return; }
+    if (kind === 'snowman') {
+      rect(x - 6, y - 8, 12, 8, INK); rect(x - 5, y - 7, 10, 7, '#FFFFFF'); rect(x - 4, y - 7, 2, 6, '#E3ECF6');
+      rect(x - 4, y - 14, 8, 7, INK); rect(x - 3, y - 13, 6, 5, '#FFFFFF');
+      rect(x - 4, y - 17, 8, 3, '#8C5A2B'); rect(x - 3, y - 18, 6, 1, '#8C5A2B');                // a pot for a hat
+      rect(x - 2, y - 12, 1, 1, INK); rect(x - 6, y - 11, 3, 1, '#E8742A'); rect(x, y - 5, 1, 1, INK); rect(x, y - 3, 1, 1, INK);   // eye, carrot towards them, buttons
+      return;
+    }
+    if (kind === 'spruce') {
+      rect(x - 1, y - 3, 2, 3, '#6E4420');
+      for (let i = 0; i < 3; i++) { const wd = 13 - i * 4, ty = y - 7 - i * 4; rect(x - (wd >> 1), ty, wd, 4, '#2F6B3A'); rect(x - (wd >> 1) + 1, ty, wd - 2, 1, '#FFFFFF'); }
+      rect(x - 1, y - 17, 2, 2, '#2F6B3A'); rect(x - 1, y - 18, 2, 1, '#FFFFFF');
+      return;
+    }
+    if (kind === 'crow') {                                                      // flies left, flapping
+      rect(x - 5, y - 2, 10, 4, '#2B2F38'); rect(x - 8, y - 3, 4, 4, '#2B2F38'); rect(x - 10, y - 2, 2, 1, '#4A4F5C'); rect(x - 7, y - 2, 1, 1, '#FFF8E7'); rect(x + 5, y - 1, 4, 2, '#2B2F38');
+      if (Math.floor(t * 6) % 2) rect(x - 3, y - 7, 6, 5, '#3A3F4C'); else rect(x - 3, y + 2, 6, 4, '#3A3F4C');
+    }
   }
 
   // The walk: a street (or a hill) to get along on foot, like the stories' trails. ◀ ▶ walk, Skok jumps (hold it to
@@ -2846,10 +2933,17 @@
   // The boomerang, picked up by jumping into it, knocks out the next thing for both of them.
   function Runner(sc, place, sn) {
     const cfg = sc.run, G = 560, JUMP = 200, X = 50, BEHIND = 30, GY = sc.ground || GROUND, who = me(), T = cfg.seconds;
+    const SKI = cfg.skin === 'ski' ? SLOPE : null, SAY = cfg.say || {};          // the ski skin: the same run down a snowy slope, in its own words
+    const gy = SKI ? (x) => slopeY(GY, x) : () => GY;                            // where the snow (or the water) is at screen x
     const V = cfg.speed || [86, 86], vAt = (t) => V[0] + (V[1] - V[0]) * clamp(t / T, 0, 1);
     const D = (t) => (t <= 0 ? V[0] * t : t <= T ? V[0] * t + (V[1] - V[0]) * t * t / (2 * T) : D(T) + V[1] * (t - T));   // how far the sea has gone by
     const { obs, pickAt, heartAt, finale } = Room.course.run(sn.seed, sc);
     obs.forEach((o, i) => { o.i = i; o.d = D(o.at); });
+    if (SKI) {                                                                   // what each thing to jump is: a rock first, never the same twice running
+      const r = Room.rng(sn.seed + 7), KINDS = ['rock', 'snowman', 'spruce'];
+      let last = '';
+      for (const o of obs) if (!o.high) { const can = last ? KINDS.filter((k) => k !== last) : ['rock']; o.kind = last = can[Math.floor(r() * can.length)]; }
+    }
     const how = sc.pickup && WORLD.items[sc.pickup].use;                    // 'hit' (the drumstick) or 'throw' (the boomerang)
     const s = { t: 0, y: 0, vy: 0, inv: 0, over: false, lost: false, obs, pickAt, asked: false, told: false, sent: 0, how, mateOutAt: -9,
       mate: { y: 0, vy: 0, hurt: -9, hop: -9, up: -9, land: -9, press: -9, trick: -9, gotAt: -9, throwAt: -9, caught: -9, nope: -9, throws: 0 },
@@ -2953,7 +3047,7 @@
       if (out(who) || o.ko || o.smashed !== undefined || s.inv > 0) return;
       s.learnt[o.high ? 'parrot' : 'fin'] = true; s.streak++;
       beep(1175);
-      const praise = { 5: 'Super!', 10: 'Paráda!', 15: 'Skvělá jízda!', 20: 'Mistr vln!' }[s.streak]; if (praise) cheer(praise);
+      const praise = { 5: 'Super!', 10: 'Paráda!', 15: 'Skvělá jízda!', 20: SAY.best || 'Mistr vln!' }[s.streak]; if (praise) cheer(praise);
     }
     // Where a surfer stands (x on the screen before the camera, y above the water): on their own board, or riding at
     // the back of the partner's. A change of board is a hop across.
@@ -2981,8 +3075,8 @@
       if (pickAt !== null && !live.picked && !s.asked && xOf({ d: D(pickAt) }) < W && xOf({ d: D(pickAt) }) > X - 10) return 'Skoč pro bumerang!';
       if (s.throws && !s.threw && live.picked && WORLD.items[sc.pickup].dash && s.t - s.gotAt < 3) return WORLD.items[sc.pickup].dash;   // then the blinking Hoď says it
       if (wantHeart() && xOf({ d: D(heartAt) }) < W && xOf({ d: D(heartAt) }) > X - 10) return 'Skoč pro srdíčko!';
-      if (next && !next.high && !s.learnt.fin && xOf(next) < W) return 'Skoč přes žraloka!';
-      if (next && next.high && !s.learnt.parrot && next.at - s.t < 1.4) return 'Papoušek! Zůstaň dole.';
+      if (next && !next.high && !s.learnt.fin && xOf(next) < W) return (SAY.fin && SAY.fin[next.kind]) || 'Skoč přes žraloka!';
+      if (next && next.high && !s.learnt.parrot && next.at - s.t < 1.4) return SAY.high || 'Papoušek! Zůstaň dole.';
       return '';
     }
     return {
@@ -2993,7 +3087,7 @@
         live = n;
         for (const i of live.ko || []) { const o = obs[i]; if (o && !o.ko) { o.ko = true; o.koAt = s.t; } }   // knocked out by the partner
         if (!was.me && out(who)) { swap(who, from.me); s.outAt = s.t; note(mateHere() ? 'Došla srdíčka. Svezeš se!' : 'Došla srdíčka.', 3); }
-        if (was.me && !out(who)) { swap(who, from.me); s.inv = 1.5; s.y = 0; s.vy = 0; note('Zase na prkně!', 2); beep(523, 784, 1047); }
+        if (was.me && !out(who)) { swap(who, from.me); s.inv = 1.5; s.y = 0; s.vy = 0; note(SAY.back || 'Zase na prkně!', 2); beep(523, 784, 1047); }
         if (mateHere() && !was.mate && out(mate())) {
           const o = live.outAt && obs[live.outAt[mate()]];                       // what knocked them out has yet to reach them here
           s.mateOutAt = Math.max(s.t, o ? o.at + BEHIND / vAt(o.at) : s.t);
@@ -3016,7 +3110,7 @@
       over(won) {
         s.over = true; s.lost = !won; paint();
         const two = mateHere();
-        view.end(won, won ? 'Zvládnuto!' : 'Au!', won ? (two ? 'Jste na místě.' : 'Jsi na místě.') : (two ? 'Zkuste to ještě jednou.' : 'Zkus to ještě jednou.'));
+        view.end(won, won ? 'Zvládnuto!' : SAY.oops || 'Au!', won ? (SAY.won ? SAY.won[two ? 0 : 1] : two ? 'Jste na místě.' : 'Jsi na místě.') : (two ? 'Zkuste to ještě jednou.' : 'Zkus to ještě jednou.'));
       },
       down() { jump(); },
       update(dt) {
@@ -3060,9 +3154,9 @@
           if (powered() && d > 0 && d < 16) { smash(o); s.whack = t; continue; }   // the drumstick: whack it before it reaches you
           if (d < -10) { passed(o); continue; }
           if (Math.abs(d) <= 8 && s.inv <= 0 && (o.high ? s.y > 12 : s.y < 9)) hurt(o);
-          else if (o.high && !o.chirped && o.at - t < 1.25) { o.chirped = true; beep(1568, 1318); }   // a parrot is coming: it squawks
+          else if (o.high && !o.chirped && o.at - t < 1.25) { o.chirped = true; if (SKI) beep(330, 262); else beep(1568, 1318); }   // a parrot is coming: it squawks
         }
-        if (!s.cheered && t > finale - 1.6) { s.cheered = true; cheer('Poslední vlny!'); }
+        if (!s.cheered && t > finale - 1.6) { s.cheered = true; cheer(SAY.last || 'Poslední vlny!'); }
         if (t >= T && Net.now() - s.sent > 1000) { s.sent = Net.now(); Net.send({ type: 'ev', e: 'finish' }); }
         s.cam += ((riding() ? BEHIND : 0) - s.cam) * Math.min(1, dt * 4);          // riding: the camera moves to the board I am on
         const next = obs.find((o) => !o.passed && !o.hit && !o.ko && o.smashed === undefined), soon = (o) => o && o.at - t > 0.15 && o.at - t < 0.6;
@@ -3074,15 +3168,17 @@
       },
       draw() {
         const t = Math.max(0, s.t), sx = t - s.shake < 0.25 ? (Math.floor(t * 30) % 2 ? 2 : -2) : 0, cam = Math.round(s.cam) + sx;   // a hit shakes the picture
-        K.background(sc.bg, D(s.t) - cam, place.look, sc.tile === 'repeat');                // already moving during 2, 1, Start!
+        const pic = SKI && K.picture(sc.bg), span = pic ? Math.max(0, pic.naturalWidth - W) : 0;   // the ski run: the far picture goes by slowly, once across: its left edge (the summit) at the start, its right edge (Ostrov) at the finish
+        K.background(sc.bg, SKI ? clamp((D(s.t) - cam) / D(T), 0, 1) * span : D(s.t) - cam, place.look, sc.tile === 'repeat');   // already moving during 2, 1, Start!
+        if (SKI) skiSlope(GY, D(s.t) - cam);
         const at = (o) => Math.round(xOf(o)) + cam, signs = [], bounce = Math.round(Math.abs(Math.sin(t * 7)) * 3);
         // a parrot about to arrive: its shadow on the water grows, and a sign under it says stay down
         for (const o of obs) {
           const u = o.at - t;
           if (!o.high || o.hit || o.ko || o.smashed !== undefined || u > 1.25 || u < -0.2) continue;
           const x = at(o), w = 8 + Math.round(clamp(1 - u / 1.25, 0, 1) * 12);
-          rect(x - (w >> 1), GY + 2, w, 3, 'rgba(18,48,92,.45)'); rect(x - (w >> 1) + 2, GY + 1, w - 4, 5, 'rgba(18,48,92,.3)');
-          if (u > 0.12 && !out(who)) signs.push([x, GY - 42 + bounce, true]);   // riding along, there is nothing to do
+          rect(x - (w >> 1), gy(x) + 2, w, 3, 'rgba(18,48,92,.45)'); rect(x - (w >> 1) + 2, gy(x) + 1, w - 4, 5, 'rgba(18,48,92,.3)');
+          if (u > 0.12 && !out(who)) signs.push([x, gy(x) - 42 + bounce, true]);   // riding along, there is nothing to do
         }
         goal(Math.round(xOf({ d: D(T) })) + cam, t);
         for (const o of obs) {
@@ -3095,6 +3191,27 @@
           }
           const look = cfg.art && cfg.art[o.high ? 'high' : 'low'];
           let dx = 0, dy = 0;
+          if (SKI) {                                                            // the ski run: things stand on the slope; a rock stays put when bumped
+            const y = gy(x), u = o.knock === undefined ? -1 : t - o.knock;
+            if (o.high) {
+              if (u > 0.7) continue;
+              if (u >= 0) { dy = -Math.round(u * 70); dx = Math.round(u * 40); }
+              const k = clamp((W + 12 - x) / (W - X - 38), 0, 1);
+              dy += Math.round(Math.sin(t * 8 + o.at) * 2) - Math.round((1 - k) * (1 - k) * 22) - (x < X - 14 ? Math.round((X - 14 - x) * 0.6) : 0);   // the parrot's swoop
+              const art = cfg.art && cfg.art.high;
+              if (art && K.has(art[0], art[1])) K.figure(art[0], x + dx, y - 54 + dy, art.length > 2 && Math.floor(t * 6) % 2 ? art[2] : art[1], t, false, 0.36);
+              else skiThing('crow', x + dx, y - 60 + dy, t);
+            } else {
+              if (o.kind !== 'rock' && u > 0.7) continue;                       // a snowman or a spruce knocked over flies off
+              if (u >= 0) { if (o.kind === 'rock') dx = u < 0.3 ? (Math.floor(u * 20) % 2 ? 1 : -1) : 0; else { dy = -Math.round(u * 70); dx = Math.round(u * 40); } }
+              const art = cfg.art && cfg.art[o.kind];
+              skiThing('shadow', x, y, t);
+              if (art && K.has(art[0], art[1])) K.figure(art[0], x + dx, y + 1 + dy, art[1], t, false, 0.36);
+              else skiThing(o.kind, x + dx, y + dy, t);
+              if (!s.learnt.fin && !out(who) && o === obs.find((q) => !q.high && !q.passed && !q.hit && !q.ko)) signs.push([x, y - 30 - bounce, false]);
+            }
+            continue;
+          }
           if (o.knock !== undefined) { const u = t - o.knock; if (u > 0.7) continue; dy = -Math.round(u * 70); dx = Math.round(u * 40); }   // bumped into: knocked away
           if (o.high) {
             const k = clamp((W + 12 - x) / (W - X - 38), 0, 1);
@@ -3116,19 +3233,27 @@
           if (x > -12 && x < W + 12) { item(sc.pickup, x, GY - 50 + Math.round(Math.sin(t * 5) * 2), t); if (!out(who) && !live.picked) signs.push([x, GY - 30 - bounce, false]); }
         }
         if (heartHere()) {
-          const x = Math.round(xOf({ d: D(heartAt) })) + cam, y = GY - 50 + Math.round(Math.sin(t * 5) * 2), sz = K.has('street', 'heart') && (K.sprites.street.sizes || {}).heart;
+          const x = Math.round(xOf({ d: D(heartAt) })) + cam, y = gy(x) - 50 + Math.round(Math.sin(t * 5) * 2), sz = K.has('street', 'heart') && (K.sprites.street.sizes || {}).heart;
           if (x > -12 && x < W + 12) {
             if (sz) K.figure('street', x, y + 6, 'heart', 0, false, 12 / sz[1] * (1 + Math.sin(t * 6) * 0.08));   // beating
             else { rect(x - 5, y - 4, 4, 4, '#CC2233'); rect(x + 1, y - 4, 4, 4, '#CC2233'); rect(x - 4, y, 8, 3, '#CC2233'); }
-            if (wantHeart()) signs.push([x, GY - 30 - bounce, false]);
+            if (wantHeart()) signs.push([x, gy(x) - 30 - bounce, false]);
           }
         }
         // the surfers: the partner's board behind, mine in front; one out of hearts rides at the back of the other's
         const joy = (k) => (s.over && !s.lost ? Math.round(Math.abs(Math.sin(s.end * 6 + k)) * 4) : 0);   // won: hopping for joy
-        const wave = (k) => Math.round(Math.sin(t * 3 + k));                    // the boards rock on the swell
+        const wave = (k) => (SKI ? 0 : Math.round(Math.sin(t * 3 + k)));        // the boards rock on the swell (skis do not)
         const height = (p, k) => Math.round(p.y) + (p.y > 0 ? 0 : wave(k)) + joy(k);
         function surfer(w, back) {
           const mine = w === who, k = mine ? 0 : 2, own = spot(w), p = placed(w), bx = Math.round(own.x) + cam, by = height(own, k);
+          if (SKI) {                                                            // the ski run: skis along the slope (level in the air), snow kicked up behind
+            const foot = gy(bx) - Math.max(0, by) - 1;
+            if (by <= 0) for (let j = 0; j < 3; j++) if ((Math.floor(t * 12) + j) % 3) { const qx = bx - 16 - j * 4 - (back ? 6 : 0); rect(qx, gy(qx) - 2 - (j % 2), 2, 1, '#C9D8E8'); }
+            skiGear(w, bx - 2 - (back ? 6 : 0), foot, by > 0, back ? 34 : 26);   // with a passenger: longer skis, like the longer board
+            if (back) rider(back, true);
+            rider(w, false);
+            return;
+          }
           if (by <= 0) for (let j = 0; j < 3; j++) if ((Math.floor(t * 12) + j) % 3) rect(bx - 16 - j * 4 - (back ? 6 : 0), GY + 3 + (j % 2), 3, 1, '#FFFFFF');   // the wake
           const sz = back ? 0.66 : 0.48, len = Math.round(62 * sz), bfx = bx - 2 - (back ? 6 : 0), bfy = GY - Math.max(0, by) + 4;
           if (K.has('aussie', 'surfboard') && (mine ? s : s.mate).vy > 0) {       // rising: the nose up a pixel
@@ -3142,14 +3267,14 @@
           const mine = w === who, p = placed(w), x = Math.round(p.x) + cam, hurtAt = mine ? s.hurt : s.mate.hurt;
           if (behind) {                                                       // sitting at first, then surfing along; a tap is a hop
             const hop = t - (mine ? s.hop : s.mate.hop) < 0.35, y = height(p, mine ? 3 : 1) + (hop ? 4 : 0);
-            act(w, x, GY - y - 1, s.over ? (s.lost ? 'dizzy' : 'cheer') : hop ? 'cheer' : t - (mine ? s.outAt : s.mateOutAt) < 0.9 ? 'dizzy' : 'surf', false, mine ? 3 : 1);
-            if (!s.over && !(s.swap && s.swap.w === w && s.t - s.swap.at < 0.45)) dots(x, GY - y - 58, (live.ride && live.ride[w]) || 0);
+            act(w, x, gy(x) - y - 1, s.over ? (s.lost ? 'dizzy' : 'cheer') : hop ? 'cheer' : t - (mine ? s.outAt : s.mateOutAt) < 0.9 ? 'dizzy' : 'surf', false, mine ? 3 : 1);
+            if (!s.over && !(s.swap && s.swap.w === w && s.t - s.swap.at < 0.45)) dots(x, gy(x) - y - 58, (live.ride && live.ride[w]) || 0);
             return;
           }
           const safe = mine ? s.inv > 0 : t - hurtAt < 1.1 || t - (s.mate.back || -9) < 1.5;            // can't be hurt for a moment (after a stumble, or back on the board): blinks
           const y = height(p, mine ? 0 : 2), blink = !s.over && safe && Math.floor(t * 14) % 2;
           const pose = s.over ? (s.lost ? 'dizzy' : 'cheer') : t - hurtAt < 0.45 ? 'dizzy' : mine && powered() && t - s.whack < 0.25 ? 'drum' : p.y > 0 ? 'jump' : 'surf';
-          if (!blink) act(w, x, GY - y - 1, pose, p.y > 0, mine ? 0 : 2);
+          if (!blink) act(w, x, gy(x) - y - 1, pose, p.y > 0, mine ? 0 : 2, !!SKI);
         }
         // One surfer acting it out, feet at (x, foot). `pose` is what the board says; while it is free (surf, or jump in
         // the air) the latest press still going takes over: the boomerang just got or caught (held up in the fist), a throw
@@ -3157,7 +3282,7 @@
         // the one still flying, or a shrug); stunned, only a press after the knock does. A take-off, a landing and the
         // partner's press squash the surf for a moment; at the top of each swell the knees give a little (the feet stay on
         // the board). A boomerang still to throw rides on the back.
-        function act(w, x, foot, pose, air, wk) {
+        function act(w, x, foot, pose, air, wk, poles) {
           const b = w === who ? s : s.mate, now = s.t, on = (at, d) => now - at >= 0 && now - at < d;
           let k = t, dx = 0, dy = 0, sx = 1, sy = 1, hd = null, a = null;
           if (pose === 'surf' || pose === 'jump' || (pose === 'dizzy' && !s.over)) {
@@ -3181,6 +3306,7 @@
           const fx = x + dx, fy = foot + dy, bk = BACK[w] && BACK[w][pose], up = hd && a[0] !== 'throw';   // held up: behind the fist that grips it
           if (bk && b.throws > 0 && now >= b.gotAt && !hd && !(w === who ? s.fly : s.mateFly)) boom(fx + Math.round(bk[0] * sx), fy + Math.round(bk[1] * sy), 0.22, 'boomerang', 0.35);
           if (up) boom(fx + Math.round(hd.x), fy + Math.round(hd.y), 0.3, 'boomerang');
+          if (poles && (pose === 'surf' || pose === 'jump')) skiPoles(w, fx, fy, pose, sx, sy);   // the ski run: poles behind the skier
           if (sx === 1 && sy === 1) K.hero(w, fx, fy, pose, k);
           else { ctx.save(); ctx.translate(fx, fy); ctx.scale(sx, sy); K.hero(w, 0, 0, pose, k); ctx.restore(); }
           if (hd && !up) boom(fx + Math.round(hd.x), fy + Math.round(hd.y), 0.3, 'boomerang');
@@ -3191,7 +3317,7 @@
         for (const [x, y, down] of signs) arrow(x, y, down);                    // the signs go over everything
         for (const p of s.parts) rect(Math.round(p.x) + cam, Math.round(p.y), p.c === '#FFFFFF' || p.c === '#BFE8FF' ? 1 : 2, p.c === '#FFFFFF' || p.c === '#BFE8FF' ? 1 : 2, p.c);
         const stumble = t - s.hurt < 0.45;
-        if (stumble && !out(who)) { const u = (t - s.hurt) / 0.45, hy = Math.round(GY - s.y - 62 - u * 14); rect(X + cam - 4, hy, 3, 3, '#CC2233'); rect(X + cam + 1, hy, 3, 3, '#CC2233'); rect(X + cam - 3, hy + 2, 6, 3, '#CC2233'); rect(X + cam - 1, hy + 5, 2, 2, '#CC2233'); }   // a heart flies off
+        if (stumble && !out(who)) { const u = (t - s.hurt) / 0.45, hy = Math.round(gy(X + cam) - s.y - 62 - u * 14); rect(X + cam - 4, hy, 3, 3, '#CC2233'); rect(X + cam + 1, hy, 3, 3, '#CC2233'); rect(X + cam - 3, hy + 2, 6, 3, '#CC2233'); rect(X + cam - 1, hy + 5, 2, 2, '#CC2233'); }   // a heart flies off
         const left = (live.power - Net.now()) / 1000;
         if (powered() && t - s.whack >= 0.25 && (left > 1.5 || Math.floor(t * 8) % 2)) item(sc.pickup, X + cam + 8, GY - s.y - 60);   // held up; blinks when nearly spent
         for (const f of [s.fly, s.mateFly]) {                                    // the boomerang spinning through the air (once let go)
@@ -3228,6 +3354,11 @@
     // The finish: a buoy with a chequered flag, waving.
     function goal(x, tt) {
       if (x < -24 || x > W + 24) return;
+      if (SKI) {                                                                // the finish: two poles and a chequered banner between them
+        rect(x, gy(x) - 40, 2, 40, INK); rect(x + 26, gy(x + 26) - 40, 2, 40, INK);
+        for (let c = 0; c < 12; c++) { const wv = Math.round(Math.sin(tt * 6 - c * 0.7)), yc = gy(x + 2 + c * 2) - 40; for (let r = 0; r < 3; r++) rect(x + 2 + c * 2, yc + r * 2 + wv, 2, 2, (r + c) % 2 ? INK : '#FFF8E7'); }
+        return;
+      }
       rect(x - 5, GY - 3, 11, 6, '#CC2233'); rect(x - 4, GY - 4, 9, 1, '#CC2233'); rect(x - 5, GY - 1, 11, 2, '#FFF8E7');
       rect(x, GY - 42, 1, 38, INK);
       for (let c = 0; c < 6; c++) { const wv = Math.round(Math.sin(tt * 6 - c * 0.9)); for (let r = 0; r < 4; r++) rect(x + 1 + c * 2, GY - 42 + r * 2 + wv, 2, 2, (r + c) % 2 ? INK : '#FFF8E7'); }
@@ -5521,6 +5652,903 @@
     };
   }
 
+  // ---- the kitchen (play 'kitchen'): cooking from the great-grandmothers' recipes ----
+  // Prababi Dalal's in Jáchymov and prababi Maruška's in Ostrov (WORLD.cookbook). Learning, one dish at a time with a
+  // grown-up reading out the recipe (KitchenLearn), and a busy kitchen full of orders (KitchenServe); the rules are the
+  // room's (Room.kitchen). The food, the dishes and the stations have no pictures yet: they are drawn here, pixel by
+  // pixel, in the colours the cookbook gives them.
+  const BOOK = WORLD.cookbook, K8 = Room.kitchen;
+  for (const p of WORLD.places) for (const sc of p.scenes) if (sc.play === 'kitchen' && sc.kitchen.mode === 'serve') {   // a level put together wrong says so (the console), once
+    const bad = K8.check(BOOK, sc); if (bad.length) console.warn(`kitchen ${sc.id}: ${bad.join('; ')}`);
+  }
+  const kTint = (hex, k) => '#' + [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).map((v) => Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)).toString(16).padStart(2, '0')).join('');   // lighter (k > 0) or darker
+  const KPAL = {};
+  const kPal = (col) => KPAL[col] || (KPAL[col] = { '#': INK, o: col, '+': kTint(col, 0.4), '-': kTint(col, -0.3), w: '#FFF8E7', g: '#2E8B4E', y: '#FFE58A', p: '#8D8C96', b: '#6E8FC9', r: '#CC2233' });
+  // A little picture from rows of letters ('#' ink, 'o' its colour, '+' lighter, '-' darker, and a few fixed colours),
+  // centred on (x, y), k game pixels a letter; `put` paints (the game's rect, or another canvas's).
+  function kPix(rows, x, y, col, k = 1, put = rect) {
+    const pal = kPal(col), x0 = Math.round(x - (rows[0].length * k) / 2), y0 = Math.round(y - (rows.length * k) / 2);
+    rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') put(x0 + i * k, y0 + j * k, k, k, pal[row[i]] || col); });
+  }
+  // The food (its `look`: a colour and one of these shapes), about 10 pixels across.
+  const KFOOD = {
+    round: ['...####...', '..#++oo#..', '.#++oooo#.', '#+oooooo-#', '#ooooooo-#', '#oooooo--#', '.#oooo--#.', '..#----#..', '...####...'],
+    pile: ['...####...', '..#+oo-#..', '..#oo--#..', '.####-####', '#+oo##+oo#', '#ooo-#oo-#', '#oo--#o--#', '.####.###.'],
+    tomato: ['...#gg#...', '..#+gg+#..', '.#++oooo#.', '#+oooooo-#', '#ooooooo-#', '#oooooo--#', '.#oooo--#.', '..######..'],
+    berry: ['.#g#gg#g#.', '.#gggggg#.', '#+oyoooyo#', '#oooyoo-o#', '.#oyooo-#.', '.#ooo-y-#.', '..#oo--#..', '...#--#...', '....##....'],
+    lemon: ['..######..', '.#++oooo#.', '#+oooooo-#', '#ooooooo-#', '.#oooo--#.', '..######..'],
+    leaf: ['.#o#.#o#..', '#o+o#o+o#.', '#oo#o#oo#.', '.#oooo-#..', '..#oo-#...', '...#-#....', '...#-#....', '...#-#....', '....#.....'],
+    long: ['.......##.', '......#+o#', '.....#+o-#', '....#+o-#.', '...#+o-#..', '..#+o-#...', '.#+o-#....', '#oo-#.....', '#--#......', '.##.......'],
+    jar: ['..######..', '.#pppppp#.', '.########.', '.#+oooo-#.', '.#+wwww-#.', '.#+wwww-#.', '.#+oooo-#.', '.#oooo--#.', '..######..'],
+    bag: ['...#..#...', '....##....', '...#oo#...', '..#+oo-#..', '.#+oooo-#.', '#+oooooo-#', '#+oooooo-#', '#ooooo---#', '.########.'],
+    block: ['.########.', '#++++++++#', '#+oooooo-#', '#oooooooo#', '#ooooooo-#', '#oooooo--#', '.########.'],
+    drop: ['....##....', '...#+o#...', '..#+oo-#..', '.#+oooo-#.', '#+oooooo-#', '#oooooo--#', '#ooooo---#', '.#ooo--#..', '..#####...'],
+    flat: ['..######..', '.#++o-oo#.', '#+oooo-oo#', '#oo-ooooo#', '.#ooo-oo#.', '..######..'],
+    dough: ['...####...', '.##++oo##.', '#++ooooo-#', '#ooooooo-#', '.##o---##.', '...####...'],
+    meat: ['..#####...', '.#++ooo##.', '#+oowooo-#', '#oowwooo-#', '#ooowwo--#', '.#ooo---#.', '..######..'],
+    fish: ['...#####.#', '.##+oooo##', '#o#ooooo-#', '#ooooooo-#', '.##oo--###', '...#####.#'],
+    bottle: ['...##.....', '..#pp#....', '...#o#....', '..#+o-#...', '.#+ooo-#..', '.#+www-#..', '.#+ooo-#..', '.#ooo--#..', '.#######..'],
+    loaf: ['..######..', '.#++o+oo#.', '#+o-o-o-o#', '#oooooooo#', '#ooooooo-#', '.#oo----#.', '..######..'],                    // veka, cut across the top
+    disc: ['..######..', '.#+owoo-#.', '#+oooowo-#', '#owoooooo#', '#oooowoo-#', '.#owoo--#.', '..######..'],                    // a salám, cut: bits of fat
+    wedge: ['.......##.', '.....##+o#', '...##++oo#', '.##+ooooo#', '#+oooooo-#', '#oooooo--#', '#--------#', '.########.'],     // eidam, a wedge cut from the brick (a block would look like the máslo)
+    chive: ['...#.#.#..', '..#o#o#o#.', '..#o#o#o#.', '..#+#+#+#.', '...#ooo#..', '...#rrr#..', '...#ooo#..', '...#o-o#..', '....###...'],   // pažitka, tied with red thread
+    bear: ['.##....##.', '#oo####oo#', '#oooooooo#', '.#o#oo#o#.', '.#oo--oo#.', '..######..', '.#+oooo-#.', '#oo#oo#oo#', '.##.##.##.'],   // a gummy bear
+    cone: ['...####...', '..#++oo#..', '.#+oooo-#.', '.#oooo--#.', '.########.', '..#yyyy#..', '..#yyyy#..', '...#yy#...', '...#yy#...', '....##....'],   // an ice cream
+    bowl: ['..+oooo+..', '.#oooooo#.', '#bbbbbbbb#', '#bbbbbbbb#', '.#bbbbbb#.', '..######..'],
+    burnt: ['...####...', '.##o-oo##.', '#oo-oo-oo#', '#o-ooo-oo#', '.########.'],
+  };
+  const kFood = (id, x, y, k = 1, put = rect) => { const f = BOOK.food[id] || { look: ['#C99A5B', 'round'] }; kPix(KFOOD[f.look[1]] || KFOOD.round, x, y, f.look[0], k, put); };
+  // A dish on a plate, about 18 x 10 with its middle at (x, y): heaps (`m`: colour, width, height, across), with bits
+  // in them (`dots`: colour, how many), and a few touches of their own.
+  const KDISH = {
+    hummus: { m: [['#E2C27A', 13, 4, 0]], dots: [['#B8A33A', 3], ['#2E8B4E', 2]] },
+    tabule: { m: [['#3DAA55', 13, 4, 0]], dots: [['#E0412F', 4], ['#D9B26A', 3]] },
+    fattus: { m: [['#4E9A3A', 13, 4, 0]], dots: [['#E0412F', 3], ['#C98A3A', 4]] },
+    chleb: { m: [['#E6B873', 15, 2, 0]], dots: [['#B9783A', 4]] },
+    kibbe: { m: [['#8A5A2B', 5, 3, -5], ['#8A5A2B', 5, 3, 0], ['#8A5A2B', 5, 3, 5]] },
+    ryzesmasem: { m: [['#FFFDF5', 9, 4, -3], ['#8A4A32', 6, 3, 4]], dots: [['#8A5A2B', 2]] },
+    ryze: { m: [['#FFFDF5', 11, 4, 0]] }, maso: { m: [['#8A4A32', 10, 3, 0]], dots: [['#C4574A', 2]] },
+    ryba: { m: [['#8A9AB0', 12, 3, -1]], fish: true, lemon: true },
+    labne: { m: [['#FFFFFF', 12, 3, 0]], dots: [['#B8A33A', 2], ['#2E8B4E', 2]] },
+    rizek: { m: [['#D99A3A', 12, 3, -1]], dots: [['#B9783A', 3]], lemon: true },
+    salat: { m: [['#F0E2A0', 12, 4, 0]], dots: [['#E0862E', 3], ['#4E9A3A', 3]] },
+    knedliky: { m: [['#F4EEDC', 6, 4, -4], ['#F4EEDC', 6, 4, 3]], dots: [['#E2324A', 2], ['#FFFFFF', 2]] },
+    strudl: { m: [['#D9A441', 14, 3, 0]], dots: [['#3B3A55', 3], ['#FFFFFF', 2]] },
+    babovka: { m: [['#B9783A', 11, 6, 0]], dots: [['#FFFFFF', 3]], hole: true },
+    rohlicky: { m: [['#E6C27A', 5, 2, -5], ['#E6C27A', 5, 2, 0], ['#E6C27A', 5, 2, 5]], dots: [['#FFFFFF', 3]] },
+    rizeksalat: { m: [['#D99A3A', 8, 3, -4], ['#F0E2A0', 7, 4, 4]], dots: [['#E0862E', 1]] },
+  };
+  // A chlebíček (a dish with `lay`): an oval slice of veka seen from above at an angle, about 18 x 8 with its middle at
+  // (x, y), and on it the first n of its toppings (`dips`), each lying where it always lies, later ones on top. `lift`
+  // raises the last one (it is just being laid on). Toppings it does not know are left out.
+  function kSlice(foods, n, x, y, k = 1, put = rect, lift = 0) {
+    let off = 0;
+    const r = (dx, dy, w, h, c) => put(Math.round(x + dx * k), Math.round(y + (dy - off) * k), w * k, h * k, c);
+    r(-6, -3, 12, 8, INK); r(-8, -2, 16, 6, INK); r(-9, -1, 18, 4, INK);                      // the slice's outline
+    r(-6, -2, 12, 5, '#C98A3A'); r(-8, -1, 16, 3, '#C98A3A');                                  // its crust
+    r(-6, 3, 12, 1, '#A86A2A'); r(-8, 2, 2, 1, '#A86A2A'); r(6, 2, 2, 1, '#A86A2A');           // the cut side, towards us
+    r(-5, -2, 10, 1, '#F6E3B4'); r(-7, -1, 14, 2, '#F6E3B4'); r(-5, 1, 10, 1, '#F6E3B4');      // the soft middle
+    const spread = (c, heap) => { r(-5, -2, 10, 1, c); r(-7, -1, 14, 2, c); r(-5, 1, 10, 1, c); if (heap) { r(-4, -4, 8, 1, INK); r(-4, -3, 8, 1, c); } };
+    const piece = (dx, dy, w, h, c, hi) => { r(dx, dy, w, h, INK); r(dx + 1, dy + 1, w - 2, h - 2, c); if (hi) r(dx + 1, dy + 1, Math.max(1, w - 3), 1, hi); };
+    foods.slice(0, n).forEach((f, j) => {
+      off = j === n - 1 ? lift : 0;
+      if (f === 'salat') { spread('#F0E2A0', true); r(-4, -1, 1, 1, '#E0862E'); r(2, 0, 1, 1, '#E0862E'); r(-1, -3, 1, 1, '#4E9A3A'); r(3, -1, 1, 1, '#4E9A3A'); }   // a heap, carrot and peas
+      else if (f === 'pomazanka') spread('#F6DD7A', true);
+      else if (f === 'maslo') { spread('#FFF3CC'); for (const [dx, dy] of [[-4, -1], [0, 0], [3, -1], [-2, 1]]) r(dx, dy, 1, 1, '#FFE58A'); }   // pale butter, a few dabs: the cheese laid on it must stand out
+      else if (f === 'sunka') { piece(-7, -5, 9, 4, '#F2A0A8', '#F8C8CC'); r(-3, -4, 1, 2, '#D9808A'); }                                // a folded slice of ham
+      else if (f === 'vysocina') { piece(-7, -6, 5, 4, '#B8434A'); r(-5, -5, 1, 1, '#FFF1E0'); piece(-3, -5, 5, 4, '#B8434A'); r(-2, -4, 1, 1, '#FFF1E0'); }   // two rounds of salám, both in sight above the gherkin
+      else if (f === 'eidam') { if (foods.includes('sunka')) piece(-1, -6, 7, 4, '#F2B62A', '#FFDF6A'); else piece(-7, -5, 11, 5, '#F2B62A', '#FFDF6A'); }   // a slice of cheese, a big one with no ham beside it
+      else if (f === 'vejce') { piece(2, -5, 5, 4, '#FFFFFF'); r(4, -4, 1, 2, '#FFC52E'); }                                             // a round of egg
+      else if (f === 'okurka') for (const dx of [-8, 3]) { piece(dx, -2, 5, 3, '#4E9A3A'); r(dx + 2, -1, 1, 1, '#A8D46A'); }           // two bits of gherkin
+      else if (f === 'rajce') { piece(1, -6, 5, 4, '#E0412F'); r(3, -5, 1, 1, '#F6D0A0'); }                                            // a round of tomato, on the cheese's corner
+      else if (f === 'pazitka') for (const [dx, dy] of [[-5, -2], [-2, -3], [1, -2], [4, -1], [-3, 0], [2, 0]]) r(dx, dy, 1, 1, '#2E8B4E');   // chives sprinkled
+    });
+  }
+  function kDish(id, x, y, k = 1, put = rect) {
+    const L = KDISH[id] || { m: [[(BOOK.parts[id] || {}).look || '#E6B873', 11, 3, 0]] }, D = BOOK.dishes[id];
+    const r = (dx, dy, w, h, c) => put(Math.round(x + dx * k), Math.round(y + dy * k), w * k, h * k, c);
+    r(-7, -1, 14, 6, INK); r(-9, 0, 18, 4, INK); r(-7, 0, 14, 4, '#FFF8E7'); r(-8, 1, 16, 2, '#FFF8E7'); r(-6, 3, 12, 1, '#D9CDB4');   // the plate
+    if (D && D.learn && D.learn.lay) return kSlice(D.learn.dips, D.learn.dips.length, x, y - 2 * k, k, put);   // a chlebíček, all its toppings on
+    L.m.forEach(([c, w, h, dx], n) => {
+      const x0 = Math.round(dx - w / 2), top = 1 - h;
+      r(x0 + 1, top - 1, w - 2, 1, INK); r(x0, top, w, h, INK); r(x0 + 1, top, w - 2, h, c);
+      r(x0 + 1, top, Math.max(1, Math.floor((w - 2) / 3)), 1, kTint(c, 0.4)); if (h > 1) r(x0 + w - 2, top + 1, 1, h - 1, kTint(c, -0.25));
+      (L.dots || []).forEach(([dc, many], j) => { for (let i = 0; i < many; i++) { const q = i + j * 3 + n * 5; r(x0 + 2 + ((q * 5 + 2) % Math.max(1, w - 4)), top + ((q * 3) % Math.max(1, h - 1)), 1, 1, dc); } });
+    });
+    if (L.fish) { r(5, -2, 1, 3, INK); r(6, -3, 2, 5, INK); r(6, -2, 1, 3, '#8A9AB0'); r(-5, -1, 1, 1, INK); }
+    if (L.lemon) { r(4, 0, 4, 2, INK); r(5, 0, 2, 1, '#FFD43A'); }
+    if (L.hole) r(-1, -5, 3, 1, INK);
+  }
+  // A dish or a food as a little picture in the HTML (the recipe card): a canvas `em` tall.
+  function kCanvas(w, h, draw, em) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); draw((x, y, ww, hh, col) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); });
+    c.style.width = `${(w / h) * em}em`; c.style.height = `${em}em`; c.style.imageRendering = 'pixelated';
+    return c;
+  }
+  // A tiny picture of a station, about 8 x 6, for the orders.
+  function kTool(k, x, y) {
+    x = Math.round(x) - 4; y = Math.round(y) - 3;
+    const r = (a, b, w, h, c) => rect(x + a, y + b, w, h, c);
+    if (k === 'pound') { r(1, 2, 6, 4, INK); r(2, 3, 4, 2, '#A8A4A0'); r(5, 0, 2, 3, '#6B4423'); }
+    else if (k === 'board') { r(0, 3, 8, 3, INK); r(1, 4, 6, 1, '#C98A4A'); r(2, 0, 1, 3, '#B8BEC6'); r(3, 2, 3, 1, '#B8BEC6'); }
+    else if (k === 'bowl') { r(0, 2, 8, 4, INK); r(1, 3, 6, 2, '#3E7BD6'); r(1, 2, 6, 1, '#7CC6F2'); r(5, 0, 1, 3, '#C98A4A'); }
+    else if (k === 'roll') { r(0, 1, 8, 3, INK); r(1, 2, 6, 1, '#D9A86A'); r(0, 4, 8, 2, '#E6C9A0'); }
+    else if (k === 'crumb') { r(0, 3, 3, 3, INK); r(1, 3, 1, 2, '#FFF8E7'); r(5, 3, 3, 3, INK); r(6, 3, 1, 2, '#D9A441'); r(3, 0, 2, 2, '#C4574A'); }
+    else if (k === 'pot') { r(0, 1, 8, 5, INK); r(1, 2, 6, 3, '#55545C'); r(3, 0, 2, 1, INK); }
+    else if (k === 'pan') { r(0, 3, 6, 3, INK); r(1, 4, 4, 1, '#55545C'); r(6, 3, 2, 1, INK); }
+    else if (k === 'oven') { r(0, 0, 8, 6, INK); r(1, 1, 6, 4, '#B8BEC6'); r(2, 2, 4, 2, '#E0862E'); }
+  }
+  // What something being cooked looks like (serve): the food from the crate, then by what was done to it last (chopped,
+  // pounded or stirred in a bowl, rolled out flat, crumbed, boiled), ready on its plate, or burnt.
+  function kItem(it, x, y) {
+    const p = BOOK.parts[it.part], f = BOOK.food[p.from], done = it.step >= p.steps.length;
+    if (it.burnt) return kPix(KFOOD.burnt, x, y, '#3A2F33');
+    if (done) return kDish(it.part, x, y + 2);
+    if (!it.step) return kFood(p.from, x, y);
+    const last = p.steps[it.step - 1];
+    if (last === 'roll') return kPix(KFOOD.flat, x, y, kTint(p.look, 0.35));
+    if (last === 'crumb') return kPix(KFOOD.meat, x, y, '#D9A441');
+    if (last === 'pot') return kPix(KFOOD.pile, x, y, f.look[0]);
+    return kPix(KFOOD.bowl, x, y, p.look);
+  }
+  const KTO = { board: 'na prkénko', bowl: 'do mísy', pound: 'do hmoždíře', roll: 'na vál', crumb: 'do misek na obalování', pot: 'do hrnce', pan: 'na pánev', oven: 'do trouby', pass: 'na okénko' };
+  const kName = (it) => { const p = BOOK.parts[it.part]; return !it.step && !it.work ? BOOK.food[p.from].name : p.name || it.part; };
+  const kCap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  // A pointing arrow, bouncing over a place (the salon's).
+  const KARROW = ['....#####....', '....#ooo#....', '....#ooo#....', '#####ooo#####', '.#ooooooooo#.', '..#ooooooo#..', '...#ooooo#...', '....#ooo#....', '.....#o#.....', '......#......'];
+
+  // A short film for a line of the story: prababi Dalal in her kitchen; prababi Maruška's kitchen in an old framed
+  // photograph (there is no picture of her); the summer camp in Manětín. In the brown tones of the past, as Václav's.
+  // Called first by memory(), and says whether it was one of these.
+  function kitchenFilm(kind, u, t) {
+    const bg = { dalal: 'jachymov-kitchen', maruska: 'maruska-kitchen', tabor: 'manetin-camp' }[kind];
+    if (!bg) return false;
+    const img = K.picture(bg);
+    if (!img) { K.background(bg); return true; }
+    if (kind === 'maruska') {
+      rect(0, 0, W, H, '#3A2F33');
+      for (let y = 30; y < H; y += 14) rect(0, y, W, 1, 'rgba(255,248,231,.04)');
+      const a = Math.min(1, u / 0.9), fx = 30, fy = 46, fw = 132, fh = 198;
+      ctx.save(); ctx.globalAlpha = a;
+      rect(fx - 6, fy - 6, fw + 12, fh + 12, '#6E4A2A'); rect(fx - 4, fy - 4, fw + 8, fh + 8, '#9A6B3C'); rect(fx - 1, fy - 1, fw + 2, fh + 2, '#5A3B20');
+      ctx.drawImage(img, 0, 0, W, H, fx, fy, fw, fh);
+      const s = fw / W, steam = (k) => { const v = (u * 0.6 + k / 3) % 1; rect(fx + (96 + Math.sin(u * 2 + k) * 3) * s, fy + (176 - v * 40) * s, 2, 2, `rgba(255,248,231,${0.7 * (1 - v)})`); };
+      for (let k = 0; k < 3; k++) steam(k);                                          // something still cooking on the stove
+      oldPhoto(fx, fy, fw, fh);
+      for (const [cx, cy] of [[fx, fy], [fx + fw - 6, fy], [fx, fy + fh - 6], [fx + fw - 6, fy + fh - 6]]) rect(cx, cy, 6, 6, 'rgba(43,31,26,.55)');
+      ctx.restore();
+      return true;
+    }
+    K.background(bg);
+    if (kind === 'dalal') {                                                          // she comes to the counter and cooks: the pot steams
+      const e = Math.min(1, u / 1.6), x = Math.round(206 - 96 * (1 - (1 - e) * (1 - e)));
+      if (K.sprites.dalal) K.figure('dalal', x, 226 - (e < 1 ? Math.round(Math.abs(Math.sin(u * 8))) : 0), e < 1 ? 'walk' : Math.floor(u / 1.4) % 2 ? 'act' : 'three', t, true);
+      ctx.drawImage(img, 0, 198, W, 42, 0, 198, W, 42);                              // the counter in front of her
+      const px = 70; rect(px - 10, 186, 20, 12, INK); rect(px - 9, 187, 18, 10, '#55545C'); rect(px - 11, 186, 22, 2, INK); rect(px - 8, 187, 16, 1, '#E2C27A');
+      for (let k = 0; k < 4; k++) { const v = (u * 0.7 + k / 4) % 1; rect(px - 4 + Math.round(Math.sin(u * 2 + k * 1.7) * 3) + k * 2, 182 - v * 34, 2, 2, `rgba(255,248,231,${0.8 * (1 - v)})`); }
+    }
+    if (kind === 'tabor') {                                                          // campers run to the tables
+      for (let i = 0; i < 4; i++) { const x = ((u * 30 + i * 47) % 230) - 20, y = 70 + (i % 2) * 6; kGuest(i, x, y + 12, 0, true, Math.round(Math.abs(Math.sin(u * 8 + i))) * 2); }
+    }
+    oldPhoto(0, 0, W, H);
+    return true;
+  }
+
+  // A guest in the restaurant above the pass (the pass hides the rest of them): grown-ups in the hotel, children with
+  // red scarves at the camp. y is where their shoulders end; mood 0 glad, 1 waiting, 2 cross.
+  function kGuest(id, x, y, mood, camp, hop, clipY) {
+    const HAIR = ['#3A2F33', '#8A5A2B', '#D9A441', '#6B3F2A', '#B8BEC6', '#C4574A'], SHIRT = camp ? ['#FFF8E7', '#3E7BD6', '#1FA463', '#FFD43A'] : ['#CC2233', '#3E7BD6', '#1FA463', '#8E5BC8', '#E0862E'];
+    const SKIN = ['#E8B58A', '#C98A5B', '#F2C9A0'];
+    x = Math.round(x); y = Math.round(y - (hop || 0));
+    const w = camp ? 10 : 12, hh = camp ? 9 : 10, hy = y - 8 - hh;
+    if (clipY !== undefined) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, clipY); ctx.clip(); }
+    rect(x - w / 2 - 2, y - 9, w + 4, 12, INK); rect(x - w / 2 - 1, y - 8, w + 2, 11, SHIRT[id % SHIRT.length]);
+    if (camp) { rect(x - 3, y - 8, 6, 2, '#CC2233'); rect(x - 1, y - 6, 2, 2, '#CC2233'); }
+    rect(x - w / 2 - 1, hy - 1, w + 2, hh + 2, INK); rect(x - w / 2, hy, w, hh, SKIN[id % SKIN.length]);
+    rect(x - w / 2, hy, w, 3, HAIR[(id * 7) % HAIR.length]); rect(x - w / 2, hy, 2, camp ? 5 : 6, HAIR[(id * 7) % HAIR.length]);
+    const ey = hy + 4; rect(x - 3, ey, 1, mood === 2 ? 1 : 2, INK); rect(x + 2, ey, 1, mood === 2 ? 1 : 2, INK);
+    if (mood === 2) { rect(x - 4, ey - 1, 2, 1, INK); rect(x + 2, ey - 1, 2, 1, INK); }        // cross brows
+    const my = hy + hh - 3;
+    if (mood === 0) { rect(x - 2, my, 4, 1, INK); rect(x - 3, my - 1, 1, 1, INK); rect(x + 2, my - 1, 1, 1, INK); }
+    else if (mood === 1) rect(x - 2, my, 4, 1, INK);
+    else { rect(x - 2, my - 1, 4, 1, INK); rect(x - 3, my, 1, 1, INK); rect(x + 2, my, 1, 1, INK); }
+    if (clipY !== undefined) ctx.restore();
+  }
+
+  function Kitchen(sc, place, sn) { return sc.kitchen.mode === 'serve' ? KitchenServe(sc, place, sn) : KitchenLearn(sc, place, sn); }
+
+  // Learning (mode 'learn'), one dish of the recipes after another, never lost. Its card first (the dish, what goes in,
+  // one true thing about it; Dál, with two from both); then the shelf: tap what goes in (with two each sees only their
+  // half, the other half under a cloth, so they tell each other); then the work, done with the finger on the tool in
+  // the middle of the counter: tapping on the board (chopping) and in the mortar (pounding), circling in the bowl
+  // (stirring), back and forth on the pastry board (rolling), tapping the bowls in order (crumbing); and into the
+  // pot, pan or oven: out with a tap (or Ven!) while the bar is green. Each dish made goes onto the table at the front.
+  // The grown-up of the place stands behind the counter with the recipes and says what to do.
+  function KitchenLearn(sc, place, sn) {
+    const cfg = sc.kitchen, who = me(), teacher = (sc.cast || [])[0];
+    const TOP = 198, SHELF = 66, TX = 84, TY = TOP, FEET = 226;          // the counter's top edge, the shelf's, the tool in the middle, where they stand behind the counter
+    let live = sn;
+    const dish = () => BOOK.dishes[cfg.dishes[live.dish]], learn = () => dish().learn, kind = () => learn().do[live.step];
+    const s = { t: 0, over: false, card: null, cardDish: -1, tipTill: 0, fly: [], bits: [], taps: [], press: { ken: -9, kel: -9 }, joy: -9, said: '', angle: 0, lastA: null, roll: null, soft: 0, softTaps: 0,
+      seenNo: sn.no ? sn.no.n : 0, seenGot: sn.got ? sn.got.n : 0, seenCooked: sn.cooked ? sn.cooked.n : 0, by: { ...sn.by }, combo: sn.combo, key: '', idleAt: 0, shake: { food: null, at: -9 }, dipAt: -9, outAt: -9, early: -9, turnsTaught: false, spoon: 0, pin: 0, okSent: 0, myDip: null, laidAt: [] };
+    const view = stage(`<span class="dots">${cfg.dishes.map(() => '<i></i>').join('')}</span><span class="count"></span>`, '');
+    view.tip.classList.add('up', 'klearn');
+    const say = (text, secs) => { if (s.said === text && !secs) return; s.said = text; view.tip.innerHTML = (teacher && K.sprites[teacher] ? face(teacher, 3, 1.5) : '') + esc(text); s.tipTill = secs ? s.t + secs : 0; };
+    const keys = pad([{ id: 'out', label: 'Ven!', big: true, hidden: true, press: () => takeOut() }]);
+    const spot = (w) => (w === 'kel' && live.two ? 136 : 32);                          // where each stands behind the counter (Kendrick on the left)
+    const shelf = () => K8.shelf(live.seed, live.dish, learn(), live.two).map((q, i) => ({ ...q, i, x: 24 + i * 28, y: SHELF - 9, mine: !q.who || q.who === who || !mateHere() || !!live.open }));   // open: the other one went quiet, the whole shelf is for both
+    const dips = () => (learn().dips || ['mouka']).map((f, i, all) => ({ food: f, x: Math.round(TX - (all.length - 1) * 15 + i * 30), y: learn().lay ? TY - 44 : TY - 8 }));   // a chlebíček's saucers stand higher, above the two of them
+    const dipsDone = () => { const n = live.dips || 0, m = s.myDip; return m && m.step === live.step && m.dish === live.dish && m.n > n && Date.now() - m.at < 800 ? m.n : n; };   // the room's count, or my dip still on its way
+    const nextDip = () => dipsDone() % dips().length;
+    const paint = () => {
+      view.hud.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < live.made.length));
+      const txt = live.phase === 'won' ? '' : dish().name; const c = view.hud.querySelector('.count'); if (c.textContent !== txt) c.textContent = txt;
+    };
+    paint();
+    // ---- what the grown-up says, for each part of each dish ----
+    const STEP = { board: 'Krájej! Klepej rychle na prkénko.', pound: 'Tluč v hmoždíři! Klepej, ťuk, ťuk.', bowl: 'Míchej! Kruž prstem po míse dokola.', roll: 'Válej! Táhni prstem sem a tam.' };
+    const COOKS = { pot: 'Do hrnce!', pan: 'Na pánev!', oven: 'Do trouby!' };
+    function advise() {
+      if (learn().burnt && s.said === learn().burnt && s.t < s.tipTill) return;   // a dish's own overcooked words stay their while before the next step's
+      const k = kind(), key = `${live.dish}:${live.stage}:${live.step}`; if (key === s.key) return; s.key = key; s.idleAt = s.t;
+      if (live.stage === 'pick') say(live.two && mateHere() && !live.open ? 'Co do toho patří? Každý vidí půlku poličky, tak si to řekněte!' : 'Co do toho patří? Klepni na to na poličce.');
+      else if (live.stage === 'step' && k === 'board' && cfg.dishes[live.dish] === 'tabule') say('Petrželku krájej hodně najemno! Klepej rychle na prkénko.');
+      else if ((live.stage === 'step' || live.stage === 'cook') && learn().tip && learn().tip[k]) say(learn().tip[k]);
+      else if (live.stage === 'step' && k === 'crumb' && learn().lay) say(`Oblož chlebíček! Klepej popořadě: ${dips().map((d) => BOOK.food[d.food].name).join(', ')}.`);
+      else if (live.stage === 'step' && k === 'crumb') say(dips().length > 1 ? `Obal to! Klepni na misky popořadě: ${dips().map((d) => BOOK.food[d.food].name).join(', ')}.` : 'Obal to! Klepni na misku.');
+      else if (live.stage === 'step') say(STEP[k]);
+      else if (live.stage === 'cook') say(`${COOKS[k]} Vytáhni to, až bude ručička v zeleném.`);
+      else if (live.stage === 'done') say(`${dish().name}! Hotovo.`);
+    }
+    // ---- the recipe card ----
+    function showCard() {
+      if (s.card) s.card.remove();
+      const d = dish(), L = d.learn; s.cardDish = live.dish;
+      const card = add(`<div class="card kcard"><h2>${esc(d.name)}</h2><p class="kdish"></p><p class="kfoods">${L.with.map((f) => `<span><i></i>${esc(BOOK.food[f].name)}</span>`).join('')}</p><p>${esc(L.fact)}</p><button class="btn">Dál</button></div>`);
+      card.querySelector('.kdish').appendChild(kCanvas(24, 14, (put) => kDish(cfg.dishes[live.dish], 12, 8, 1, put), 3.2));
+      card.querySelectorAll('.kfoods i').forEach((el, i) => el.replaceWith(kCanvas(12, 12, (put) => kFood(L.with[i], 6, 6, 1, put), 2.4)));
+      const btn = card.querySelector('button');
+      btn.addEventListener('click', () => { if (btn.disabled || live.paused || s.over) return; beep(520, 660); s.okSent = Date.now(); Net.send({ type: 'ev', e: 'ok', d: live.dish }); cardState(); });
+      s.card = card; s.okSent = 0; cardState(); beep(660, 880);
+      say(live.dish ? `Další recept ${cfg.book.from}.` : `Otevřeme ${cfg.book.acc}!`);
+    }
+    // Waiting for the other one only while the room says this one's Dál is in (or it has only just been sent): a tap
+    // the room never got (a pause, a blink of the network) leaves the button ready to be tapped again. Paused, the card
+    // is out of sight, under the pause card.
+    function cardState() {
+      if (!s.card) return;
+      const vis = live.paused ? 'hidden' : ''; if (s.card.style.visibility !== vis) s.card.style.visibility = vis;
+      const btn = s.card.querySelector('button'), wait = !!(live.two && mateHere() && ((live.ok && live.ok[who]) || Date.now() - s.okSent < 1500));
+      if (btn.disabled !== wait) { btn.disabled = wait; btn.textContent = wait ? `Čeká se na ${heroName(mate())}…` : 'Dál'; }
+    }
+    // ---- doing it ----
+    const work = (more) => { Net.send({ type: 'ev', e: 'work', n: 1, d: live.dish, s: live.step, ...more }); s.press[who] = s.t; s.idleAt = s.t; };
+    function takeOut() {
+      if (s.over || live.stage !== 'cook') return;
+      const at = clock(live); if (at < live.cookAt) return;
+      s.outAt = s.t; s.press[who] = s.t; beep(660);
+      Net.send({ type: 'ev', e: 'out', at, d: live.dish, s: live.step });
+    }
+    const burst = (x, y, cols, n = 8) => { for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; s.bits.push({ x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 24 - 10, g: 60, life: 0.5, w: 2, col: cols[k % cols.length], at: s.t }); } };
+    const crumbs = (x, y, col, n) => { for (let k = 0; k < n; k++) s.bits.push({ x: x + (Math.random() - 0.5) * 16, y, vx: (Math.random() - 0.5) * 30, vy: -14 - Math.random() * 14, g: 120, life: 0.5, w: 1 + (k % 2), col, at: s.t }); };
+    const main = () => learn().with[0];
+    const mainCol = () => (BOOK.food[main()] || { look: ['#C99A5B'] }).look[0];
+    const dishCol = () => (learn().lay ? BOOK.food[learn().dips[0]].look[0] : (KDISH[cfg.dishes[live.dish]] || { m: [['#E6B873']] }).m[0][0]);   // a chlebíček: its first topping (the spread being stirred)
+    return {
+      s, kind: 'kitchen',
+      peek: () => ({ mode: 'learn', stage: live.stage, dish: live.dish, step: live.step, kind: live.stage === 'step' || live.stage === 'cook' ? kind() : null, need: live.need, n: live.n, cookAt: live.cookAt, green: K8.GREEN[who], len: K8.COOKLEN, t: s.t,
+        card: !!s.card, waiting: !!(s.card && s.card.querySelector('button').disabled), shelf: live.stage === 'pick' ? shelf().map((q) => ({ food: q.food, x: q.x, y: q.y, mine: q.mine, ok: learn().with.includes(q.food), in: live.in.includes(q.food) })) : [],
+        dips: dips(), next: nextDip(), open: live.open || null, tool: { x: TX, y: TY - 14 }, made: live.made.length, wrong: live.wrong, burnt: live.burnt, combo: live.combo, tip: view.tip.textContent }),
+      sync(n) {
+        const was = live; live = n;
+        if (n.no && n.no.n !== s.seenNo) {
+          s.seenNo = n.no.n;
+          if (n.no.who === who && n.no.why === 'wrong') { beep(180); s.shake = { food: n.no.food, at: s.t }; say(`${kCap(BOOK.food[n.no.food].name)} sem nepatří.`, 2.4); }
+          if (n.no.who === who && n.no.why === 'early') { beep(180); s.early = s.t; say('Ještě ne! Počkej, až bude ručička v zeleném.', 2.4); }
+        }
+        if (n.got && n.got.n !== s.seenGot) { s.seenGot = n.got.n; beep(784, 988); burst(TX, TY - 18, ['#FFD43A', '#FFF8E7'], 6); }
+        if (n.cooked && n.cooked.n !== s.seenCooked) {
+          s.seenCooked = n.cooked.n;
+          if (n.cooked.ok) { cheer('Akorát!'); beep(784, 988, 1319); s.joy = s.t; burst(TX, TY - 20, ['#FFD43A', '#7CE07C', '#FFF8E7'], 10); }
+          else { beep(220, 160); say(learn().burnt || (n.cooked.late && !n.cooked.who ? 'Spálilo se! Příště to vytáhni dřív.' : 'Spálené! Příště o chvilku dřív.'), 2.6); for (let k = 0; k < 8; k++) s.bits.push({ x: TX + (Math.random() - 0.5) * 20, y: TY - 20, vx: (Math.random() - 0.5) * 10, vy: -16 - Math.random() * 10, g: 0, life: 1.1, w: 3, col: '#5B524E', at: s.t }); }
+        }
+        for (const w of ['ken', 'kel']) if ((n.by[w] || 0) > (s.by[w] || 0)) { if (w !== who) s.press[w] = s.t; s.by[w] = n.by[w]; }
+        if (n.combo > s.combo) { s.combo = n.combo; plus('Spolu! +1', TX, learn().lay && n.stage === 'step' && kind() === 'crumb' ? TY - 64 : TY - 40, '#7CE07C'); beep(1046); }   // above a chlebíček's saucers, not on them
+        if (n.stage === 'done' && was.stage !== 'done') { cheer(`${dish().name}!`); beep(520, 660, 780, 1040); s.joy = s.t; burst(TX, TY - 30, ['#FFD43A', '#FFF8E7', '#F08BA0'], 14); }
+        if (learn().lay && n.stage === 'step' && was.stage === 'step' && n.step === was.step && (n.dips || 0) > (was.dips || 0) && s.t - s.dipAt > 0.3) s.dipAt = s.t;   // the other one laid a topping on: it comes down here too
+        if (learn().lay && n.stage === 'step' && was.stage === 'step' && n.step === was.step) for (let d = was.dips || 0; d < (n.dips || 0); d++) s.laidAt[d % learn().dips.length] = s.t;   // when each saucer's topping was laid, by either
+        if (n.stage !== 'step') { s.lastA = null; s.roll = null; }
+        if (n.open && !was.open && n.stage === 'pick' && !s.over) { beep(660, 784); say(n.open === who ? 'Teď vidíš celou poličku!' : `${heroName(n.open)} nic nebere, tak teď vidíš celou poličku!`, 3.5); }
+        cardState();
+        paint();
+      },
+      fx() {},
+      over(won) { s.over = true; if (s.card) { s.card.remove(); s.card = null; } keys.show('out', false); const W8 = (sc.say && sc.say.won) || ['Hostina!', 'Uvařili jste všechno.']; view.end(won, won ? W8[0] : 'Konec', won ? W8[1] : 'Zkuste to ještě jednou.'); },
+      down(x, y) {
+        if (s.over || y < 22 || s.t < 0) return;
+        s.taps.push({ x, y, at: s.t });
+        if (live.stage === 'pick') {
+          const q = shelf().find((f) => !live.in.includes(f.food) && Math.abs(f.x - x) < 13 && y > f.y - 16 && y < f.y + 14);
+          if (!q) return;
+          if (!q.mine) { beep(300); return say(`To vidí ${heroName(mate())}. Řekni ${mate() === 'kel' ? 'jí' : 'mu'}, ať to vezme!`, 2.6); }
+          beep(523, 659); s.press[who] = s.t; s.idleAt = s.t;
+          if (learn().with.includes(q.food)) s.fly.push({ food: q.food, x: q.x, y: q.y, at: s.t });
+          Net.send({ type: 'ev', e: 'put', food: q.food, d: live.dish });
+          return;
+        }
+        if (live.stage === 'cook') { if (Math.abs(x - TX) < 40 && y > TY - 70 && y < TY + 30) takeOut(); return; }
+        if (live.stage !== 'step') return;
+        const k = kind();
+        if (k === 'board' || k === 'pound') {
+          if (y < 100) return;
+          work(); beep(k === 'board' ? 1175 : 196); crumbs(TX, TY - 10, k === 'board' ? mainCol() : '#FFF8E7', 3);
+          return;
+        }
+        if (k === 'crumb') {
+          const all = dips(), next = nextDip(), i = all.findIndex((d) => Math.abs(d.x - x) < 14 && y > d.y - 18 && y < d.y + 14);
+          if (i < 0) return;
+          if (learn().lay) {                                                         // a chlebíček (the same rule, kinder to a finger)
+            const m = s.myDip;
+            if (m && m.dish === live.dish && m.step === live.step && m.n > (live.dips || 0) && Date.now() - m.at < 800) return;   // my last topping is still on its way: one at a time, or a quick second one could reach the room first and be lost
+            if (i !== next && s.t - (s.laidAt[i] || -9) < 0.8) return;   // that one was laid a moment ago (by the other one, or a double tap; even two ago): no telling off
+          }
+          if (i !== next) { beep(180); s.shake = { food: 'dip' + i, at: s.t }; return say(`Nejdřív ${BOOK.food[all[next].food].name}!`, 2); }
+          beep(660, 784); s.dipAt = s.laidAt[i] = s.t; crumbs(all[i].x, all[i].y - 4, BOOK.food[all[i].food].look[0], 5);
+          s.myDip = { n: dipsDone() + 1, dish: live.dish, step: live.step, at: Date.now() }; work({ i });
+          return;
+        }
+        if (k === 'bowl') { s.lastA = Math.atan2(y - (TY - 10), x - TX); s.downAt = { x, y, t: s.t }; return; }
+        if (k === 'roll') { s.roll = { x, y, dir: 0, run: 0, sx: x, t: s.t }; return; }
+      },
+      move(x, y) {
+        if (s.over || live.stage !== 'step') return;
+        const k = kind();
+        if (k === 'bowl' && s.lastA !== null) {
+          const a = Math.atan2(y - (TY - 10), x - TX); let d = a - s.lastA; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
+          s.lastA = a; s.angle += d; s.spoon = a;
+          if (Math.abs(s.angle) >= Math.PI * 2) { s.angle -= Math.sign(s.angle) * Math.PI * 2; work(); beep(880, 988); crumbs(TX, TY - 14, dishCol(), 2); }
+        }
+        if (k === 'roll' && s.roll) {
+          const dx = x - s.roll.x; s.roll.x = x; s.pin = clamp(x - TX, -22, 22);
+          const dir = Math.sign(dx); if (!dir) return;
+          if (dir === s.roll.dir || !s.roll.dir) { s.roll.run += Math.abs(dx); s.roll.dir = dir; }
+          else { if (s.roll.run >= 18) { work(); beep(660, 523); crumbs(TX, TY - 6, '#FFF8E7', 2); } s.roll.dir = dir; s.roll.run = Math.abs(dx); }
+        }
+      },
+      up(x, y, tapped) {
+        if (s.over || live.stage !== 'step') { s.lastA = null; s.roll = null; return; }
+        const k = kind();
+        if (k === 'roll' && s.roll && s.roll.run >= 18) { work(); beep(660, 523); }
+        // a tap instead of the gesture: a little goes, slowly (and the grown-up shows how it is done)
+        if (tapped && (k === 'bowl' || k === 'roll') && Math.abs(x - TX) < 46 && y > TY - 60 && y < TY + 30) {
+          s.soft += k === 'bowl' ? 0.25 : 0.5; s.softTaps++; s.press[who] = s.t; beep(440);
+          if (s.soft >= 1) { s.soft -= 1; work(); }
+          if (s.softTaps === 4) say(k === 'bowl' ? 'Rychleji to jde, když kroužíš prstem dokola!' : 'Rychleji to jde, když táhneš prstem sem a tam!', 3);
+        }
+        s.lastA = null; s.roll = null;
+      },
+      update(dt) {
+        s.t = clock(live);
+        for (const b of s.bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += b.g * dt; }
+        s.bits = s.bits.filter((b) => s.t - b.at < b.life);
+        if (s.over) return;
+        if (live.stage === 'card' && s.cardDish !== live.dish && s.t >= 0) showCard();         // (after 2, 1, Start!: the work answers only from then on)
+        if (live.stage !== 'card' && s.card) { s.card.remove(); s.card = null; }
+        cardState();
+        if (live.stage !== 'card') advise();
+        if (s.tipTill && s.t > s.tipTill) { s.tipTill = 0; s.said = ''; s.key = ''; }
+        keys.show('out', live.stage === 'cook');
+        const f = live.stage === 'cook' ? (s.t - live.cookAt) / K8.COOKLEN : 0, [a, b] = K8.GREEN[who];
+        keys.mark('out', live.stage === 'cook' && f >= a && f <= b);
+        if (live.stage === 'step' && live.two && mateHere() && !s.turnsTaught && live.step === 0 && live.dish === 0) { s.turnsTaught = true; setTimeout(() => { if (!s.over && live.stage === 'step') say('Střídejte se: ty, já, ty, já! Jde to pak rychleji.', 3); }, 2500); }
+        s.fly = s.fly.filter((q) => s.t - q.at < 0.45);
+      },
+      draw() {
+        K.background(sc.bg, 0, place.look);
+        const L = learn(), st = live.stage, img = K.picture(sc.bg);
+        // the recipe, pinned on the wall: what goes in, ticked off as it does
+        const rx = 156, ry = 30;
+        rect(rx - 1, ry - 1, 34, 64, INK); rect(rx, ry, 32, 62, '#FFF8E7'); for (let y = ry + 8; y < ry + 60; y += 6) rect(rx + 2, y, 28, 1, '#E8DCC0');
+        rect(rx + 14, ry - 3, 4, 4, '#CC2233');
+        L.with.forEach((f, i) => { const y = ry + 12 + i * 16; kFood(f, rx + 11, y); if (live.in.includes(f) || st !== 'pick' && st !== 'card') { rect(rx + 22, y - 1, 2, 2, '#1FA463'); rect(rx + 24, y + 1, 2, 2, '#1FA463'); rect(rx + 26, y - 3, 2, 4, '#1FA463'); rect(rx + 28, y - 5, 2, 2, '#1FA463'); } });
+        // the shelf: what goes in and what does not, the other one's half under a cloth
+        if (st === 'pick' || st === 'card') {
+          shelf().forEach((q) => {
+            if (live.in.includes(q.food)) return;
+            const shake = s.shake.food === q.food && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0;
+            if (!q.mine) { const x = q.x, y = q.y; rect(x - 9, y - 7, 18, 16, INK); rect(x - 8, y - 6, 16, 15, '#E8DCC0'); rect(x - 10, y + 7, 20, 2, INK); rect(x - 8, y - 6, 16, 2, '#FFF8E7'); rect(x - 1, y - 3, 3, 1, '#7A6F6A'); rect(x + 1, y - 2, 1, 2, '#7A6F6A'); rect(x, y + 1, 1, 1, '#7A6F6A'); return; }   // a cloth with a question mark
+            const tw = st === 'pick' && s.t - s.idleAt > 7 && L.with.includes(q.food) && Math.sin(s.t * 8) > 0;   // stuck for a while: what goes in twinkles
+            if (tw) rect(q.x - 12, q.y - 11, 24, 22, 'rgba(255,212,58,.45)');
+            kFood(q.food, q.x + shake, q.y, 2);
+          });
+        }
+        // the grown-up with the recipes, and the two of them, behind the counter (which is drawn again in front of them)
+        if (teacher && K.sprites[teacher]) K.figure(teacher, 170, FEET + 2 - (s.t - s.joy < 0.5 ? Math.round(Math.sin(((s.t - s.joy) / 0.5) * Math.PI) * 5) : 0), s.t - s.joy < 0.5 ? 'joy' : st === 'card' ? 'act' : 'three', s.t, true);
+        const kid = (w, lag) => {
+          const x = spot(w), u = s.t - s.press[w], flip = x > TX;
+          let pose = 'stand', f = K.loop(s.t + 9 + lag, 1.5), y = FEET;
+          if (live.phase === 'won') { pose = 'cheer'; f = 0; y -= Math.round(Math.abs(Math.sin((s.t + lag) * Math.PI * 2.2)) * 4); }
+          else if (s.t - s.joy < 0.6 && st !== 'step') { pose = 'cheer'; f = 0; y -= Math.round(Math.sin(Math.min(1, (s.t - s.joy) / 0.5) * Math.PI) * 3); }
+          else if (u < 0.22) { pose = 'tap'; f = K.frame(u < 0.08 ? 1 : 0); }
+          else if (st === 'step' || st === 'cook') { pose = K.pose(w, 'point', 'stand'); f = K.frame(0); }
+          K.hero(w, x, y, pose, f, flip);
+        };
+        if (mateHere()) kid(mate(), 0.3);
+        kid(who, 0);
+        if (img) ctx.drawImage(img, 0, TOP, W, 42, 0, TOP, W, 42);
+        // on the counter: the tool of the moment
+        const f = live.need ? clamp(live.n / live.need, 0, 1) : 0, k = st === 'step' || st === 'cook' ? kind() : null;
+        if (st === 'card' || st === 'pick') {                                        // the mixing bowl, filling
+          rect(TX - 22, TY - 14, 44, 14, INK); rect(TX - 21, TY - 13, 42, 12, '#3E7BD6'); rect(TX - 21, TY - 13, 42, 2, '#7CC6F2'); rect(TX - 18, TY - 1, 36, 2, INK);
+          live.in.forEach((food, i) => kFood(food, TX - 12 + i * 12, TY - 16));
+          for (const q of s.fly) { const u = clamp((s.t - q.at) / 0.45, 0, 1), x = q.x + (TX - q.x) * u, y = q.y + (TY - 16 - q.y) * u - Math.sin(u * Math.PI) * 30; kFood(q.food, x, y, 2 - u); }
+        } else if (k === 'board') {                                                  // the board: a whole thing at first, finer and finer
+          rect(TX - 26, TY - 8, 52, 9, INK); rect(TX - 25, TY - 7, 50, 7, '#C98A4A'); rect(TX - 25, TY - 7, 50, 1, '#E0A868'); rect(TX + 20, TY - 6, 3, 3, INK);
+          if (f < 0.3) kFood(main(), TX - 4, TY - 14, 2);
+          const col = mainCol(), n = Math.round(f * 30);
+          for (let i = 0; i < n; i++) rect(TX - 18 + ((i * 13) % 34), TY - 6 - ((i * 7) % 5), f > 0.6 ? 1 : 2, f > 0.6 ? 1 : 2, i % 3 ? col : kTint(col, -0.3));
+          const u = s.t - Math.max(s.press.ken, s.press.kel), kx = TX + 12, ky = TY - 22 + (u < 0.08 ? 10 : 0);   // the knife, down at each tap
+          rect(kx - 2, ky, 3, 14, '#B8BEC6'); rect(kx - 2, ky, 1, 14, '#FFF8E7'); rect(kx - 2, ky - 7, 3, 7, '#6B4423');
+        } else if (k === 'pound') {                                                  // the mortar, the pestle coming down
+          rect(TX - 16, TY - 18, 32, 18, INK); rect(TX - 15, TY - 17, 30, 16, '#A8A4A0'); rect(TX - 15, TY - 17, 30, 2, '#D0CCC6'); rect(TX - 12, TY - 1, 24, 2, INK);
+          rect(TX - 12, TY - 16, 24, 4, f > 0.5 ? dishCol() : mainCol()); if (f <= 0.5) for (let i = 0; i < 6; i++) rect(TX - 10 + i * 4, TY - 17, 2, 1, kTint(mainCol(), -0.3));
+          const u = s.t - Math.max(s.press.ken, s.press.kel), py = TY - 40 + (u < 0.08 ? 16 : 0);
+          rect(TX + 2, py, 6, 24, INK); rect(TX + 3, py + 1, 4, 22, '#6B4423'); rect(TX + 3, py + 18, 4, 4, '#8A5A34');
+        } else if (k === 'bowl') {                                                   // the bowl, the spoon going round with the finger
+          rect(TX - 24, TY - 16, 48, 16, INK); rect(TX - 23, TY - 15, 46, 14, '#3E7BD6'); rect(TX - 23, TY - 15, 46, 2, '#7CC6F2'); rect(TX - 20, TY - 1, 40, 2, INK);
+          L.with.forEach((food, i) => { const col = BOOK.food[food].look[0], a = s.spoon + i * 2.1; rect(TX + Math.cos(a) * 12 * (1 - f) - 3, TY - 15 + Math.sin(a) * 2, 6, 2, f > 0.7 ? dishCol() : col); });
+          rect(TX - 20, TY - 14, 40, 1, kTint(dishCol(), 0.2));
+          const a = s.spoon, sx = Math.round(TX + Math.cos(a) * 14), sy = Math.round(TY - 15 + Math.sin(a) * 3);
+          rect(sx - 1, sy - 22, 3, 22, INK); rect(sx, sy - 21, 1, 20, '#D9A86A');
+          if (f < 0.25 && s.t - s.idleAt > 2) { const h = s.t * 3; bits(HAND, Math.round(TX + Math.cos(h) * 18) - 2, Math.round(TY - 10 + Math.sin(h) * 8), '#FFF8E7'); }   // a finger showing how: round and round
+        } else if (k === 'roll') {                                                   // the pastry board, the dough spreading under the pin
+          rect(TX - 34, TY - 6, 68, 7, INK); rect(TX - 33, TY - 5, 66, 5, '#E6C9A0');
+          const dw = Math.round(14 + f * 40); rect(TX - dw / 2 - 1, TY - 9, dw + 2, 5, INK); rect(TX - dw / 2, TY - 8, dw, 3, kTint(mainCol(), 0.3));
+          const px = TX + s.pin; rect(px - 4, TY - 18, 8, 9, INK); rect(px - 3, TY - 17, 6, 7, '#D9A86A'); rect(px - 12, TY - 15, 24, 3, INK); rect(px - 11, TY - 14, 22, 1, '#B98850');
+          if (f < 0.25 && s.t - s.idleAt > 2) bits(HAND, Math.round(TX + Math.sin(s.t * 4) * 22) - 2, TY - 22, '#FFF8E7');   // a finger showing how: back and forth
+        } else if (k === 'crumb' && L.lay) {                                         // a chlebíček: the toppings on saucers in a row, the next one lit; laid on the slice one by one
+          const all = dips(), next = nextDip(), done = dipsDone(), len = all.length, u = clamp((s.t - s.dipAt) / 0.25, 0, 1), end = done >= live.need;
+          all.forEach((d, i) => {
+            const sh = s.shake.food === 'dip' + i && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0, lit = i === next && !end && Math.sin(s.t * 8) > -0.2;
+            if (lit) rect(d.x - 14 + sh, d.y - 20, 28, 25, '#FFD43A');
+            rect(d.x - 12 + sh, d.y - 1, 24, 5, INK); rect(d.x - 11 + sh, d.y, 22, 3, '#FFF8E7');      // a saucer
+            kFood(d.food, d.x + sh, d.y - 9, 2);                                                     // the topping on it, as big as on the shelf
+          });
+          // a slice with its last topping on stays in the middle (with two it goes aside when the next slice gets its first
+          // topping), so the last tap, still on its way to the room, never shows an empty slice and one put aside too many
+          const set = done && done % len === 0 ? done / len - 1 : Math.floor(done / len), on = done - set * len;
+          for (let i = 0; i < set; i++) kSlice(L.dips, len, TX + 30 + i * 6, TY - 8 - i * 4, 1);       // with two: the slice already made, put aside on the counter
+          kSlice(L.dips, on, TX, TY - 14, 2, rect, on ? Math.round((1 - u) * 5) : 0);                    // the slice on the counter, the last topping coming down onto it
+          if (!end && s.t - s.idleAt > 2) bits(HAND, all[next].x - 4, all[next].y + 6 + Math.round(Math.abs(Math.sin(s.t * 5)) * 3), '#FFF8E7');   // nobody tapping here: a finger under the next saucer
+        } else if (k === 'crumb') {                                                  // the bowls in a row, the next one lit; the piece gets its coat
+          const all = dips(), next = nextDip();
+          all.forEach((d, i) => {
+            const sh = s.shake.food === 'dip' + i && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0, lit = i === next && Math.sin(s.t * 8) > -0.2;
+            if (lit) rect(d.x - 14 + sh, d.y - 9, 28, 14, '#FFD43A');
+            rect(d.x - 12 + sh, d.y - 7, 24, 10, INK); rect(d.x - 11 + sh, d.y - 6, 22, 8, '#FFF8E7'); rect(d.x - 9 + sh, d.y - 6, 18, 3, BOOK.food[d.food].look[0]);
+          });
+          const d = all[next], u = clamp((s.t - s.dipAt) / 0.3, 0, 1), coat = clamp(live.n / Math.max(1, live.need), 0, 1);
+          const pc = coat > 0.66 ? '#D9A441' : coat > 0.33 ? '#E8C27A' : BOOK.food[main()].look[0];
+          kPix(KFOOD[BOOK.food[main()].look[1]] || KFOOD.meat, d.x + 18, d.y - 22 + Math.round(Math.sin(u * Math.PI) * 8), pc, 2);
+        } else if (k && K8.COOK.includes(k)) {                                        // the pot, pan or oven, and the bar to take it out
+          const u = (s.t - live.cookAt) / K8.COOKLEN, inside = s.t >= live.cookAt, [ga, gb] = K8.GREEN[who];
+          if (k === 'oven') {
+            rect(TX - 26, TY - 44, 52, 44, INK); rect(TX - 25, TY - 43, 50, 42, '#E8E4DC'); rect(TX - 25, TY - 43, 50, 5, '#55545C');
+            rect(TX - 19, TY - 34, 38, 26, INK); rect(TX - 18, TY - 33, 36, 24, inside ? (Math.sin(s.t * 6) > 0 ? '#E0862E' : '#D07020') : '#3B3A42');
+            if (inside) kDish(cfg.dishes[live.dish], TX, TY - 20);
+          } else {
+            rect(TX - 26, TY - 6, 52, 6, '#3B3A42');
+            if (inside) for (let i = 0; i < 6; i++) rect(TX - 15 + i * 6, TY - 8 - (Math.floor(s.t * 10 + i) % 2), 2, 2, i % 2 ? '#7CC6F2' : '#E0862E');
+            if (k === 'pot') { rect(TX - 18, TY - 28, 36, 20, INK); rect(TX - 17, TY - 27, 34, 18, '#55545C'); rect(TX - 20, TY - 28, 40, 3, INK); rect(TX - 16, TY - 26, 32, 2, inside && !L.lay ? dishCol() : '#7CC6F2'); rect(TX - 22, TY - 24, 3, 3, INK); rect(TX + 19, TY - 24, 3, 3, INK); }
+            else { rect(TX - 18, TY - 14, 32, 6, INK); rect(TX - 17, TY - 13, 30, 4, '#3B3A42'); rect(TX + 14, TY - 13, 14, 3, INK); if (inside) kDish(cfg.dishes[live.dish], TX - 2, TY - 15); }
+            if (inside) for (let i = 0; i < 4; i++) { const v = (s.t * 0.8 + i / 4) % 1; rect(TX - 8 + i * 5 + Math.round(Math.sin(s.t * 3 + i) * 2), TY - 32 - v * 22, 2, 2, `rgba(255,248,231,${0.8 * (1 - v)})`); }
+          }
+          if (!inside) kFood(main(), TX, TY - 40 - Math.round((live.cookAt - s.t) * 20), 2);       // going in
+          // the bar: green where it is just right (this one's own: Kellyn's a little wider), a needle running along it
+          const bx = TX - 40, by = TY - 66, bw = 80;
+          rect(bx - 1, by - 1, bw + 2, 9, INK); rect(bx, by, bw, 7, '#FFF8E7'); rect(bx + Math.round(ga * bw), by, Math.round((gb - ga) * bw), 7, '#1FA463'); rect(bx + Math.round(gb * bw), by, bw - Math.round(gb * bw), 7, '#CC2233');
+          const nx = bx + Math.round(clamp(u, 0, 1) * bw), early = s.t - s.early < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0;
+          if (inside) { rect(nx - 1 + early, by - 4, 3, 15, INK); rect(nx + early, by - 3, 1, 13, '#FFD43A'); }
+          if (inside && u >= ga && u <= gb) bits(KARROW, TX - 6, by - 16 - Math.round(Math.abs(Math.sin(s.t * 10)) * 3), '#7CE07C');
+        } else if (st === 'done') {
+          const u = clamp((s.t - live.doneAt) / 0.4, 0, 1);
+          kDish(cfg.dishes[live.dish], TX, TY - 12 - Math.round(u * 14), 3);
+          for (let i = 0; i < 6; i++) { const a = s.t * 2 + i; if (Math.sin(s.t * 9 + i * 2) > 0) rect(TX + Math.cos(a) * 34, TY - 26 + Math.sin(a) * 12, 2, 2, i % 2 ? '#FFD43A' : '#FFF8E7'); }
+        }
+        // how far the work has got: a bar under the tool
+        if (st === 'step') { rect(TX - 21, TY + 8, 42, 6, INK); rect(TX - 20, TY + 9, Math.max(1, Math.round(40 * f)), 4, '#FFD43A'); }
+        // the table at the front, with everything made so far: on its right, in rows of three from the front (the
+        // grown-up's words take its left)
+        for (let i = live.made.length - 1; i >= 0; i--) kDish(live.made[i], 144 + (i % 3) * 19, 278 - Math.floor(i / 3) * 13);
+        for (const b of s.bits) rect(b.x, b.y, b.w, b.h || b.w, b.col);
+        s.taps = s.taps.filter((p) => s.t - p.at < 0.3);
+        for (const p of s.taps) { const u = (s.t - p.at) / 0.3, r = 2 + u * 7; for (let q = 0; q < 6; q++) { const a = (q / 6) * Math.PI * 2; rect(p.x + Math.cos(a) * r - 1, p.y + Math.sin(a) * r * 0.7 - 1, 2, 2, '#FFF8E7'); } }
+      },
+    };
+  }
+
+  // Serving (mode 'serve'), the busy kitchen. Guests order (tickets hang over the restaurant, each guest under theirs,
+  // patience running down); food comes from the crates and goes through the stations its part needs, by hand (at the
+  // island: stand there, Pracuj held is quicker, two at it twice as quick) or by itself (pot, pan, oven: take it out
+  // in time, or it smokes and burns), then onto the pass, where it goes on the plate of the oldest order missing it.
+  // A tap on a station walks there and does what can be done there (take, put down, work, or wait for the pot);
+  // what cannot be done is said at once, with an arrow to where it goes. Pustit puts down what is held (back in its
+  // crate, or on the nearest free counter). With two, Kellyn's corner is the crates and the island, Kendrick's the
+  // stove and the pass, and the counters by the stove are where they hand things over (only advice: anyone may do
+  // anything). "Pomoz!" over the other one while they work alone at something two would finish sooner.
+  function KitchenServe(sc, place, sn) {
+    const cfg = sc.kitchen, who = me(), ST = cfg.stations, SPEED = 90, max = sn.lives, camp = cfg.guests === 'campers', PASSY = 86;
+    const isHand = (st) => K8.HAND.includes(st.k) || st.k === 'counter', isCook = (st) => K8.COOK.includes(st.k);
+    const spotOf = (i) => { const st = ST[i], d = isCook(st) ? [-30, 16] : isHand(st) ? [0, 20] : [0, 30]; return { x: st.x + (st.sx !== undefined ? st.sx : d[0]), y: st.y + (st.sy !== undefined ? st.sy : d[1]) }; };
+    const start = (w) => (w === 'kel' ? { x: 46, y: 160 } : { x: 146, y: 150 });
+    const body0 = (w) => ({ ...start(w), to: null, go: null, face: w === 'kel' ? 1 : -1, stop: -9, act: null, hop: null, wait: null });
+    const s = { t: 0, over: false, lost: false, me: body0(who), mate: body0(mate()), hold: false, tipTill: 0, seenNo: sn.no ? sn.no.n : 0, seenFed: sn.fed ? sn.fed.n : 0, bits: [], taps: [], pops: [], hintAt: -9, hintK: null,
+      helpAt: null, syncT: 0, seen: {}, joy: -9, took: false, taught: {}, smokeBeep: 0, guestsGone: [], drop: {}, emit: {}, crates: null, endT: 0 };
+    let live = sn;
+    const view = stage('<span class="lives"></span><span class="count"></span><span class="clock"></span><span class="meter"><i></i></span>',
+      !mateHere() ? 'Klepni na bednu s tím, co chtějí hosté!' : who === 'kel' ? 'Ber z beden, co chtějí hosté, a připrav to!' : 'Hlídej sporák a nos hotové jídlo na okénko!');
+    const say = (text, secs = 2.6) => { view.tip.textContent = text; s.tipTill = s.t + secs; };
+    view.tip.classList.add('up', 'kserve'); s.tipTill = 6;
+    const help = add('<p class="pomoz" hidden>Pomoz!</p>');
+    help.addEventListener('pointerdown', (e) => { e.preventDefault(); if (s.over || s.helpAt === null) return; beep(520, 660); const p = spotFor(s.helpAt); walk(p.x, p.y, { st: s.helpAt }); });
+    const keys = pad([{ id: 'drop', label: 'Pustit', side: 'left', hidden: true, press: () => {
+      const h = live.hand[who]; if (!h || s.over) return;
+      beep(330, 260); perform('point', 1);
+      Net.send({ type: 'ev', e: 'drop', x: Math.round(s.me.x), y: Math.round(s.me.y) });
+      say(!h.step && !h.work ? 'Zpátky do bedny.' : ST.some((st, i) => st.k === 'counter' && !live.st[i]) ? 'Na pult.' : 'Do koše.', 1.6);
+    } }, { id: 'work', label: 'Pracuj', big: true, press: () => hold(true), release: () => hold(false) }]);
+    const nope = (id) => { beep(180); const b = K.ui.querySelector(`.key[data-k="${id}"]`); if (b && b.animate) b.animate([{ transform: 'translateX(-.3em)' }, { transform: 'translateX(.3em)' }, { transform: 'none' }], { duration: 300 }); };
+    // ---- who does what, from the room's state ----
+    const hasIt = (v) => v !== null && v !== undefined;
+    const workingAt = (w) => { const at = live.at[w]; return hasIt(at) && !live.hand[w] && live.st[at] && !live.st[at].burnt && K8.next(BOOK, live.st[at]) === ST[at].k ? at : null; };
+    const quick = (w) => (w === who ? s.hold : !!(live.hold && live.hold[w]));
+    const hands = (i) => ['ken', 'kel'].filter((w) => workingAt(w) === i && (w === who || mateHere()));
+    const rate = (i) => hands(i).reduce((a, w) => a + (quick(w) ? 1.5 : 1), 0);
+    const body = (w) => (w === who ? s.me : s.mate);
+    const wanted = (part) => live.orders.some((o) => BOOK.dishes[o.dish].parts.some((p, k) => p === part && !o.plate[k]));
+    // how far along: the work by hand at its rate, the cooking by the clock, moved on smoothly between messages
+    function progress(i) {
+      const it = live.st[i]; if (!it) return 0;
+      const st = ST[i], dt = Math.max(0, (s.over ? s.endT : s.t) - s.syncT), key = it.id + ':' + it.step;
+      const f = isCook(st) ? clamp((it.work + dt) / K8.work(sc, st.k), 0, 1) : clamp((it.work + dt * rate(i)) / K8.work(sc, st.k), 0, 1);
+      return (s.seen[key] = Math.max(s.seen[key] || 0, f));
+    }
+    const readyFor = (it) => (hasIt(it.ready) ? s.t - it.ready : -1);              // seconds since it was done cooking
+    // ---- what a tap on a station is for, judged on this phone first ----
+    function plan(i) {
+      const st = ST[i], h = live.hand[who], it = live.st[i];
+      if (h) {
+        const nx = K8.next(BOOK, h);
+        if (st.k === 'crate') return !h.step && !h.work && BOOK.parts[h.part].from === st.of ? { e: 'put' } : { why: 'wrong' };
+        if (st.k === 'pass') return nx !== 'pass' ? { why: 'wrong' } : wanted(h.part) ? { e: 'put' } : { why: 'nobody' };
+        if (it) return { why: 'full' };
+        return st.k === 'counter' || nx === st.k ? { e: 'put' } : { why: 'wrong' };
+      }
+      if (st.k === 'crate') return { e: 'take' };
+      if (st.k === 'pass') return { why: 'pass' };
+      if (!it) return { why: 'empty' };
+      if (isCook(st)) return it.burnt || hasIt(it.ready) ? { e: 'take' } : { why: 'cooking' };
+      if (K8.HAND.includes(st.k) && !it.burnt && K8.next(BOOK, it) === st.k) return { e: 'at' };
+      return { e: 'take' };
+    }
+    const where1 = (k) => { const free = ST.findIndex((q, j) => q.k === k && !live.st[j]); return free >= 0 ? free : ST.findIndex((q) => q.k === k); };
+    function refuse(why, i) {
+      beep(180); s.hintAt = s.t;
+      const h = live.hand[who], nx = h ? K8.next(BOOK, h) : null;
+      s.hintK = why === 'wrong' && nx ? nx : why === 'pass' ? null : s.hintK;
+      const st = ST[i];
+      perform('shrug', st && st.x < s.me.x ? -1 : 1);
+      const text = {
+        wrong: h ? (nx === 'pass' ? 'Hotovo! Nes to na okénko.' : `${kCap(kName(h))} patří ${KTO[nx]}.`) : 'Tam to nepatří.',
+        full: 'Tady už něco leží.', nobody: 'Tohle si teď nikdo neobjednal. Dej to na pult.', hands: 'Ruce máš plné. Polož to, nebo klepni na Pustit.',
+        busy: `Na tom už pracuje ${heroName(mate())}.`, cooking: st && st.k === 'oven' ? 'Ještě se to peče.' : 'Ještě se to vaří.', empty: 'Tady nic není.', pass: 'Sem se nosí hotové jídlo.',
+      }[why] || 'To teď nejde.';
+      say(text);
+    }
+    // ---- acting it out ----
+    const ACTS = { point: 0.4, shrug: 0.4 };
+    function perform(a, d) { const b = s.me; if (b.to) return hop(b, 2, 0.16); b.act = { a, at: s.t, d: d || b.face }; Net.send({ type: 'fx', k: 'act', a, d: b.act.d, x: Math.round(b.x), y: Math.round(b.y) }); }
+    const hop = (b, h, dur) => { b.hop = { at: s.t, h, dur }; if (b === s.me) Net.send({ type: 'fx', k: 'hop', h, dur }); };
+    const ripple = (x, y, ok) => s.taps.push({ x, y, ok, at: s.t });
+    function walk(x, y, go) {
+      const m = s.me;
+      if (hasIt(live.at[who])) Net.send({ type: 'ev', e: 'at', st: -1 });          // leaving the place they worked at
+      m.to = { x: clamp(x, 10, W - 10), y: clamp(y, 112, 250) }; m.go = go; m.act = null; m.wait = null;
+      Net.send({ type: 'fx', k: 'walk', x: Math.round(m.to.x), y: Math.round(m.to.y) });
+    }
+    function arrive() {
+      const go = s.me.go; s.me.go = null; if (!go || go.st === undefined) return;
+      const p = plan(go.st);
+      if (p.e) { Net.send({ type: 'ev', e: p.e, st: go.st }); if (p.e === 'at' && workingAt(mate()) === go.st) hop(s.me, 2, 0.2); }
+      else if (p.why === 'cooking') { s.me.wait = go.st; say(ST[go.st].k === 'oven' ? 'Počkej, až se to upeče.' : 'Počkej, až se to uvaří.', 2); }
+      else if (p.why !== 'empty') refuse(p.why, go.st);
+    }
+    function hold(on) {
+      if (s.over) return;
+      s.hold = on; Net.send({ type: 'ev', e: 'hold', on });
+      if (!on) return;
+      if (workingAt(who) !== null) { beep(660, 990); s.me.press = s.t; return; }
+      if (s.me.to && s.me.go) { hop(s.me, 2, 0.16); return beep(520); }
+      nope('work');
+      const h = live.hand[who];
+      if (h) { s.hintK = K8.next(BOOK, h); s.hintAt = s.t; say(K8.next(BOOK, h) === 'pass' ? 'Hotové! Nes to na okénko.' : `Nejdřív to dej ${KTO[K8.next(BOOK, h)]}.`); }
+      else say('Pracuje se u ostrůvku: klepni na prkénko, mísu, hmoždíř nebo vál.');
+    }
+    // A station under the finger: the nearest whose drawing is there.
+    function stationAt(x, y) {
+      let best = -1, bd = 99;
+      ST.forEach((st, i) => {
+        const box = st.k === 'crate' ? [11, -12, 10] : isCook(st) ? [14, st.k === 'oven' ? -18 : -16, st.k === 'oven' ? 26 : 22] : st.k === 'pass' ? [18, -28, 8] : [11, -14, 26];
+        const dx = Math.abs(x - st.x), dy = y - st.y;
+        if (dx <= box[0] && dy >= box[1] && dy <= box[2] && dx + Math.abs(dy) * 0.3 < bd) { bd = dx + Math.abs(dy) * 0.3; best = i; }
+      });
+      return best;
+    }
+    const spotFor = (i) => { const a = spotOf(i), m = s.mate.to || s.mate; if (mateHere() && Math.abs(m.x - a.x) < 10 && Math.abs(m.y - a.y) < 8) return { x: a.x + (a.x > 150 ? -12 : 12), y: a.y + 2 }; return a; };
+    // the tickets over the restaurant, and the guests under them
+    const TICKET = 38, slotX = (k) => 3 + k * TICKET;
+    const ticketAt = (x, y) => { if (y < 22 || y > 62) return null; const k = Math.floor((x - 3) / TICKET); return live.orders[k] || null; };
+    const paint = () => {
+      hearts(view.hud.firstElementChild, live.lives, max);
+      view.hud.children[1].textContent = `${live.served} / ${live.need}`;
+      const left = clamp(Math.ceil(cfg.seconds - Math.max(0, s.t)), 0, cfg.seconds); view.hud.querySelector('.clock').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      view.hud.lastElementChild.firstElementChild.style.width = clamp(live.served / live.need, 0, 1) * 100 + '%';
+    };
+    paint();
+    const BITS = { board: ['#3DAA55', '#2E8B4E'], pound: ['#E2C27A', '#FFF8E7'], bowl: ['#7CC6F2', '#FFF8E7'], roll: ['#FFF8E7', '#F2DDB0'], crumb: ['#D9A441', '#FFF8E7'] };
+    const TICK = { board: 1175, pound: 196, bowl: 880, roll: 523, crumb: 988 };
+    return {
+      s, kind: 'kitchen',
+      peek: () => ({ mode: 'serve', me: { x: s.me.x, y: s.me.y, walking: !!s.me.to, wait: s.me.wait }, hand: live.hand[who], at: live.at[who], working: workingAt(who), hold: s.hold, help: s.helpAt, tip: view.tip.textContent,
+        stations: ST.map((st, i) => ({ i, k: st.k, of: st.of, x: st.x, y: st.y, spot: spotOf(i), item: live.st[i] })), orders: live.orders.map((o) => ({ id: o.id, dish: o.dish, plate: o.plate, pat: o.pat / o.max })),
+        served: live.served, need: live.need, lives: live.lives, burnt: live.burnt, t: s.t, mate: { x: s.mate.x, y: s.mate.y } }),
+      sync(n) {
+        const was = live;
+        if (n.no && n.no.n !== s.seenNo) { s.seenNo = n.no.n; if (n.no.who === who) { live = n; refuse(n.no.why, n.no.st); } }
+        // new orders: a ding, and the ticket drops in
+        for (const o of n.orders) if (!was.orders.some((q) => q.id === o.id)) { s.drop[o.id] = s.t; beep(1568, 2093); }
+        // a guest fed (a plate goes up, hearts), or one who left hungry (a cross little cloud)
+        if (n.fed && n.fed.n !== s.seenFed) {
+          s.seenFed = n.fed.n; const k = was.orders.findIndex((o) => o.id === n.fed.id);
+          s.guestsGone.push({ id: n.fed.id, dish: n.fed.dish, k: Math.max(0, k), fed: true, at: s.t }); s.joy = s.t; beep(880, 1100, 1320);
+          const p = ST.find((q) => q.k === 'pass'); if (p) plus('+1', p.x, p.y - 6);
+          if (n.served === n.need - 1) cheer('Ještě jeden!'); else if (n.served === 1) cheer('Super!');
+        }
+        if (n.lives < was.lives) {
+          for (const o of was.orders) if (!n.orders.some((q) => q.id === o.id) && !(n.fed && n.fed.id === o.id)) s.guestsGone.push({ id: o.id, k: was.orders.indexOf(o), fed: false, at: s.t });
+          const el = view.hud.firstElementChild; el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); beep(220, 160);
+          say('Host odešel hladový!', 2);
+        }
+        if (n.burnt > was.burnt) { beep(160, 120); say('Spálilo se! Klepni na to a vyhoď to.', 2.6); }
+        // something came into this one's hands: where it goes next (an arrow, and a word the first few times)
+        const h0 = was.hand[who], h1 = n.hand[who];
+        if (h1 && (!h0 || h0.id !== h1.id || h0.step !== h1.step)) {
+          live = n; s.took = true; const nx = K8.next(BOOK, h1); s.hintK = nx; s.hintAt = s.t;
+          if (h0 && h0.id === h1.id) { beep(660, 880); }
+          const k = nx + (h1.step ? 'x' : '');
+          if ((s.taught[k] || 0) < 2 || s.tipTill > s.t) { s.taught[k] = (s.taught[k] || 0) + 1; say(nx === 'pass' ? 'Hotovo! Nes to na okénko.' : `${kCap(kName(h1))} patří ${KTO[nx]}.`); }
+          if (mateHere() && who === 'kel' && K8.COOK.includes(nx) && !s.taught.hand) { s.taught.hand = 1; say(`Polož to na pult u sporáku. ${heroName(mate())} to tam dá.`, 3.2); }
+          if (mateHere() && who === 'ken' && h1.step === 0 && !s.taught.crate) { s.taught.crate = 1; say(`Bedny jsou hlavně pro ${heroName(mate())}. Ty hlídej sporák!`, 3); }
+        }
+        if (was.paused && !n.paused && s.hold) Net.send({ type: 'ev', e: 'hold', on: true });
+        live = n; s.syncT = s.t; paint(); keys.show('drop', !s.over && !!live.hand[who]);
+      },
+      fx(m) {
+        const b = s.mate;
+        if (m.k === 'walk') { b.to = { x: m.x, y: m.y }; b.act = null; }
+        else if (b.to && Math.abs(b.to.x - m.x) < 1 && Math.abs(b.to.y - m.y) < 1) { b.x = b.to.x; b.y = b.to.y; b.to = null; b.stop = s.t; }
+        if (m.k === 'act' && ACTS[m.a]) b.act = { a: m.a, at: s.t, d: m.d === -1 ? -1 : 1 };
+        if (m.k === 'hop') b.hop = { at: s.t, h: clamp(+m.h || 2, 1, 4), dur: clamp(+m.dur || 0.2, 0.1, 0.4) };
+      },
+      over(won) {
+        s.over = true; s.endT = s.t; s.lost = !won; help.hidden = true; paint();
+        const W8 = sc.say && sc.say.won;
+        view.end(won, won ? (W8 ? W8[0] : 'Zvládnuto!') : live.lives <= 0 ? 'Hosté odešli hladoví.' : 'Směna skončila.', won ? (W8 ? W8[1] : `Uvařili jste ${live.served} jídel.`) : `Hotovo ${live.served} z ${live.need}. Zkuste to ještě jednou.`);
+      },
+      down(x, y) {
+        if (s.over || y < 22) return;
+        if (s.t < 0) { ripple(x, y, false); return hop(s.me, 3, 0.16); }
+        const tk = ticketAt(x, y);
+        if (tk) { beep(660); s.crates = { parts: BOOK.dishes[tk.dish].parts, at: s.t }; return say(`${BOOK.dishes[tk.dish].name}: ${BOOK.dishes[tk.dish].parts.map((p) => BOOK.food[BOOK.parts[p].from].name).join(' a ')}.`, 2.4); }
+        const i = stationAt(x, y);
+        if (i < 0) { ripple(x, y, false); return walk(x, y, null); }
+        const p = plan(i);
+        if (p.why && !['empty', 'cooking'].includes(p.why)) { ripple(x, y, false); return refuse(p.why, i); }
+        ripple(x, y, true); beep(440);
+        const sp = spotFor(i); walk(sp.x, sp.y, { st: i });
+      },
+      update(dt) {
+        s.t = clock(live);
+        for (const b of s.bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += b.g * dt; }
+        s.bits = s.bits.filter((b) => s.t - b.at < b.life);
+        if (s.over) return;
+        for (const b of [s.me, s.mate]) {
+          if (!b.to) continue;
+          const dx = b.to.x - b.x, dy = b.to.y - b.y, d = Math.hypot(dx, dy), step = SPEED * dt;
+          if (Math.abs(dx) > 0.5) b.face = Math.sign(dx);
+          if (d <= step) { b.x = b.to.x; b.y = b.to.y; b.to = null; b.stop = s.t; if (b === s.me) arrive(); }
+          else { b.x += (dx / d) * step; b.y += (dy / d) * step; }
+        }
+        for (const b of [s.me, s.mate]) if (b.act && s.t - b.act.at >= ACTS[b.act.a]) { b.face = b.act.d; b.act = null; }
+        // waiting by the pot: out it comes the moment it is done
+        const wt = s.me.wait;
+        if (wt !== null && !s.me.to) { const it = live.st[wt]; if (!it) s.me.wait = null; else if (it.burnt || hasIt(it.ready)) { s.me.wait = null; Net.send({ type: 'ev', e: 'take', st: wt }); } }
+        // the work: bits flying off it, a tick while one's own Pracuj is held
+        ST.forEach((st, i) => {
+          const r = rate(i); if (!r) return;
+          s.emit[i] = (s.emit[i] || 0) + dt * hands(i).reduce((a, w) => a + (quick(w) ? 9 : 3), 0);
+          for (; s.emit[i] >= 1; s.emit[i]--) { const c = BITS[st.k] || ['#FFF8E7']; s.bits.push({ x: st.x + (Math.random() - 0.5) * 10, y: st.y - 6, vx: (Math.random() - 0.5) * 24, vy: -10 - Math.random() * 12, g: 80, life: 0.5, w: 1 + (Math.random() < 0.4 ? 1 : 0), col: c[Math.floor(Math.random() * c.length)], at: s.t }); }
+        });
+        const mine = workingAt(who);
+        if (s.hold && mine !== null && (s.tick = (s.tick || 0) - dt) <= 0) { s.tick = 0.28; beep(TICK[ST[mine].k] || 660); }
+        keys.mark('work', mine !== null && !s.hold);
+        // smoke: a warning beep now and then while something on the stove is about to burn
+        const smoking = ST.some((st, i) => isCook(st) && live.st[i] && !live.st[i].burnt && readyFor(live.st[i]) > K8.KEEP);
+        if (smoking && s.t - s.smokeBeep > 1.2) { s.smokeBeep = s.t; beep(300, 300); }
+        // "Pomoz!" over the other one, alone at work two would finish sooner, while this one is free
+        const at = mateHere() ? workingAt(mate()) : null;
+        const free = !live.hand[who] && mine === null && !(s.me.go && s.me.go.st === at);
+        const left = at !== null ? K8.work(sc, ST[at].k) * (1 - progress(at)) / Math.max(1, rate(at)) : 0;
+        s.helpAt = at !== null && free && hands(at).length === 1 && left > (s.helpAt === at ? 0.8 : 1.6) ? at : null;
+        help.hidden = s.helpAt === null;
+        if (!help.hidden) { const pos = pinAt([clamp(Math.round(s.mate.x), 24, W - 24), Math.round(s.mate.y) - 58]); if (help.dataset.at !== pos) { help.dataset.at = pos; help.style.cssText = pos; } }
+        if (s.tipTill && s.t > s.tipTill) { view.tip.textContent = ''; s.tipTill = 0; }
+        paint();
+      },
+      draw() {
+        K.background(sc.bg, 0, place.look);
+        // the restaurant: a guest for each order, under its ticket, and the grown-ups of the house by the pass
+        const mood = (o) => (o.pat / o.max > 0.5 ? 0 : o.pat / o.max > 0.25 ? 1 : 2);
+        live.orders.forEach((o, k) => { const fid = Math.sin(s.t * 31) > 0 && mood(o) === 2 ? 1 : 0; kGuest(o.id, slotX(k) + 18 + fid, PASSY, mood(o), camp, 0, PASSY); });
+        s.guestsGone = s.guestsGone.filter((g) => s.t - g.at < 1);
+        for (const g of s.guestsGone) {
+          const u = (s.t - g.at) / 1, x = slotX(g.k) + 18;
+          if (g.fed) { kGuest(g.id, x, PASSY, 0, camp, Math.round(Math.abs(Math.sin(u * Math.PI * 3)) * 4), PASSY); kDish(g.dish, x, PASSY - 26 - Math.round(u * 6)); if (Math.sin(s.t * 12) > 0) { rect(x - 10, PASSY - 34 - u * 10, 2, 2, '#F08BA0'); rect(x + 9, PASSY - 36 - u * 12, 2, 2, '#F08BA0'); } }
+          else { const y = Math.round(PASSY - 22 - u * 14); rect(x - 7, y - 3, 14, 7, '#7A6F6A'); rect(x - 5, y - 5, 10, 11, '#7A6F6A'); for (let q = 0; q < 4; q++) rect(x - 4 + q * 2, y - 1 + (q % 2) * 2, 2, 2, '#CC2233'); }
+        }
+        (cfg.host || []).forEach((id, i) => {
+          if (!K.sprites[id]) return;
+          const joy = s.t - s.joy < 0.6 && i === 0, x = 164 + i * 20;
+          ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, PASSY); ctx.clip();
+          K.figure(id, x, PASSY + 14 - (joy ? Math.round(Math.sin(((s.t - s.joy) / 0.6) * Math.PI) * 6) : 0), joy ? 'joy' : i ? 'three' : 'front', s.t, true, 0.42);
+          ctx.restore();
+        });
+        // the tickets: the dish, what it is made of (and how), ticked off as it goes on the plate, and patience
+        live.orders.forEach((o, k) => {
+          const x = slotX(k), drop = s.drop[o.id] !== undefined ? clamp((s.t - s.drop[o.id]) / 0.3, 0, 1) : 1, y = Math.round(24 - (1 - drop) * 30);
+          const f = clamp(o.pat / o.max, 0, 1), low = f < 0.25 && Math.sin(s.t * 12) > 0;
+          rect(x - 1, y - 1, 36, 38, low ? '#CC2233' : INK); rect(x, y, 34, 36, '#FFF8E7'); rect(x + 15, y - 3, 4, 4, '#8D8C96');
+          kDish(o.dish, x + 17, y + 8);
+          const parts = BOOK.dishes[o.dish].parts;
+          parts.forEach((p, j) => {
+            const ry = y + (parts.length > 1 ? 19 + j * 9 : 23), P = BOOK.parts[p];
+            kFood(P.from, x + 6, ry);
+            P.steps.forEach((k8, q) => kTool(k8, x + 16 + q * 7, ry));
+            if (o.plate[j]) { rect(x + 2, ry, 30, 1, '#1FA463'); rect(x + 26, ry - 3, 2, 2, '#1FA463'); rect(x + 28, ry - 5, 2, 2, '#1FA463'); rect(x + 24, ry - 1, 2, 2, '#1FA463'); }
+          });
+          rect(x + 2, y + 32, 30, 3, INK); rect(x + 3, y + 33, Math.max(1, Math.round(28 * f)), 1, f > 0.5 ? '#1FA463' : f > 0.25 ? '#FFD43A' : low ? '#FF8A7A' : '#CC2233');
+        });
+        // the kitchen, from the back to the front: crates, the stove's units, the island (one worktop with its tools),
+        // the pass, and the two of them
+        const things = [];
+        const island = ST.map((st, i) => ({ st, i })).filter(({ st }) => isHand(st));
+        const rows = {}; island.forEach((q) => { (rows[q.st.y] = rows[q.st.y] || []).push(q); });
+        Object.keys(rows).forEach((y) => things.push([+y + 26, () => drawIsland(rows[y], +y)]));
+        ST.forEach((st, i) => { if (!isHand(st)) things.push([st.y + (st.k === 'crate' ? 9 : isCook(st) ? 24 : 6), () => drawStation(st, i)]); });
+        if (mateHere()) things.push([s.mate.y, () => kid(mate(), s.mate, 0.3)]);
+        things.push([s.me.y, () => kid(who, s.me, 0)]);
+        things.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f());
+        // where the thing in hand goes next (or what was asked for): an arrow over it; the crates a ticket starts from
+        const h = live.hand[who], target = h ? K8.next(BOOK, h) : s.t - s.hintAt < 2 ? s.hintK : null;
+        if (target && !s.me.to || (target && s.t - s.hintAt < 1)) {
+          const big = s.t - s.hintAt < 1, bob = Math.round(Math.abs(Math.sin(s.t * (big ? 12 : 6))) * (big ? 5 : 3));
+          const all = ST.map((st, i) => ({ st, i })).filter(({ st, i }) => st.k === target && (target === 'pass' || !live.st[i]));
+          (all.length ? all : ST.map((st, i) => ({ st, i })).filter(({ st }) => st.k === target)).forEach(({ st }) => bits(KARROW, st.x - 6, st.y - (isCook(st) ? (st.k === 'oven' ? 34 : 32) : st.k === 'pass' ? 20 : 26) - bob, '#FFD43A'));
+        }
+        const crateHint = s.crates && s.t - s.crates.at < 2.4 ? s.crates.parts.map((p) => BOOK.parts[p].from) : !s.took && !h && live.orders[0] ? BOOK.dishes[live.orders[0].dish].parts.map((p) => BOOK.parts[p].from) : [];
+        if (!h) ST.forEach((st) => { if (st.k === 'crate' && crateHint.includes(st.of)) { const b = Math.round(Math.abs(Math.sin(s.t * 5)) * 3); bits(HAND, st.x - 2 + b, st.y - 26 - b, '#FFF8E7'); } });
+        for (const b of s.bits) rect(b.x, b.y, b.w, b.h || b.w, b.col);
+        s.taps = s.taps.filter((p) => s.t - p.at < 0.35);
+        for (const p of s.taps) { const u = (s.t - p.at) / 0.35, r = 2 + u * 8; for (let q = 0; q < 8; q++) { const a = (q / 8) * Math.PI * 2; rect(p.x + Math.cos(a) * r - 1, p.y + Math.sin(a) * r * 0.6 - 1, 2, 2, p.ok ? '#FFD43A' : '#FFF8E7'); } }
+      },
+    };
+    // ---- drawing the kitchen ----
+    function drawStation(st, i) {
+      const x = Math.round(st.x), y = Math.round(st.y), it = live.st[i];
+      if (st.k === 'crate') {
+        kFood(st.of, x, y - 7);
+        rect(x - 10, y - 3, 20, 13, INK); rect(x - 9, y - 2, 18, 11, '#B98850'); rect(x - 9, y - 2, 18, 2, '#D9A86A'); rect(x - 9, y + 3, 18, 1, '#8A5A2B'); rect(x - 9, y + 7, 18, 1, '#8A5A2B');
+        rect(x - 7, y + 1, 2, 2, '#6B4423'); rect(x + 5, y + 1, 2, 2, '#6B4423');
+        return;
+      }
+      if (st.k === 'pass') {                                                       // the hatch: a frame onto the restaurant, a warm steel shelf, a bell
+        rect(x - 18, y - 26, 3, 28, INK); rect(x + 15, y - 26, 3, 28, INK); rect(x - 18, y - 28, 36, 3, INK);
+        rect(x - 17, y - 25, 1, 26, '#FFD43A'); rect(x + 16, y - 25, 1, 26, '#FFD43A'); rect(x - 17, y - 27, 34, 1, '#FFD43A');
+        rect(x - 16, y - 3, 32, 5, INK); rect(x - 15, y - 2, 30, 3, '#B8BEC6'); rect(x - 15, y - 2, 30, 1, '#FFF8E7');
+        const ring = s.t - s.joy < 0.3 ? -1 : 0; rect(x + 5, y - 9 + ring, 9, 6, INK); rect(x + 6, y - 8 + ring, 7, 4, '#FFD43A'); rect(x + 7, y - 8 + ring, 2, 1, '#FFF1A8'); rect(x + 9, y - 11 + ring, 1, 2, INK);
+        return;
+      }
+      const cooking = it && !it.burnt && !hasIt(it.ready) && K8.next(BOOK, it) === st.k, since = it ? readyFor(it) : -1, smoke = since > K8.KEEP, f = it ? progress(i) : 0;
+      if (st.k === 'oven') {
+        rect(x - 13, y - 16, 26, 42, INK); rect(x - 12, y - 15, 24, 40, '#E8E4DC'); rect(x - 12, y - 15, 24, 4, '#55545C');
+        for (let q = 0; q < 3; q++) rect(x - 8 + q * 6, y - 14, 2, 2, '#FFF8E7');
+        rect(x - 10, y - 8, 20, 14, INK); rect(x - 9, y - 7, 18, 12, cooking ? (Math.sin(s.t * 6) > 0 ? '#E0862E' : '#D07020') : it ? '#8A5A34' : '#3B3A42');
+        rect(x - 9, y - 10, 18, 1, '#8D8C96');
+        if (it) kItem(it, x, y - 1);
+      } else {
+        rect(x - 13, y - 2, 26, 26, INK); rect(x - 12, y - 1, 24, 24, '#E8E4DC'); rect(x - 12, y + 10, 24, 1, '#B8BEC6'); rect(x + 7, y + 4, 2, 4, '#8D8C96');
+        rect(x - 13, y - 4, 26, 3, '#3B3A42');
+        if (cooking) for (let q = 0; q < 5; q++) rect(x - 9 + q * 4, y - 5 - (Math.floor(s.t * 10 + q) % 2), 2, 1, q % 2 ? '#7CC6F2' : '#E0862E');
+        if (st.k === 'pot') {
+          rect(x - 10, y - 15, 20, 11, INK); rect(x - 9, y - 14, 18, 9, '#55545C'); rect(x - 11, y - 15, 22, 2, INK); rect(x - 12, y - 12, 2, 2, INK); rect(x + 10, y - 12, 2, 2, INK);
+          if (it) { rect(x - 8, y - 13, 16, 2, it.burnt ? '#3A2F33' : BOOK.parts[it.part].look); if (!cooking) kItem(it, x, y - 20); }
+        } else {
+          rect(x - 11, y - 9, 22, 6, INK); rect(x - 10, y - 8, 20, 4, '#3B3A42'); rect(x - 10, y - 8, 20, 1, '#55545C'); rect(x - 22, y - 8, 12, 3, INK); rect(x - 21, y - 7, 10, 1, '#6B4423');
+          if (it) kItem(it, x, y - 12);
+        }
+      }
+      // the bar on its front: cooking, done (green, with steam), about to burn (smoking, red), burnt
+      const by = st.k === 'oven' ? y + 9 : y + 15;
+      if (it) {
+        rect(x - 10, by, 20, 5, INK);
+        if (it.burnt) { rect(x - 9, by + 1, 18, 3, '#3A2F33'); }
+        else if (cooking) rect(x - 9, by + 1, Math.max(1, Math.round(18 * f)), 3, '#FFD43A');
+        else if (smoke) rect(x - 9, by + 1, 18, 3, Math.sin(s.t * 14) > 0 ? '#CC2233' : '#FF8A7A');
+        else rect(x - 9, by + 1, 18, 3, Math.sin(s.t * 6) > -0.3 ? '#1FA463' : '#7CE07C');
+      }
+      // steam over what is done, smoke over what is burning
+      if (it && (hasIt(it.ready) || it.burnt)) {
+        const col = it.burnt ? '#3A2F33' : smoke ? '#7A6F6A' : '#FFF8E7', top = st.k === 'oven' ? y - 18 : y - 18;
+        for (let q = 0; q < 3; q++) { const v = (s.t * (smoke || it.burnt ? 1.3 : 0.7) + q / 3) % 1; rect(x - 4 + q * 4 + Math.round(Math.sin(s.t * 3 + q) * 2), top - v * 16, smoke || it.burnt ? 3 : 2, smoke || it.burnt ? 3 : 2, col); }
+      }
+    }
+    function drawIsland(list, y) {
+      const xs = list.map((q) => q.st.x), x0 = Math.min(...xs) - 11, x1 = Math.max(...xs) + 11;
+      rect(x0, y - 5, x1 - x0, 32, INK); rect(x0 + 1, y - 4, x1 - x0 - 2, 7, '#D9B98A'); rect(x0 + 1, y - 4, x1 - x0 - 2, 1, '#EAD2A8'); rect(x0 + 1, y + 3, x1 - x0 - 2, 1, INK);
+      rect(x0 + 1, y + 4, x1 - x0 - 2, 22, '#8A5A34');
+      list.forEach(({ st, i }) => {
+        const x = Math.round(st.x), it = live.st[i];
+        rect(x - 9, y + 6, 18, 18, '#7A4E2C'); rect(x - 9, y + 6, 18, 1, '#A87048'); rect(x + 5, y + 13, 2, 3, '#FFD43A');   // its cupboard door
+        if (st.k === 'board') { rect(x - 9, y - 4, 18, 5, INK); rect(x - 8, y - 3, 16, 3, '#C98A4A'); rect(x + 4, y - 9, 1, 6, '#B8BEC6'); rect(x + 4, y - 11, 1, 2, '#6B4423'); }
+        else if (st.k === 'bowl') { rect(x - 8, y - 6, 16, 7, INK); rect(x - 7, y - 5, 14, 5, '#3E7BD6'); rect(x - 7, y - 5, 14, 1, '#7CC6F2'); }
+        else if (st.k === 'pound') { rect(x - 6, y - 7, 12, 8, INK); rect(x - 5, y - 6, 10, 6, '#A8A4A0'); rect(x - 5, y - 6, 10, 1, '#D0CCC6'); rect(x + 2, y - 12, 3, 6, '#6B4423'); }
+        else if (st.k === 'roll') { rect(x - 10, y - 2, 20, 3, '#E6C9A0'); rect(x - 9, y - 6, 18, 3, INK); rect(x - 8, y - 5, 16, 1, '#D9A86A'); }
+        else if (st.k === 'crumb') { for (let q = 0; q < 3; q++) { rect(x - 10 + q * 7, y - 4, 6, 5, INK); rect(x - 9 + q * 7, y - 3, 4, 2, ['#FFF8E7', '#FFE58A', '#D9A441'][q]); } }
+        else if (st.k === 'counter') { rect(x - 8, y - 3, 16, 5, '#FFF8E7'); for (let q = 0; q < 4; q++) rect(x - 8 + q * 4, y - 3, 2, 2, '#CC2233'); rect(x - 6, y - 1, 2, 2, '#CC2233'); rect(x - 2, y - 1, 2, 2, '#CC2233'); rect(x + 2, y - 1, 2, 2, '#CC2233'); rect(x + 6, y - 1, 2, 2, '#CC2233'); }   // a checked cloth: put it here
+        if (it) kItem(it, x, y - 8);
+        // how far the work has got: a bar on the door, quicker with arrows
+        if (it && K8.HAND.includes(st.k) && !it.burnt && K8.next(BOOK, it) === st.k) {
+          const f = progress(i), r = rate(i);
+          rect(x - 9, y + 8, 18, 5, INK); rect(x - 8, y + 9, Math.max(1, Math.round(16 * f)), 3, r ? (r > 1 && Math.sin(s.t * 20) > 0 ? '#7CE07C' : '#1FA463') : Math.sin(s.t * 6) > 0 ? '#FFD43A' : '#B8862A');
+          for (let q = 0; q < (r >= 2.5 ? 3 : r >= 2 ? 2 : r > 1 ? 1 : 0); q++) { const cx = x - 6 + q * 4 + (Math.floor(s.t * 10) % 2); for (let j = 0; j < 5; j++) rect(cx + (j < 3 ? j : 4 - j), y + 15 + j, 1, 1, '#E0862E'); }
+        }
+      });
+    }
+    // The two of them: running, working (strokes at the island, 3 a second, 8 with Pracuj), carrying what they hold
+    // up in both hands (in front of them while running), a shrug or a point, hops; at the end cheering or dizzy.
+    function kid(w, b, lag) {
+      const h = live.hand[w], at = workingAt(w), a = b.act;
+      let pose = 'stand', fr = K.loop(s.t + 9 + lag, 1.5), y = b.y, flip = b.face < 0, squash = s.t - b.stop < 0.06, k = -1;
+      if (s.over) { if (s.lost) { pose = 'dizzy'; fr = s.t; } else { pose = 'cheer'; fr = 0; y -= Math.round(Math.abs(Math.sin((s.t + lag) * Math.PI * 2.2)) * 4); } }
+      else if (b.to) { pose = 'run'; fr = s.t * 0.7; }
+      else if (a && a.a === 'shrug') { pose = 'shrug'; fr = 0; flip = a.d < 0; }
+      else if (a && a.a === 'point') { pose = 'point'; fr = K.frame(1); flip = a.d < 0; }
+      else if (at !== null && !b.to) {
+        const fast = quick(w), [up, down] = fast ? [0.07, 0.055] : [0.2, 0.13], p = ((s.t + lag) % (up + down) + up + down) % (up + down);
+        k = p < up ? 0 : 1; pose = 'tap'; fr = K.frame(k); y += k; flip = ST[at].x < b.x;
+        if (k === 1 && p - up < 0.05) squash = true;
+      } else if (h) { pose = K.pose(w, 'lift', 'stand'); fr = 0; }
+      if (b.hop && !s.over) { const v = s.t - b.hop.at; if (v < b.hop.dur) y -= Math.round(Math.sin((v / b.hop.dur) * Math.PI) * b.hop.h); }
+      const x = Math.round(b.x); y = Math.round(y);
+      ctx.save(); ctx.translate(x, y); if (squash) ctx.scale(1.04, 0.96); K.hero(w, 0, 0, pose, fr, flip); ctx.restore();
+      if (h && !s.over) {
+        const p = pose === 'run' ? K.hand(w, 'run', Math.floor(fr * 9), flip) : K.hand(w, pose === 'lift' ? 'lift' : 'stand', 0, flip);
+        kItem(h, x + p.x, y + p.y - (pose === 'lift' ? 5 : 2));
+      }
+    }
+  }
+
   // Pexeso: pairs of cards face down on the table. With two playing, one turns the first card over and the other
   // turns the second, looking for its pair; then they swap. Whoever waits may tap a card to point at it on the
   // partner's phone ("Tady!"), so they talk and help. A pair stays up and is named; otherwise both turn back over.
@@ -6266,6 +7294,114 @@
     };
   }
 
+  // ---- The pergola in Jáchymov (Tower with `parts` and `officers`), drawn here until its pictures come:
+  // art/CHATGPT-OSTROV.md P25 (a 'pergola' sheet: the pieces and the café) and P26 (an 'official' sheet: walk1, walk2,
+  // look, reach, stamp, sip, eat, shrug). Each is drawn from its sheet as soon as one exists.
+  // A piece of the pergola, its feet at (x, y), k times its size; `hot`: an official is unscrewing it (a red blink, a tremble).
+  const PIECE = { post: [6, 46], beam: [76, 6], slat: [8, 6], lights: [76, 4], sign: [34, 14] }, WOOD = ['#B8794A', '#D69A63', '#8E5A33'];
+  const HOTEL = ['o.o.ooo.ooo.ooo.o..', 'o.o.o.o..o..o...o..', 'ooo.o.o..o..oo..o..', 'o.o.o.o..o..o...o..', 'o.o.ooo..o..ooo.ooo'];
+  function piece(kind, x, y, k = 1, t = 0, hot = false) {
+    if (K.has('pergola', kind)) return K.figure('pergola', x, y, kind, 0, false, 0.5 * k);
+    const [w, h] = PIECE[kind], L = -Math.floor(w / 2), T = -h;
+    ctx.save(); ctx.translate(Math.round(x) + (hot ? (Math.floor(t * 20) % 2 ? 1 : -1) : 0), Math.round(y)); if (k !== 1) ctx.scale(k, k);
+    if (kind === 'lights') {
+      for (let i = 0; i < w; i++) {
+        const sag = Math.round(Math.sin((i / w) * Math.PI * 4) ** 2 * 2);
+        rect(L + i, T + sag, 1, 1, '#2F4F3A');
+        if (i % 6 === 3) rect(L + i, T + sag + 1, 2, 2, ['#FFD43A', '#FF5A6E', '#7FD3FF', '#7CE07C'][(Math.floor(i / 6) + Math.floor(t * 3)) % 4]);
+      }
+    } else {
+      rect(L, T, w, h, INK); rect(L + 1, T + 1, w - 2, h - 2, kind === 'sign' ? '#F6E7C8' : WOOD[0]);
+      if (kind === 'post') { rect(L + 1, T + 1, 1, h - 2, WOOD[1]); rect(L + w - 2, T + 1, 1, h - 2, WOOD[2]); rect(L - 1, -2, w + 2, 2, '#7A7F87'); }
+      if (kind === 'beam') { rect(L + 1, T + 1, w - 2, 1, WOOD[1]); rect(L + 1, T + h - 2, w - 2, 1, WOOD[2]); for (const dx of [-30, 30]) rect(dx - 1, T + 2, 2, 2, '#4A4F57'); }
+      if (kind === 'slat') rect(L + 3, T + 2, 2, 2, WOOD[2]);
+      if (kind === 'sign') { rect(L + 1, T + 1, w - 2, 1, '#CC2233'); rect(L + 1, T + h - 2, w - 2, 1, '#CC2233'); bits(HOTEL, L + 8, T + 5, '#2E5E9E'); rect(L + 3, T + 6, 2, 2, '#FFD43A'); rect(L + w - 5, T + 6, 2, 2, '#FFD43A'); }
+      rect(L + 1, T, w - 2, 1, '#F4F8FC');                                                    // snow on top
+    }
+    if (hot && Math.floor(t * 7) % 2) { ctx.globalAlpha = 0.55; rect(L, T, w, h, '#FF5A4A'); ctx.globalAlpha = 1; }
+    ctx.restore();
+  }
+  // Kellyn's brass tray, held level at (x, y): a cup of coffee and a piece of baklava with a pistachio on top (`empty`:
+  // just served, both on their way).
+  function tray(x, y, empty) {
+    x = Math.round(x); y = Math.round(y);
+    rect(x - 4, y, 9, 1, '#D9A441'); rect(x - 4, y + 1, 9, 1, '#B8862A');
+    if (empty) return;
+    rect(x - 3, y - 2, 3, 2, '#FFFFFF'); rect(x - 3, y - 2, 3, 1, '#4A2E1E');
+    rect(x + 1, y - 2, 3, 2, '#D9A441'); rect(x + 2, y - 2, 1, 1, '#7CB342');
+  }
+  // A cup on its saucer standing at (x, y), steaming.
+  function cup(x, y, t) {
+    x = Math.round(x); y = Math.round(y);
+    rect(x - 2, y - 1, 5, 1, '#F4F7FA'); rect(x - 1, y - 3, 3, 2, '#FFFFFF'); rect(x - 1, y - 3, 3, 1, '#4A2E1E');
+    for (let k = 0; k < 2; k++) { const u = (t * 0.7 + k * 0.5) % 1; rect(x + k + Math.round(Math.sin(u * 6 + k)), y - 5 - Math.round(u * 5), 1, 1, `rgba(255,255,255,${(1 - u).toFixed(2)})`); }
+  }
+  // A white café chair standing at (x, y), its back to the side `back` (-1 left, 1 right, 0 behind: seen from the front).
+  function chair(x, y, back) {
+    x = Math.round(x); y = Math.round(y);
+    const c = '#F4F7FA', d = '#B8C0CC';
+    if (back) { const bx = back < 0 ? x - 4 : x + 3; rect(bx, y - 24, 1, 10, c); rect(x - 3, y - 14, 7, 1, c); rect(x - 3, y - 13, 1, 13, d); rect(x + 3, y - 13, 1, 13, c); }
+    else { rect(x - 3, y - 24, 7, 1, c); rect(x - 3, y - 23, 1, 9, d); rect(x + 3, y - 23, 1, 9, d); rect(x - 3, y - 14, 7, 1, c); rect(x - 3, y - 13, 1, 13, d); rect(x + 3, y - 13, 1, 13, d); }
+  }
+  // The little round white table, its foot at (x, y), with a dusting of snow on top.
+  function cafe(x, y) {
+    x = Math.round(x); y = Math.round(y);
+    rect(x - 1, y - 12, 2, 12, '#5B524E'); rect(x - 4, y - 1, 8, 1, '#5B524E');
+    rect(x - 8, y - 14, 16, 2, '#F4F7FA'); rect(x - 8, y - 12, 16, 1, '#B8C0CC'); rect(x - 6, y - 15, 12, 1, '#FFFFFF');
+  }
+  // A grown-up who has no sheet of their own, drawn here in the characters' proportions: feet at (x, y), facing right
+  // (flip: left), k times the size. Poses: stand, walk, leave (the clipboard under the arm), look (studying the
+  // clipboard, a pen going), reach (both arms up high), stamp / bang (the stamp up, and down), sit, sip (a cup at the
+  // lips), shrug; sitf and sipf: sitting, seen from the front. `id` picks the scarf.
+  const LOOKS = { officer: { h: 58, skin: '#EBC09A', tache: '#6B4A35', hat: '#3E3A36', band: '#24211F', coat: '#6E7787', shade: '#596170', legs: '#3B4150', scarf: ['#C8323F', '#2E7EA8', '#6E9A2E'] } };
+  function grownUp(L, x, y, pose, t, flip, k = 1, id = 0) {
+    const front = pose === 'sitf' || pose === 'sipf', sit = /^si[tp]/.test(pose), sip = pose.startsWith('sip'), walk = pose === 'walk' || pose === 'leave';
+    const D = sit ? 12 : 0, step = walk ? Math.floor(t * 6) % 2 : 0, sc = L.scarf[id % L.scarf.length] || L.scarf[0];
+    const R = (dx, dy, w, h, c) => rect(Math.round(x + (flip && !front ? -(dx + w) : dx) * k), Math.round(y + dy * k), Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), c);
+    const board = (bx, by) => { R(bx, by, 6, 8, '#A0703F'); R(bx + 1, by + 2, 4, 5, '#FFF8E7'); R(bx + 2, by, 2, 1, '#B8C0CC'); R(bx + 1, by + 3, 3, 1, '#8A8F9C'); };
+    // legs and shoes
+    if (sit && front) { R(-5, -18, 10, 4, L.legs); R(-5, -14, 4, 12, L.legs); R(1, -14, 4, 12, L.legs); R(-6, -2, 5, 2, INK); R(1, -2, 5, 2, INK); }
+    else if (sit) { R(-4, -18, 11, 4, L.legs); R(3, -14, 4, 12, L.legs); R(3, -2, 6, 2, INK); }
+    else if (walk && step) { R(-6, -22, 4, 20, L.legs); R(-7, -2, 5, 2, INK); R(2, -22, 4, 19, L.legs); R(2, -3, 6, 2, INK); }
+    else if (walk) { R(-4, -22, 4, 19, L.legs); R(-5, -3, 5, 2, INK); R(0, -22, 4, 20, L.legs); R(0, -2, 6, 2, INK); }
+    else { R(-5, -22, 4, 20, L.legs); R(-6, -2, 5, 2, INK); R(1, -22, 4, 20, L.legs); R(1, -2, 6, 2, INK); }
+    const tip = pose === 'reach' ? -1 : 0;                                                   // on tiptoe
+    // the long grey coat, the scarf
+    R(-7, -46 + D + tip, 14, 30 - D, L.coat);
+    if (front) { R(-7, -46 + D, 1, 30 - D, L.shade); R(6, -46 + D, 1, 30 - D, L.shade); R(0, -44 + D, 1, 28 - D, L.shade); }
+    else { R(-7, -46 + D + tip, 2, 30 - D, L.shade); R(4, -38 + D + tip, 1, 1, INK); R(4, -32 + D + tip, 1, 1, INK); }
+    R(-5, -46 + D + tip, 10, 2, sc); R(front ? 1 : 2, -44 + D + tip, 2, 5, sc);
+    // the head: glasses, moustache, the felt hat
+    const hy = -58 + D + tip;
+    R(-5, hy, 10, 12, L.skin);
+    if (front) { R(-4, hy + 3, 3, 3, INK); R(1, hy + 3, 3, 3, INK); R(-3, hy + 4, 1, 1, '#CFE8F5'); R(2, hy + 4, 1, 1, '#CFE8F5'); R(-1, hy + 3, 2, 1, INK); R(-2, hy + 8, 5, 1, L.tache); }
+    else {
+      const up = pose === 'look' ? -1 : 0;
+      R(5, hy + 6, 1, 2, L.skin); R(-3, hy + 5, 2, 3, '#D9A882');                             // the nose, an ear
+      R(1, hy + 3 + up, 3, 3, INK); R(2, hy + 4 + up, 1, 1, '#CFE8F5'); R(-2, hy + 3 + up, 3, 1, INK);
+      R(1, hy + 8, 5, 1, L.tache);
+    }
+    R(-4, hy - 3, 8, 3, L.hat); R(-4, hy - 1, 8, 1, L.band); R(-6, hy, 12, 1, L.hat);
+    // the arms, the clipboard and the stamp
+    const S = -45 + D + tip;                                                                 // the shoulders
+    if (pose === 'reach') { R(0, S - 21, 3, 21, L.coat); R(-4, S - 21, 3, 21, L.shade); R(0, S - 24, 3, 3, L.skin); R(-4, S - 24, 3, 3, L.skin); }
+    else if (pose === 'shrug') { R(-12, S, 7, 2, L.shade); R(5, S, 7, 2, L.coat); R(-13, S - 3, 2, 3, L.skin); R(11, S - 3, 2, 3, L.skin); board(-15, S + 2); }
+    else if (pose === 'stamp') { R(1, S - 12, 3, 12, L.coat); R(1, S - 15, 3, 3, L.skin); R(2, S - 18, 1, 3, '#8A5A2B'); R(0, S - 20, 5, 2, '#CC2233'); board(-8, S + 6); }
+    else if (pose === 'bang') { R(1, S, 9, 3, L.coat); R(10, S - 1, 3, 3, L.skin); R(11, S + 2, 1, 2, '#8A5A2B'); R(9, S + 4, 5, 2, '#CC2233'); board(-8, S + 6); }
+    else if (pose === 'look') { R(0, S + 3, 6, 3, L.coat); board(4, S - 3); R(5 + (Math.floor(t * 8) % 3), S + 1, 1, 1, INK); }
+    else if (sip) { R(0, S, 3, 7, L.coat); R(2, S - 3, 3, 4, L.coat); R(3, S - 6, 3, 3, L.skin); R(front ? 2 : 5, S - 7, 3, 2, '#FFFFFF'); R(front ? 2 : 5, S - 7, 3, 1, '#4A2E1E'); }
+    else if (sit) { R(-1, S, 3, 10, L.coat); R(2, S + 8, 4, 3, L.coat); R(5, S + 8, 3, 3, L.skin); }
+    else if (pose === 'leave') { R(-2, S, 3, 15, L.coat); R(-2, S + 15, 3, 3, L.skin); R(-5, S + 5, 9, 2, '#A0703F'); }
+    else { const sw = walk ? (step ? 2 : -2) : 0; R(-1 + sw, S, 3, 15, L.coat); R(-1 + sw, S + 15, 3, 3, L.skin); board(sw - 2, S + 16); }
+  }
+  // The official from the building office: from his sheet once there is one, else drawn in code.
+  const OFFICIAL = { walk: ['walk1', 'walk2'], leave: ['walk1', 'walk2'], look: 'look', reach: 'reach', stamp: 'stamp', bang: 'stamp', sit: 'eat', sitf: 'eat', sip: 'sip', sipf: 'sip', shrug: 'shrug', stand: 'look' };
+  function official(x, y, pose, t, flip, id) {
+    const m = OFFICIAL[pose] || 'look', sheet = Array.isArray(m) ? m[Math.floor(t * 6) % 2] : m;
+    if (K.has('official', sheet)) return K.figure('official', x, y, sheet, t, flip);
+    grownUp(LOOKS.officer, x, y, pose, t, flip, 1, id);
+  }
+
   // The tower: Sami's house in Sydney goes up storey by storey. Kendrick drives the crane along its arm (◀ ▶, or a
   // finger on the picture), and Kellyn works the hook (the big button, or a tap anywhere): down to the pile for a storey,
   // and over the house she lets it go. On one device, one player does both. The storey swings on its rope: driving
@@ -6275,7 +7411,12 @@
   // says why. Every fifth storey gets a flag: a lost game goes on from there. A perfect landing gives a heart back.
   function Tower(sc, place, sn) {
     const cfg = sc.tower, who = me(), GY = 236, SH = 25, JIB = 30, CABLE = 26, SW = 40, HANG = 10;   // HANG: rope from the hook to the storey
-    const two = () => mateHere(), steers = () => !two() || who === 'ken', drops = () => !two() || who === 'kel';
+    // The pergola (`parts`): every piece has a slot of its own [piece, x, where its feet stand]; with `officers`, Kendrick
+    // works the crane and the hook (as one alone does) and Kellyn keeps the officials busy with coffee (`serves`).
+    const P = cfg.parts || null, CREW = !!cfg.officers, HOOK = CREW ? 'ken' : 'kel';
+    const TERR = 206, STEPS = [[206, 236], [188, 236], [176, 206]], SEATS = [118, 150, 134], KELX = 100;   // the terrace floor, the way up it, the café's seats, Kellyn's spot
+    const castX = (i) => (CREW ? 162 + i * 22 : 150 + i * 24);                     // where the grown-ups watch from (at the pergola, clear of the café)
+    const two = () => mateHere(), steers = () => !two() || who === 'ken', drops = () => !two() || who === HOOK, serves = () => CREW && (!two() || who === 'kel');
     const POSES = ['floor', 'plants', 'lights'];
     const STACK = cfg.stack || 24, LIFT = 1, LEAD = 0.15, LATE = 0.5, CALM = 0.4, G = 900, EVERY = cfg.check || 5;   // LEAD: how far ahead the green button looks; LATE: how long after it a press still counts (a young finger is slow)
     // The pile stands on a platform always this high on the screen: on the ground at first; once the camera rises with
@@ -6289,13 +7430,24 @@
       // button pressed (or refused), the hook's clunk, a landing, a perfect one, the roof, the end; which way each faces
       arrow: 0, dir: 1, driving: false, driveAt: -9, relAt: -9, pointAt: -9, pointX: 0, pressAt: -9, noAt: -9, noPoint: false, clunkAt: -9,
       hopAt: -9, joyAt: -9, roof: false, overAt: -9, lit: false, face: { ken: false, kel: false } };
+    // The pergola's officials, as this phone shows them (see update): where each is drawn (`copsNow`, `mem`), the cups in
+    // the air, a piece flying back onto the pile (`yank`), when a cup was poured, refused, drunk; what the room had
+    // last (so a phone opened in the middle replays nothing)
+    if (CREW) Object.assign(s, { copsNow: [], mem: {}, cups: [], yank: null, pourAt: -9, shrugAt: -9, yankAt: -9, sitAt: -9, nobodyAt: -9, endT: null,
+      tookN: sn.took ? sn.took.n : 0, cops: (sn.cops || []).map((c) => ({ ...c })), takes: {}, bangs: {}, knocks: {} });
     let live = sn;
     const view = stage('<span class="lives"></span><span class="count"></span><span class="meter flags"><i></i></span>', '');
     view.tip.classList.add('low');
     const mateName = () => heroName(mate());
     const built = () => live.floors.length - 1;                                    // storeys already standing on the lobby
     const crane = () => (steers() ? s.crane : s.cx);
-    const top = () => live.floors[live.floors.length - 1];
+    // Where storey i (a floors index) stands: at the pergola, its own slot, its feet where its piece goes, as big as it is
+    const part = (i) => P[clamp(i, 1, P.length) - 1];
+    const footY = (i) => (P ? part(i)[2] : GY - i * SH), wide = (i) => (P ? PIECE[part(i)[0]][0] : SW), tall = (i) => (P ? PIECE[part(i)[0]][1] : SH);
+    const spot = (i, x) => (P ? part(i)[1] : x);                                  // where a landed one is drawn: pieces click into their slots
+    const planks = (n) => Math.min(5, Math.max(0, n)), boardsTop = (n) => PILE - 1 - planks(n) * 4;   // the pergola's timber pile: up to five boards
+    // where the next one goes: on top of the house, or the next piece's slot
+    const top = () => (P ? part(live.floors.length)[1] : live.floors[live.floors.length - 1]);
     const slack = () => Room.course.slack(cfg.slack, built());
     const wind = (t = s.t) => Room.course.wind(t, built());
     const hookAt = (t) => crane() + s.v * (t - s.t) + s.lag + Room.course.sway(t, built(), s.amp);   // where the storey hangs, now or a moment ahead
@@ -6324,13 +7476,20 @@
     const again = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
     // A short tip, for a few seconds (`say`), or the one for what is to be done now (see update).
     const say = (text, secs = 3, state) => { s.said = text; s.saidAt = s.t; s.saidUntil = s.t + secs; s.saidIn = state || ''; view.tip.textContent = text; };   // `state`: gone once that is sorted out
-    const TIPS = {
+    // The pergola's own words (Sydney's stay inline below)
+    const T = { solo: { fetch: 'Jeď pro další díl.', pick: 'Zvedni díl!', bring: 'Vez díl nad terasu.', aim: 'Když tlačítko svítí zeleně, pusť!' },
+      over: 'Nejdřív jeď nad terasu.', last: 'Už jen cedule! Pozor, fouká vítr.', from: (k) => `Stavíte dál od ${k}. dílu.`,
+      come: { serve: 'Úředník! Klepni na něj.', solo: 'Úředník! Klepni na něj nebo na Kávu.', build: () => `Úředník! ${mateName()} mu dá kávu.` },
+      hurry: 'Rychle, dej mu kávu!', took: 'Úředník sundal díl. Postav ho znovu.', tookServe: 'Příště mu dej kávu dřív.',
+      nobody: 'Teď tu žádný úředník není.', watch: 'Hlídej, jestli nejde úředník.', wait: 'Počkej, úředník sundává díl.' };
+    const TIPS = P ? { solo: T.solo } : {
       solo: { fetch: 'Jeď pro další patro.', pick: 'Zvedni patro!', bring: 'Vez patro nad dům.', aim: 'Když tlačítko svítí zeleně, pusť!' },
       drive: { fetch: 'Jeď pro další patro.', pick: () => `${mateName()} zvedá patro.`, bring: 'Vez patro nad dům.', aim: 'Zastav, ať se to nehoupe.' },
       hook: { fetch: () => `Počkej, až ${mateName()} dojede nad hromádku.`, pick: 'Zvedni patro!', bring: () => `Počkej, až ${mateName()} dojede nad dům.`, aim: 'Když tlačítko svítí zeleně, pusť!' },
     };
-    const role = () => (!two() ? 'solo' : steers() ? 'drive' : 'hook');
-    const tipFor = (state) => { const t = TIPS[role()][state]; return typeof t === 'function' ? t() : t || ''; };
+    // (at the pergola with two, Kendrick does both, like one alone, and Kellyn serves)
+    const role = () => (!two() || (steers() && drops()) ? 'solo' : steers() ? 'drive' : drops() ? 'hook' : 'serve');
+    const tipFor = (state) => { const t = (TIPS[role()] || {})[state]; return typeof t === 'function' ? t() : t || ''; };
     // The hook cannot do that now: the button shakes, a low beep, and (when there is one) why.
     // Whoever works the hook shakes her head with the button, and (`point`: it is the crane that is in the wrong place)
     // points at Kendrick to drive, on his phone too (alone: at the pile, or at the house).
@@ -6347,7 +7506,8 @@
     if (live.from) { say('Stavíte dál od vlajky!', 3); s.flagAt = clock(live); s.flagK = live.from; }   // the flag pops up now, in the countdown
     // The arrows for whoever drives the crane, the big button for whoever works the hook (alone: both).
     const hold = (to) => ({ press: () => { if (!s.over) { s.target = to; s.arrow = to < 96 ? -1 : 1; } }, release: () => { s.target = null; s.arrow = 0; } });
-    const keys = pad([...(steers() ? [{ id: 'left', side: 'left', ...hold(12) }, { id: 'right', side: 'left', ...hold(168) }] : []), ...(drops() ? [{ id: 'drop', label: 'Zvedni', big: true, press: () => hookIt() }] : [])], 'tower');
+    // (at the pergola, a key for the coffee: big for Kellyn, who has only that; small beside Zvedni for one alone)
+    const keys = pad([...(steers() ? [{ id: 'left', side: 'left', ...hold(12) }, { id: 'right', side: 'left', ...hold(168) }] : []), ...(serves() ? [{ id: 'coffee', label: 'Kávu!', big: !drops(), press: () => coffee() }] : []), ...(drops() ? [{ id: 'drop', label: 'Zvedni', big: true, press: () => hookIt() }] : [])], 'tower');
     function hookIt() {
       if (s.over) return;
       if (s.t < 0 || busy() || done()) return no();                                // still counting down, the hook on its way, or all done
@@ -6355,6 +7515,7 @@
     }
     function pickIt() {
       if (!overStack()) return no(steers() ? 'Nejdřív jeď nad hromádku.' : `Počkej, až ${mateName()} dojede nad hromádku.`, true);
+      if (CREW && s.copsNow.some((c) => c.coming && c.left <= 0)) return no(T.wait);    // an official is taking a piece: the hook waits for him
       beep(440, 520); s.liftAt = s.t; s.grabbed = false; s.pend = { k: 'pick', at: s.t }; s.litLast = -9;   // down it goes, right away
       s.pressAt = s.t;                                                              // and the button is slammed
       Net.send({ type: 'ev', e: 'pick', x: crane() });
@@ -6364,7 +7525,7 @@
       // a few pixels, as it falls)
       const now = hook(), late = s.t - s.litLast <= LATE && Math.abs(now - top()) > slack();
       const x = late ? now + clamp(s.litX - now, -10, 10) : now, off = x - top(), ok = Math.abs(off) <= slack();
-      if (!ok && !overHouse()) return no(steers() ? 'Nejdřív jeď nad dům.' : `Počkej, až ${mateName()} dojede nad dům.`, true);
+      if (!ok && !overHouse()) return no(steers() ? (P ? T.over : 'Nejdřív jeď nad dům.') : `Počkej, až ${mateName()} dojede nad dům.`, true);
       if (!ok && Math.abs(off) > slack() * 1.8) return no('Ještě ne! Počkej na zelenou.');   // nowhere near: not a storey thrown away
       beep(330); s.openAt = s.t; s.pend = { k: 'drop', at: s.t }; s.litLast = -9; s.pressAt = s.t;
       fall({ x, x0: now, ok, perfect: ok && Math.abs(off) <= 2.5 }, false);
@@ -6372,11 +7533,11 @@
     }
     // A storey let go: it falls from where it hung, on this phone straight away; `sure` once the room has said how it went.
     function fall(r, sure) {
-      s.fall = { x: r.x, x0: r.x0 === undefined ? r.x : r.x0, ok: r.ok, perfect: r.perfect, back: !!r.back, sure, at: s.t, i: live.floors.length, from: JIB + CABLE + HANG + SH - Math.round(s.cam), landed: false, passed: false, hearted: false };
+      s.fall = { x: r.x, x0: r.x0 === undefined ? r.x : r.x0, ok: r.ok, perfect: r.perfect, back: !!r.back, sure, at: s.t, i: live.floors.length, from: JIB + CABLE + HANG + tall(live.floors.length) - Math.round(s.cam), landed: false, passed: false, hearted: false };
     }
     function heartBack(f) {                                                         // a perfect landing gave a lost heart back
       if (f.hearted || !f.back || !f.landed) return; f.hearted = true;
-      plus('+♥', f.x, GY - f.i * SH + Math.round(s.cam) - SH - 4, '#FF6B8A'); again(view.hud.children[0], 'gain'); beep(880, 1320);
+      plus('+♥', spot(f.i, f.x), footY(f.i) + Math.round(s.cam) - tall(f.i) - 4, '#FF6B8A'); again(view.hud.children[0], 'gain'); beep(880, 1320);
     }
     function dust(x, y, n, colors, up) {
       for (let k = 0; k < n; k++) {
@@ -6386,24 +7547,25 @@
     }
     // The storey has landed (or gone past the top of the house): the thud, the dust, and what it means.
     function landed(f) {
-      const y = GY - f.i * SH, x = Math.round(f.x);
+      const y = footY(f.i), x = Math.round(spot(f.i, f.x)), hw = wide(f.i) / 2, th = tall(f.i);
       s.bump = s.t; s.hopAt = s.t; if (f.perfect) s.joyAt = s.t; if (f.i >= live.need - 1) s.roof = true;   // they hop (a perfect one: cheer; the roof: for good)
-      dust(x - SW / 2, y, 6, ['#E9E2D6', '#CFC6B8']); dust(x + SW / 2, y, 6, ['#E9E2D6', '#CFC6B8']);
-      if (f.perfect) { cheer('Perfektní!'); beep(660, 880, 1100); dust(x, y - SH, 10, ['#FFD43A', '#FFF1A8', '#FFFFFF'], true); }
+      dust(x - hw, y, 6, ['#E9E2D6', '#CFC6B8']); dust(x + hw, y, 6, ['#E9E2D6', '#CFC6B8']);
+      if (f.perfect) { cheer('Perfektní!'); beep(660, 880, 1100); dust(x, y - th, 10, ['#FFD43A', '#FFF1A8', '#FFFFFF'], true); }
       else beep(392, 523);
       heartBack(f);
       const k = f.i, last = k >= live.need - 1;
-      if (last) { s.saidUntil = 0; dust(x, y - SH - 10, 24, ['#FF4D4D', '#FFD43A', '#3E7BD6', '#1FA463', '#F0448F', '#FFFFFF'], true); beep(523, 659, 784, 1047); return; }
+      if (last) { s.saidUntil = 0; dust(x, y - th - 10, 24, ['#FF4D4D', '#FFD43A', '#3E7BD6', '#1FA463', '#F0448F', '#FFFFFF'], true); beep(523, 659, 784, 1047); return; }
       if (k % EVERY === 0) { s.flagAt = s.t; s.flagK = k; if (!f.perfect) cheer('Vlajka!'); if (k === EVERY) say('Kdyby to spadlo, začnete tady.', 3.5); }
-      if (k === 8) say(role() === 'hook' ? 'Fouká vítr! Pouštěj na zelenou.' : 'Fouká vítr! Drž patro nad domem.', 3.5);
-      if (k === live.need - 2) say('Už jen střecha!', 3);
+      if (k === 8 && !P) say(role() === 'hook' ? 'Fouká vítr! Pouštěj na zelenou.' : 'Fouká vítr! Drž patro nad domem.', 3.5);
+      if (k === live.need - 2) say(P ? T.last : 'Už jen střecha!', 3);
     }
     function missed(f) {
       s.shake = s.t; beep(220, 165, 110);
       again(view.hud.children[0], 'hit');
-      if (Math.abs(f.x - top()) < SW) dust(f.x > top() ? top() + SW / 2 : top() - SW / 2, GY - f.i * SH, 6, ['#CFC6B8', '#9C948A']);   // it scraped the edge
+      const hw = wide(f.i) / 2;
+      if (Math.abs(f.x - top()) < hw * 2) dust(f.x > top() ? top() + hw : top() - hw, footY(f.i), 6, ['#CFC6B8', '#9C948A']);   // it scraped the edge
       if (drops()) say(role() === 'solo' && s.amp > 0.6 ? 'Zastav a počkej, ať se to nehoupe.' : 'Když tlačítko svítí zeleně, pusť!', 3);
-      else if (s.amp > 0.6) say('Zastav, ať se to nehoupe.', 3);                    // the driver can calm it for the next one
+      else if (steers() && s.amp > 0.6) say('Zastav, ať se to nehoupe.', 3);       // the driver can calm it for the next one (never Kellyn at the café)
     }
     function steer(x) {
       const was = s.crane;
@@ -6448,7 +7610,12 @@
     // clunks; refused: a shake of the head, then pointing at him); a landing (a hop; a perfect one: a cheer). Otherwise
     // they rest, breathing, turned to the hook.
     function kid(w, hx) {
-      const x = two() && w === 'kel' ? LX : KX, op = !two() || w === 'ken', hk = !two() || w === 'kel';
+      const x = two() && w === 'kel' ? (CREW ? KELX : LX) : KX, op = !two() || w === 'ken', hk = !two() || w === HOOK;
+      // at the pergola with two, Kellyn stands in front of the terrace with her tray, turned to the official nearest to
+      // taking a piece: she holds the tray out for a cup (or tilts it), shrugs at nobody there or a piece taken, and
+      // cheers when one sits down to his coffee
+      const srv = CREW && two() && w === 'kel', urgent = srv && (s.copsNow || []).filter((c) => c.coming).sort((a, b) => a.left - b.left)[0];
+      if (urgent) hx = urgent.x;
       const held = hk && s.t - s.pressAt < 0.4 && s.noAt < s.pressAt;                    // in a slam: turned as it began (alone, the drive may end in it)
       if (!held) { if (hx < x - 4) s.face[w] = true; else if (hx > x + 4) s.face[w] = false; }
       // (the breath on a clock that is never below 0: in the countdown a two-frame pose would have no frame to show)
@@ -6459,6 +7626,12 @@
       else if (m < 0.35) { pose = 'jump'; f = 0; dy = 2; }                                // drawn at the deck: a crouch
       else {
         if (m < 0.65) dx = Math.floor(m * 50) % 2 ? 1 : -1;
+        if (srv) {
+          const pour = s.t - s.pourAt, no = s.t - Math.max(s.shrugAt, s.yankAt), sat = s.t - s.sitAt;
+          if (pour < 0.35) { pose = 'throw'; f = K.frame(pour < 0.15 ? 0 : 1); }
+          else if (no < 0.6) { pose = 'shrug'; f = 0; }
+          else if (sat < 0.5) { pose = 'cheer'; f = 0; dy -= Math.round(Math.sin((sat / 0.5) * Math.PI) * 4); }
+        }
         if (op) {
           const p = s.t - s.pointAt, d = s.t - Math.max(s.driveAt, s.pointAt + 0.2), r = s.t - s.relAt, driving = s.driving && !s.over;
           if ((driving || r < 0.12) && !held) s.face[w] = s.dir < 0;                         // facing the way it goes
@@ -6471,9 +7644,9 @@
         if (hk) {
           if (n < u) {
             if (n < 0.3) dx += Math.floor(n / 0.075) % 2 ? 1 : -1;                         // in step with the button's shake
-            else if (n < 0.7 && s.noPoint) { pose = 'point'; f = K.frame(1); s.face[w] = (two() ? KX : holding() ? top() : STACK) < x; }
+            else if (n < 0.7 && s.noPoint) { pose = 'point'; f = K.frame(1); s.face[w] = (two() && !CREW ? KX : holding() ? top() : STACK) < x; }
           } else if (u < 0.4) {
-            if (two()) s.face[w] = false;                                                   // facing her button
+            if (two() && !CREW) s.face[w] = false;                                          // facing her button
             if (u < 0.06) { if (op) pose = 'stand'; else { pose = 'tap'; f = K.frame(0); } squash = true; }   // (alone: still holding the remote)
             else if (u < 0.26) { pose = 'tap'; f = K.frame(1); down = true; hit = u < 0.16; }
             else if (u < 0.32) dy -= 1;
@@ -6484,12 +7657,13 @@
         else if (hop < 0.2) dy -= Math.round(Math.sin((hop / 0.2) * Math.PI) * 3);
       }
       const flip = s.face[w], F = flip ? -1 : 1, X = x + dx, Y = PILE + dy, k = -lean * F;    // k: the lean, as a skew about the feet
-      if (w === 'kel' && two()) post(LX + 12, PILE, hit, down);
+      if (w === 'kel' && two() && !CREW) post(LX + 12, PILE, hit, down);
       ctx.save(); ctx.translate(X, Y);
       if (k) ctx.transform(1, 0, k, 1, 0, 0);
       if (squash) ctx.scale(1.04, 0.92);
       K.hero(w, 0, 0, pose, f, flip);
       ctx.restore();
+      if (srv) { const h = K.hand('kel', pose === 'throw' || pose === 'shrug' || pose === 'cheer' ? pose : 'stand', pose === 'throw' ? 1 : 0, flip); tray(X + h.x, Y + h.y + (pose === 'stand' ? 1 : 0), pose === 'throw'); }
       if (!op) return null;
       // the remote, where the hands are in this pose (waved in the fist away from Kellyn; fallen out of them when
       // dizzy), drawn once both of them are (so that she never hides it)
@@ -6497,12 +7671,142 @@
       const up = [at('cheer', 0, -3, -2), at('cheer', 1, 4, -2)].sort((a, b) => a[0] - b[0])[0];
       const [rx, ry] = pose === 'tap' ? at('tap', 1, -2, 5) : pose === 'point' ? [-5 * F, w === 'kel' ? -20 : -23] : pose === 'cheer' ? up
         : pose === 'jump' ? [6 * F, -17] : pose === 'dizzy' ? [-14 * F, -3] : at('stand', 0);
-      return () => remote(X + rx + k * ry, Y + ry * (squash ? 0.92 : 1), F, push, !two(), hit);
+      return () => remote(X + rx + k * ry, Y + ry * (squash ? 0.92 : 1), F, push, !two() || CREW, hit);
+    }
+    // ---- the pergola's officials (CREW) ----
+    // A point u (0 to 1) of the way along a path of [x, y] points.
+    function along(path, u) {
+      const len = path.slice(1).map((q, k) => Math.hypot(q[0] - path[k][0], q[1] - path[k][1])), all = len.reduce((a, b) => a + b, 0);
+      let d = clamp(u, 0, 1) * all;
+      for (let k = 0; k < len.length; k++) {
+        if (d <= len[k] || k === len.length - 1) { const e = len[k] ? Math.min(1, d / len[k]) : 1; return [path[k][0] + (path[k + 1][0] - path[k][0]) * e, path[k][1] + (path[k + 1][1] - path[k][1]) * e]; }
+        d -= len[k];
+      }
+      return path[0];
+    }
+    // Where an official is, and how he stands, at his point of the round (r: Room.course.cop): up the steps from the
+    // street (or from his seat) to stand by the newest piece, facing it; looking at it, reaching up, stamping it; to his
+    // seat at the café and sipping there (the first faces right, the second left, the third us, behind the table); off
+    // down the steps and away.
+    function copPlace(c, r, mem) {
+      const n = live.floors.length, tx = clamp((n > 1 ? part(n - 1)[1] : 134) + 8 - c.id * 11, 96, 172), u = r.len ? clamp(r.u / r.len, 0, 1) : 1;   // (each a little apart)
+      if (r.sub === 'walk') {
+        const path = c.from >= 0 ? [[SEATS[c.from], TERR], [tx, TERR]] : [...STEPS, [tx, TERR]], [x, y] = along(path, u), [x2] = along(path, Math.min(1, u + 0.05));
+        return { x, y, pose: u >= 1 ? 'look' : 'walk', flip: u >= 1 || x2 < x - 0.01 };
+      }
+      if (r.sub === 'look' || r.sub === 'reach') return { x: tx, y: TERR, pose: r.sub, flip: true };
+      if (r.sub === 'take') return { x: tx, y: TERR, pose: r.u % 1 >= 0.5 && r.u % 1 < 0.65 ? 'bang' : 'stamp', flip: true };
+      const from = mem.from || [tx, TERR];
+      if (r.sub === 'tosit') { const [x, y] = along([from, ...(from[1] > TERR + 2 ? [[176, TERR]] : []), [SEATS[c.id], TERR]], u); return { x, y, pose: 'walk', flip: SEATS[c.id] < from[0] }; }
+      if (r.sub === 'sit') return { x: SEATS[c.id], y: TERR, pose: (r.u % 2.4 < 0.7 ? 'sip' : 'sit') + (c.id === 2 ? 'f' : ''), flip: c.id === 1, seated: true };
+      if (r.sub === 'leave') { const [x, y] = along([from, [176, TERR], [188, 236], [206, 236]], u); return { x, y, pose: 'leave', flip: false }; }
+      return null;                                                                          // gone
+    }
+    // Every frame: where each official is drawn (eased, so a change of plan never jumps; back from away he comes in from
+    // the street), whether he is on a round now (`coming`: a tap or a cup reaches him) and how long till he takes a piece
+    // (`left`); his stamp's bangs. Once the pergola stands (or has fallen) they freeze, and those on a round shrug.
+    function copsUpdate(dt) {
+      const ct = s.endT === null ? s.t : s.endT, list = [];
+      for (const c of live.cops || []) {
+        const r = Room.course.cop(cfg.officers, c, ct, !!live.two), mem = s.mem[c.id] || (s.mem[c.id] = { x: STEPS[0][0], y: STEPS[0][1], from: null, gone: true });
+        const w = copPlace(c, r, mem);
+        if (!w) { mem.gone = true; continue; }
+        if (mem.gone) { mem.x = w.x; mem.y = w.y; mem.gone = false; } else { const e = Math.min(1, dt * 10); mem.x += (w.x - mem.x) * e; mem.y += (w.y - mem.y) * e; }
+        const coming = c.ph === 'go' && ct >= c.at && s.endT === null, stuck = s.endT !== null && c.ph === 'go' && ct >= c.at;
+        if (coming && s.knocks[c.id]) { delete s.knocks[c.id]; beep(300, 300); say(role() === 'serve' ? T.come.serve : !two() ? T.come.solo : T.come.build(), 3); }   // a knock as he sets off up the steps (one after a lost game's flag: four seconds after the one before)
+        list.push({ id: c.id, ph: c.ph, sub: r.sub, r, x: mem.x, y: mem.y, pose: stuck ? 'shrug' : w.pose, flip: w.flip, seated: !!w.seated, left: c.ph === 'go' ? Math.max(0, r.due - ct) : null, coming });
+        if (coming && r.sub === 'take') {                                                  // he starts on it: hurry! and bang, bang, bang
+          const key = c.id + ':' + c.at, b = Math.floor(r.u - 0.5);
+          if (!s.takes[key]) { s.takes[key] = true; beep(300, 300); if (serves()) say(T.hurry, 2.5); }
+          if (r.u >= 0.5 && s.bangs[key] !== b) { s.bangs[key] = b; beep(140); }
+        }
+      }
+      s.copsNow = list;
+    }
+    // What the room says has happened to them: one has come (a knock, and who should give him coffee), one has sat down
+    // to his cup (a cup flies to him from the tray, or alone from Kladis), one has taken a piece (it flies back onto the
+    // pile), the end.
+    function copSync(n) {
+      const prev = new Map(s.cops.map((c) => [c.id, c]));
+      for (const c of n.cops || []) {
+        const p = prev.get(c.id), mem = s.mem[c.id];
+        if (!p) { s.knocks[c.id] = true; continue; }                                 // (the knock comes once he sets off: see copsUpdate)
+        if (p.ph === c.ph && p.at === c.at) continue;
+        if (mem) mem.from = [mem.x, mem.y];
+        if (c.ph === 'sit') { s.cups.push({ id: c.id, at: s.t }); s.sitAt = s.t; if (!serves()) s.pourAt = s.t; beep(660, 990); if (mem) plus('Mňam!', mem.x, mem.y - 64); }
+      }
+      s.cops = (n.cops || []).map((c) => ({ ...c }));
+      if (n.took && n.took.n !== s.tookN) {
+        s.tookN = n.took.n; s.yank = { i: n.took.i, at: s.t, dusted: false }; s.yankAt = s.t; beep(220, 165);
+        say(role() === 'serve' ? T.tookServe : T.took, 3);
+        if (s.fall && s.fall.i >= n.floors.length) s.fall = null;                         // never drawn again where it stood
+      }
+      if (n.endAt && s.endT === null) s.endT = s.t;
+    }
+    const copHit = (x, y) => (s.copsNow || []).find((c) => c.coming && Math.abs(x - c.x) < 11 && y > c.y - 62 && y < c.y + 4);
+    // Coffee and baklava for an official on his round: the one tapped, or the one nearest to taking a piece. With nobody
+    // there, only a soft blip and a shrug (a small child tapping away is never scolded).
+    function coffee(id) {
+      if (s.over || s.t < 0 || !serves()) return;
+      const open = (s.copsNow || []).filter((c) => c.coming), c = id !== undefined ? open.find((q) => q.id === id) : open.sort((p, q) => p.left - q.left)[0];
+      if (!c) { if (s.t - s.nobodyAt > 0.6) { s.nobodyAt = s.t; s.shrugAt = s.t; beep(587); say(T.nobody, 2); } return; }
+      beep(520, 780); s.pourAt = s.t; if (steers()) { s.pointAt = s.t; s.pointX = c.x; }
+      Net.send({ type: 'ev', e: 'coffee', id: c.id });
+    }
+    // The café under the pergola: the chairs, whoever sits at his coffee (behind the table, the third), the table with
+    // the cups and baklava of those sitting there.
+    function drawCafe() {
+      chair(SEATS[0], TERR, -1); chair(SEATS[1], TERR, 1); chair(SEATS[2], TERR, 0);
+      const seated = s.copsNow.filter((c) => c.seated);
+      for (const c of seated) official(c.x, c.y, c.pose, s.t, c.flip, c.id);
+      cafe(SEATS[2], TERR);
+      for (const c of seated) if (!c.pose.startsWith('sip')) { const x = SEATS[2] + [-5, 5, 0][c.id]; cup(x, TERR - 14, s.t + c.id); rect(x + (c.id === 1 ? -5 : 3), TERR - 16, 3, 2, '#D9A441'); }
+    }
+    // Those on their feet, each with a red "!" over him once he has come to a piece (blinking fast as he takes it).
+    // `low`: those down on the street or the steps (coming up, or going away), drawn in front of the grown-ups and the
+    // kids, who would hide them there; those on the terrace stand behind them.
+    function drawCops(low) {
+      for (const c of s.copsNow) {
+        if (c.seated || (c.y > TERR + 1) !== low) continue;
+        official(c.x, c.y, c.pose, s.t, c.flip, c.id);
+        if (c.coming && c.sub !== 'walk' && (c.sub !== 'take' || Math.floor(s.t * 8) % 2)) {
+          const bx = Math.round(c.x) - 3, by = Math.round(c.y) - 74;
+          rect(bx - 1, by - 1, 9, 10, INK); rect(bx, by, 7, 8, '#FFFFFF'); rect(bx + 3, by + 8, 1, 2, INK);
+          rect(bx + 3, by + 1, 1, 4, '#CC2233'); rect(bx + 3, by + 6, 1, 1, '#CC2233');
+        }
+      }
+    }
+    // A cup on its way to an official (from Kellyn's tray, or alone from Kladis), and a piece taken flying back onto the pile.
+    function drawFlights() {
+      s.cups = s.cups.filter((q) => s.t - q.at < 0.45);
+      for (const q of s.cups) {
+        const c = s.copsNow.find((o) => o.id === q.id); if (!c) continue;
+        const u = (s.t - q.at) / 0.45, from = two() ? [KELX + 6, PILE - 22] : [castX(Math.max(0, (sc.cast || []).indexOf('kladis'))), PILE - 40];
+        const x = from[0] + (c.x - from[0]) * u, y = from[1] + (c.y - 40 - from[1]) * u - Math.sin(u * Math.PI) * 24;
+        rect(Math.round(x) - 1, Math.round(y) - 2, 3, 2, '#FFFFFF'); rect(Math.round(x) - 1, Math.round(y) - 2, 3, 1, '#4A2E1E'); rect(Math.round(x) + 3, Math.round(y) - 1, 3, 2, '#D9A441');
+      }
+      const yk = s.yank;
+      if (yk && P) {
+        const u = (s.t - yk.at) / 0.8, i = clamp(yk.i, 1, P.length);
+        if (u >= 1) { if (!yk.dusted) { yk.dusted = true; dust(STACK, PILE - 6, 4, ['#E9E2D6', '#CFC6B8']); } if (u > 1.5) s.yank = null; }
+        else {
+          const x = part(i)[1] + (STACK - part(i)[1]) * u, y = footY(i) - tall(i) / 2 + (PILE - 8 - footY(i) + tall(i) / 2) * u - Math.sin(u * Math.PI) * 30;
+          ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(u * Math.PI * 3); piece(part(i)[0], 0, Math.round(tall(i) * (1 - u * 0.5) / 2), 1 - u * 0.5, s.t); ctx.restore();
+        }
+      }
+    }
+    // Snow falling on Jáchymov.
+    function snow() {
+      for (let k = 0; k < 20; k++) {
+        const x = Math.round((((k * 53 + Math.sin(s.t + k) * 6) % W) + W) % W), y = Math.round((k * 37 + s.t * (14 + (k % 4) * 4)) % H);
+        if (k % 3) rect(x, y, 1, 1, '#FFFFFF'); else { rect(x - 1, y, 3, 1, '#FFFFFF'); rect(x, y - 1, 1, 3, '#FFFFFF'); }
+      }
     }
     return {
       s, kind: 'tower',
       peek: () => ({ steers: steers(), drops: drops(), crane: crane(), hook: hook(), top: top(), busy: busy(), floors: live.floors.length, need: live.need, holding: holding(), stack: STACK,
-        lit: lit(), amp: s.amp, slack: slack(), wind: wind(), state: s.state, tip: view.tip.textContent, lives: live.lives, check: live.check }),
+        lit: lit(), amp: s.amp, slack: slack(), wind: wind(), state: s.state, tip: view.tip.textContent, lives: live.lives, check: live.check,
+        ...(CREW ? { slot: live.floors.length, serves: serves(), taken: live.taken | 0, served: live.served | 0, cops: s.copsNow.map(({ id, ph, sub, x, y, left, coming }) => ({ id, ph, sub, x, y, left, coming })) } : {}) }),
       steerTo: (x) => { s.target = x; },
       sync(n) {
         if (n.lifts !== s.lifts) {                                                   // a storey picked up: on this phone already, or now
@@ -6518,6 +7822,7 @@
           if (s.pend && s.pend.k === 'drop') s.pend = null;
         }
         if (!steers() && Net.now() - s.fxAt > 300) s.mateCrane = n.crane;             // the room hears the crane less often than the phone does
+        if (CREW) copSync(n);
         live = n; paint();
       },
       fx(m) {
@@ -6525,17 +7830,21 @@
         if (m.k === 'no') { s.noAt = s.t; s.noPoint = !!m.p; }                         // she could not: she shakes her head (and points at him) here too
       },
       over(won) {
-        s.over = true; s.lost = !won; s.overAt = s.t; s.lit = false; paint(); keys.mark('drop', false);
-        view.end(won, won ? 'Dům stojí!' : 'Spadlo to.', won ? 'Sydney má nový mrakodrap.' : live.check ? `Stavíte dál od ${live.check}. patra.` : 'Zkuste to ještě jednou.');
+        s.over = true; s.lost = !won; s.overAt = s.t; s.lit = false; paint(); keys.mark('drop', false); keys.mark('coffee', false);
+        const [a, b] = (cfg.say && cfg.say.won) || ['Dům stojí!', 'Sydney má nový mrakodrap.'];
+        view.end(won, won ? a : 'Spadlo to.', won ? b : live.check ? (P ? T.from(live.check) : `Stavíte dál od ${live.check}. patra.`) : 'Zkuste to ještě jednou.');
       },
       down(x, y) {
         if (s.over || y < 22) return;
+        const hit = serves() && copHit(x, y); if (hit) return coffee(hit.id);        // at the pergola: a tap on an official gives him coffee
+        if (serves() && !steers()) return coffee();                                  // Kellyn there: a tap anywhere serves the one nearest to taking a piece
         if (drops() && !steers()) return hookIt();                                   // Kellyn: a tap anywhere works the hook
         if (steers()) { s.target = x; s.pointAt = s.t; s.pointX = x; }               // Kendrick: the crane heads for the finger (he points at it)
       },
       move(x, y) { if (!s.over && steers()) s.target = x; },
       update(dt) {
         s.t = clock(live);
+        if (CREW) copsUpdate(dt);
         if (!s.over) {
           // the crane speeds up and slows down rather than jumping: it heads for the finger (or the end of the arm, while an arrow is held)
           if (steers()) {
@@ -6576,7 +7885,9 @@
           if (state !== s.state) { s.state = state; s.stateAt = s.t; }
           if (s.saidIn && s.saidIn !== state && s.t - s.saidAt > 1.2) s.saidUntil = 0;     // sorted out: gone, but not before it can be read
           let tip = '';
+          if (serves()) keys.mark('coffee', s.copsNow.some((c) => c.coming));         // the coffee key goes green while an official is on his round
           if (s.t < s.saidUntil) tip = s.said;
+          else if (role() === 'serve') tip = s.copsNow.some((c) => c.coming) ? T.come.serve : s.t > 6 && !live.served ? T.watch : '';   // Kellyn at the café
           else if (state !== 'busy' && s.t > 0.5) {
             const learning = built() < 2, wait = s.t - s.stateAt;
             const due = state !== 'aim' ? wait > (learning ? 0.4 : 6) : role() === 'drive' ? s.amp > 0.62 && wait > 1.5 : wait > (learning ? 1.2 : 5);
@@ -6587,7 +7898,7 @@
         // the storey in the air: has it landed, or gone past the house?
         const f = s.fall;
         if (f) {
-          const u = s.t - f.at, y = f.from + 0.5 * G * u * u, land = GY - f.i * SH;
+          const u = s.t - f.at, y = f.from + 0.5 * G * u * u, land = footY(f.i);
           if (f.ok && !f.landed && y >= land) { f.landed = true; f.landAt = s.t; landed(f); }
           if (!f.ok && !f.passed && y >= land) { f.passed = true; f.passAt = s.t; missed(f); }
           if (u > 2.2) s.fall = null;
@@ -6595,11 +7906,11 @@
         // the lift: the hook reaches the pile (a clunk), then it comes up with a storey that starts to swing
         if (!s.grabbed && s.t - s.liftAt >= LIFT * 0.4) {
           s.grabbed = true; beep(140); s.amp = Math.max(s.amp, 0.65); s.clunkAt = s.t;
-          dust(STACK, pileY(Math.max(0, Math.min(3, live.need - live.floors.length) - 1)) - SH * 0.8 - Math.round(s.cam), 4, ['#E9E2D6', '#CFC6B8']);
+          dust(STACK, (P ? boardsTop(live.need - live.floors.length) : pileY(Math.max(0, Math.min(3, live.need - live.floors.length) - 1)) - SH * 0.8) - Math.round(s.cam), 4, ['#E9E2D6', '#CFC6B8']);
         }
         for (const b of s.bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 90 * dt; }
         s.bits = s.bits.filter((b) => s.t - b.at < b.life);
-        const want = Math.max(0, shown() * SH - (GY - 170));                        // the camera rises with the house, easing in
+        const want = P ? 0 : Math.max(0, shown() * SH - (GY - 170));                // the camera rises with the house, easing in (the pergola is low: no need)
         s.cam += (want - s.cam) * Math.min(1, dt * 3);
         paint();
       },
@@ -6611,32 +7922,34 @@
         else K.background(sc.bg, 0, place.look);
         const sy = (y) => y + cam, n = live.need, f = s.fall, ft = f ? s.t - f.at : 0;
         const dip = s.t - s.bump < 0.12 ? 1 : 0;                                    // a landing pushes the house down a pixel
+        if (CREW) drawCafe();                                                       // the café, under the pergola
         // the house so far (a storey still in the air is drawn by its fall; one that has landed here but not yet in the room's list, from the fall)
-        const xs = live.floors.slice();
+        const xs = live.floors.slice(), danger = CREW && s.copsNow.some((c) => c.coming && c.sub === 'take');   // (the newest piece trembles while an official unscrews it)
         if (f && f.ok && f.landed && f.i >= xs.length) xs[f.i] = f.x;
         xs.forEach((x, i) => {
           if (f && f.ok && f.i === i && !f.landed) return;
           const settle = f && f.ok && f.i === i && s.t - f.landAt < 0.16 ? (s.t - f.landAt < 0.08 ? 2 : 1) : 0;   // it sinks in a little and comes back up
+          if (P) { if (i > 0) piece(part(i)[0], part(i)[1], sy(footY(i)) + dip + settle, 1, s.t, danger && i === xs.length - 1); return; }   // the terrace itself is in the picture
           if (K.has('storeys', pose(i, n))) K.figure('storeys', x, sy(GY - i * SH) + dip + settle, pose(i, n), 0, false);
           else { rect(x - SW / 2, sy(GY - (i + 1) * SH), SW, SH, INK); rect(x - SW / 2 + 1, sy(GY - (i + 1) * SH) + 1, SW - 2, SH - 2, '#E6CFA0'); }
         });
         // a white flash round a storey that landed perfectly
         if (f && f.ok && f.perfect && f.landed && s.t - f.landAt < 0.18) {
-          const x = Math.round(f.x) - SW / 2, y = sy(GY - (f.i + 1) * SH);
-          rect(x - 1, y - 1, SW + 2, 1, '#FFFFFF'); rect(x - 1, y + SH, SW + 2, 1, '#FFFFFF'); rect(x - 1, y, 1, SH, '#FFFFFF'); rect(x + SW, y, 1, SH, '#FFFFFF');
+          const w = wide(f.i), h = tall(f.i), x = Math.round(spot(f.i, f.x)) - Math.floor(w / 2), y = sy(footY(f.i) - h);
+          rect(x - 1, y - 1, w + 2, 1, '#FFFFFF'); rect(x - 1, y + h, w + 2, 1, '#FFFFFF'); rect(x - 1, y, 1, h, '#FFFFFF'); rect(x + w, y, 1, h, '#FFFFFF');
         }
         // a flag every few storeys: where a lost game goes on from (it pops up when it is reached)
         for (const k of flags()) {
           if (k >= xs.length || (f && f.ok && f.i === k && !f.landed)) continue;
           const grow = k === s.flagK ? clamp((s.t - s.flagAt) / 0.3, 0, 1) : 1;
-          const px = Math.round(xs[k]) + SW / 2 - 2, py = sy(GY - k * SH) - SH + dip, h = Math.round(14 * easeOut(grow));
+          const px = Math.round(spot(k, xs[k])) + Math.floor(wide(k) / 2) - 2, py = sy(footY(k)) - tall(k) + dip, h = Math.round(14 * easeOut(grow));
           rect(px, py - h + 4, 1, h, '#5A4A40');
           if (h > 8) { const wave = Math.floor(s.t * 4) % 2; rect(px + 1, py - h + 4, 6, 4, '#CC2233'); rect(px + 1, py - h + 5, 6 - wave, 1, '#E8505E'); rect(px + 7 - wave, py - h + 4 + wave, 1, 4 - 2 * wave, '#CC2233'); }
         }
         // the pile of storeys waiting, as many as are still to come (up to three), on its platform; under a raised one the
         // hoist's mast, down to the ground (or out of the picture)
         const left = live.need - live.floors.length - (holding() ? 1 : 0) - (f && f.ok && !f.sure && f.i >= live.floors.length ? 1 : 0);
-        const lifting = s.t - s.liftAt < LIFT, pileN = Math.min(3, left + (lifting && !s.grabbed ? 1 : 0)), ground = Math.min(H, sy(GY + 2));
+        const lifting = s.t - s.liftAt < LIFT, pileN = Math.min(P ? 5 : 3, left + (lifting && !s.grabbed ? 1 : 0)), ground = Math.min(H, sy(GY + 2));
         if (ground > PILE + 2) {
           rect(STACK - 12, PILE + 2, 1, ground - PILE - 2, '#B8860B'); rect(STACK + 11, PILE + 2, 1, ground - PILE - 2, '#B8860B');
           for (let y = PILE + 6; y < ground; y += 6) rect(STACK - 11, y, 22, 1, '#F2C94C');
@@ -6644,7 +7957,13 @@
         // the deck runs on to where the two of them stand (so they ride up with the pile), on a strut once it is raised
         if (ground > PILE + 16) line(STACK + 11, PILE + 16, KX + 16, PILE + 2, '#B8860B');
         rect(STACK - 15, PILE - 1, DECK - STACK + 16, 3, INK); rect(STACK - 14, PILE - 1, DECK - STACK + 14, 1, '#F2C94C');
-        for (let k = 0; k < pileN; k++) if (K.has('storeys', 'floor')) K.figure('storeys', STACK, pileY(k), POSES[(live.floors.length + k + 1) % 3], 0, false, 0.4);
+        if (P) {                                                                    // the pergola's timber: boards (with the lights or the sign on top, when that is next)
+          const nb = planks(pileN), next = live.floors.length + (holding() && !(lifting && !s.grabbed) ? 1 : 0) + (f && f.ok && !f.sure && f.i >= live.floors.length ? 1 : 0);
+          for (let k = 0; k < nb; k++) { const y = PILE - 4 - k * 4; rect(STACK - 12, y, 24, 3, INK); rect(STACK - 11, y, 22, 2, WOOD[0]); rect(STACK - 11, y, 22, 1, WOOD[1]); }
+          if (nb) rect(STACK - 10, boardsTop(pileN), 20, 1, '#F4F8FC');
+          if (nb && next <= P.length && (part(next)[0] === 'lights' || part(next)[0] === 'sign')) piece(part(next)[0], STACK, boardsTop(pileN), 0.5, s.t);
+        } else for (let k = 0; k < pileN; k++) if (K.has('storeys', 'floor')) K.figure('storeys', STACK, pileY(k), POSES[(live.floors.length + k + 1) % 3], 0, false, 0.4);
+        if (CREW) drawCops(false);                                                  // the officials on the terrace (behind the grown-ups and the kids)
         // Sami and Žofia watch from the quay (at the bottom of the picture once it has gone down out of it), turning to
         // us and back now and then: Sami jumps for joy at a perfect storey, Žofia at a flag, and gasps at one that falls
         const gy = Math.min(sy(GY + 4), H - 2), party = s.over ? !s.lost : s.roof;
@@ -6655,10 +7974,17 @@
           else if (id === 'sami' && s.t - s.joyAt < 0.5) pose = 'joy';
           else if (id === 'zofia' && s.t - s.shake < 0.6) pose = 'act';
           else if (id === 'zofia' && s.t - s.flagAt < 0.6) pose = 'joy';
-          K.figure(id, 150 + i * 24, gy + dy, pose, s.t, true);
+          // at the pergola: Fadi jumps for joy at a perfect piece and whistles, looking away, while an official is at
+          // one; Kladis is glad of each one sat down to his coffee (alone she hands the cup over), and gasps at a fall
+          else if (CREW && id === 'fadi' && s.t - s.joyAt < 0.5) pose = 'joy';
+          else if (CREW && id === 'fadi' && s.copsNow.some((c) => c.coming && c.sub !== 'walk')) pose = 'back';
+          else if (CREW && id === 'kladis' && s.t - s.sitAt < 0.6) pose = 'joy';
+          else if (CREW && id === 'kladis' && (s.t - s.shake < 0.6 || (!two() && s.t - s.pourAt < 0.4))) pose = 'act';
+          K.figure(id, castX(i), gy + dy, pose, s.t, true);
         });
         const hookX = holding() ? hook() : crane();                                              // they turn to look at it
         (two() ? ['kel', 'ken'] : [who]).map((w) => kid(w, hookX)).forEach((hands) => hands && hands());   // he is in front: his arm pointing her way stays seen
+        if (CREW) { drawCops(true); drawFlights(); }                                              // those on the steps (in front), cups on their way, a piece taken flying back
         const wnd = wind();
         if (Math.abs(wnd) > 1) for (let k = 0; k < 7; k++) {                                      // the wind, as streaks blowing across the sky
           const dir = Math.sign(Math.cos(s.t * 0.35 + 1)) || 1, sp = 40 + Math.abs(wnd) * 6, y = 44 + ((k * 37) % 150);
@@ -6681,7 +8007,7 @@
         }
         // fetching: the hook goes down to the pile (eased), takes a storey and brings it up; the storey starts to swing
         const base = JIB + CABLE, u = lifting ? (s.t - s.liftAt) / LIFT : -1;
-        const pileTop = pileY(Math.max(0, Math.min(3, left + 1) - 1)) - SH * 0.8 - HANG;
+        const pileTop = P ? boardsTop(left + 1) - tall(live.floors.length) * 0.8 - HANG : pileY(Math.max(0, Math.min(3, left + 1) - 1)) - SH * 0.8 - HANG;
         let hx = c + s.lag * 0.5, hy = base, load = false, size = 0.5;
         if (lifting) {
           if (u < 0.4) hy = base + (pileTop - base) * easeInOut(u / 0.4);
@@ -6701,25 +8027,32 @@
         if (open) { rect(hx - 2, hy + 2, 2, 1, INK); rect(hx + 1, hy + 2, 2, 1, INK); } else { rect(hx - 1, hy + 2, 3, 1, INK); rect(hx - 2, hy + 1, 1, 1, INK); }
         if (load) {
           const i = live.floors.length + (f && f.ok && !f.sure && f.i >= live.floors.length ? 1 : 0), py = hy + HANG;
+          if (P) { const j = Math.min(i, P.length), kk = size / 0.5, hw = Math.min(15, Math.round(wide(j) / 2)); line(hx, hy + 2, hx - hw, py, '#46536A'); line(hx, hy + 2, hx + hw, py, '#46536A'); piece(part(j)[0], hx, py + tall(j) * kk, kk, s.t); }
+          else {
           line(hx, hy + 2, hx - 15, py, '#46536A'); line(hx, hy + 2, hx + 15, py, '#46536A');   // the slings
           if (K.has('storeys', pose(i, n))) K.figure('storeys', hx, py + SH * size * 2, pose(i, n), 0, false, size);
+          }
         }
         // aiming: the strip on top of the house where it has to land, and a line straight down from the storey (green: let go now)
         if (aiming) {
-          const ty = sy(GY - (live.floors.length - 1) * SH) - SH, g = lit(), sl = Math.round(slack()), tx = Math.round(top());
+          const ty = sy(footY(live.floors.length)), g = lit(), sl = Math.round(slack()), tx = Math.round(top());
           rect(tx - sl, ty - 1, sl * 2 + 1, 1, g ? '#7CE07C' : 'rgba(255,248,231,.45)');
-          for (let y = hy + HANG + SH + 3; y < ty - 3; y += 5) rect(hx, y, 1, 3, g ? 'rgba(124,224,124,.9)' : 'rgba(255,248,231,.35)');
+          for (let y = hy + HANG + tall(live.floors.length) + 3; y < ty - 3; y += 5) rect(hx, y, 1, 3, g ? 'rgba(124,224,124,.9)' : 'rgba(255,248,231,.35)');
           rect(hx - 2, ty - 3, 5, 1, g ? '#7CE07C' : 'rgba(255,248,231,.6)');
         }
-        if (!held && !lifting && !s.over && !busy() && !done()) for (let y = JIB + 10; y < pileY(Math.max(0, pileN - 1)) - SH; y += 7) rect(STACK, y, 1, 3, 'rgba(255,212,58,.55)');   // where to fetch the next one
+        if (!held && !lifting && !s.over && !busy() && !done()) for (let y = JIB + 10; y < (P ? boardsTop(pileN) - 4 : pileY(Math.max(0, pileN - 1)) - SH); y += 7) rect(STACK, y, 1, 3, 'rgba(255,212,58,.55)');   // where to fetch the next one
         // a storey on its way down: onto the house, or past it and off the screen
         if (f && (!f.landed || !f.ok)) {
-          const i = f.i, land = GY - i * SH, yy = f.from + 0.5 * G * ft * ft;
+          const i = f.i, land = footY(i), yy = f.from + 0.5 * G * ft * ft;
           const past = f.passed ? s.t - f.passAt : 0, side = Math.sign(f.x - top()) || 1, reach = Math.min(1, ft / Math.sqrt(Math.max(1, 2 * (land - f.from) / G)));
-          const x = f.x0 + (f.x - f.x0) * easeOut(reach) + (f.passed ? side * (40 * past + 60 * past * past) : 0);
-          if (f.ok || sy(yy) < H + SH * 2) K.figure('storeys', Math.round(x), Math.round(sy(Math.min(yy, f.ok ? land : yy))), pose(i, n), 0, false);
+          const x = f.x0 + ((P && f.ok ? spot(i) : f.x) - f.x0) * easeOut(reach) + (f.passed ? side * (40 * past + 60 * past * past) : 0);   // (a pergola piece glides into its slot)
+          if (f.ok || sy(yy) < H + SH * 2) {
+            if (P) piece(part(i)[0], Math.round(x), Math.round(sy(Math.min(yy, f.ok ? land : yy))), 1, s.t);
+            else K.figure('storeys', Math.round(x), Math.round(sy(Math.min(yy, f.ok ? land : yy))), pose(i, n), 0, false);
+          }
         }
         for (const b of s.bits) rect(Math.round(b.x), Math.round(sy(b.y)), 2, 2, b.c);         // dust and sparkles
+        if (P) snow();
         ctx.restore();
       },
     };
@@ -6736,21 +8069,62 @@
   // With two, both drag at once, each on their own phone. A piece one of them holds has their colour on both phones and
   // the other cannot take it; where it is being dragged is sent over a few times a second. The room says what counts.
   // Nobody keeps a piece for long: held still for 8 s (a resting finger), or with two for 20 s, it trembles and goes home.
+  // Sklep (Babi Monika's cellar) is played the same way, with its own pieces (`sheet`), no evening but the vánočka
+  // baking upstairs, the light on a timer switch (`light`) and, at the end, the one shut in walking out (`rescue`).
   const FLAT = {
     COL: { ken: '#3E7BD6', kel: '#F0448F' },                                                   // Kendrick blue, Kellyn pink
-    look: (k, placed) => (k === 'rugroll' ? (placed ? ['kerb', 'rug'] : ['furniture', 'rugroll']) : k === 'bed' ? ['kerb', 'bed'] : ['furniture', k]),
+    // a level's own sheet for its pieces (flat.sheet: the cellar's); Byt's come from the furniture and kerb sheets
+    own: Object.fromEntries(places.flatMap((p) => p.scenes).filter((x) => x.play === 'flat' && x.flat && x.flat.sheet).flatMap((x) => x.flat.places.map(([k]) => [k, x.flat.sheet]))),
+    look: (k, placed) => (FLAT.own[k] ? [FLAT.own[k], k] : k === 'rugroll' ? (placed ? ['kerb', 'rug'] : ['furniture', 'rugroll']) : k === 'bed' ? ['kerb', 'bed'] : ['furniture', k]),
     size(k, placed) { const [a, b] = FLAT.look(k, placed), sp = K.sprites[a]; return (sp && sp.sizes && sp.sizes[b]) || [60, 60]; },
     // a piece with its feet at (x, y): f < 0 turns it round, sx and sy squash it (a thud, a turn half done)
     draw(k, placed, x, y, size, f, sx = 1, sy = 1) {
       const [sheet, pose] = FLAT.look(k, placed); if (!K.has(sheet, pose)) return;
       ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale((f < 0 ? -1 : 1) * sx, sy); K.figure(sheet, 0, 0, pose, 0, false, size); ctx.restore();
     },
-    order: (a, b) => (b.k === 'rugroll') - (a.k === 'rugroll') || a.y - b.y,
+    // how big a piece is drawn: a place's size above 1 is its height in game pixels (the cellar's, whatever its
+    // picture), below 1 a share of its picture (Byt's)
+    fit: (p) => (p.size > 1 ? p.size / FLAT.size(p.k, true)[1] : p.size),
+    // the rug under everything, then what stands on another piece (z) in front of it, then from the back forward
+    order: (a, b) => (b.k === 'rugroll') - (a.k === 'rugroll') || (a.z || 0) - (b.z || 0) || a.y - b.y,
     // everything in its place, as the flat stands once they have moved in (the rug first, then from the back forward)
     furnish(sc) {
-      Room.course.flat(1, sc).pieces.sort(FLAT.order).forEach((p) => FLAT.draw(p.k, true, p.x, p.y, p.size, p.face || 1));
+      Room.course.flat(1, sc).pieces.sort(FLAT.order).forEach((p) => FLAT.draw(p.k, true, p.x, p.y, FLAT.fit(p), p.face || 1));
+    },
+    // The heap, on a moving blanket along the bottom: in the order the seed chose, each piece shrunk to fit a box of
+    // 23 x 21 and packed from left to right, every other one a little further back.
+    heap(L) {
+      const N = L.pieces.length, small = L.pieces.map((p) => { const [w, h] = FLAT.size(p.k, false); return Math.min(23 / w, 21 / h); });
+      const wide = (id) => FLAT.size(L.pieces[id].k, false)[0] * small[id];
+      const gap = (184 - L.order.reduce((a, id) => a + wide(id), 0)) / (N - 1), heap = [];
+      L.order.reduce((x, id, i) => { heap[id] = { x: x + wide(id) / 2, y: 283 - (i % 2 ? 0 : 3) }; return x + wide(id) + gap; }, 4);
+      return { small, heap };
+    },
+    // what the heap lies on: Byt's moving blanket with two boxes, or a level's own (`mat`: the cellar's old canvas sheet)
+    blanket(F) {
+      const M = F.mat || ['#4C5772', '#76829F', '#3A4258', '#5E6B8C'];
+      rect(3, 263, 186, 21, M[0]); rect(3, 263, 186, 1, M[1]); rect(3, 283, 186, 1, M[2]);
+      for (let x = 6; x < 188; x += 7) for (let y = 266; y < 282; y += 5) rect(x + ((y / 5) % 2 ? 3 : 0), y, 2, 1, M[3]);
+      if (!F.mat && K.has('kerb', 'box')) { K.figure('kerb', 46, 273, 'box', 0, false, 0.3); K.figure('kerb', 148, 274, 'box', 0, true, 0.28); }
+    },
+    // Someone shut in behind the door (`rescue`, `door` [x0, y0, x1, y1]): a hand waving in its slat window, quick and
+    // with a "!" while they call out.
+    wave(F, t, loud) {
+      const [x0, y0, x1] = F.door, x = Math.round((x0 + x1) / 2 + Math.sin(t * (loud ? 14 : 4)) * 3), y = y0 + 14, SK = '#E8B58A';
+      rect(x - 2, y, 4, 5, SK); rect(x - 2, y - 2, 1, 2, SK); rect(x, y - 3, 1, 3, SK); rect(x + 1, y - 2, 1, 2, SK); rect(x - 3, y + 1, 1, 2, SK);
+      rect(x - 2, y + 5, 4, 2, '#7A4E8C');                                                      // a bit of her sleeve
+      if (loud) { rect(x + 5, y - 12, 7, 9, '#FFF8E7'); rect(x + 8, y - 10, 1, 4, INK); rect(x + 8, y - 5, 1, 1, INK); }
+    },
+    // While the story is told (`pile`): the heap as it lies when the game starts, and the hand in the door.
+    pile(sc, seed, t) {
+      const L = Room.course.flat(seed, sc), { small, heap } = FLAT.heap(L);
+      FLAT.blanket(sc.flat);
+      L.pieces.forEach((p, id) => FLAT.draw(p.k, false, heap[id].x, heap[id].y, small[id], p.f));
+      if (sc.flat.rescue) FLAT.wave(sc.flat, t, false);
     },
   };
+  // a level's own pieces must not take a name of Byt's (its pieces would be drawn from the other sheet)
+  console.assert(!places.flatMap((p) => p.scenes).some((x) => x.play === 'flat' && !(x.flat && x.flat.sheet) && x.flat.places.some(([k]) => FLAT.own[k])), 'a flat level reuses a piece name of another');
   // Little pictures drawn pixel by pixel: '#' ink, 'o' the fill colour.
   function bits(rows, x, y, fill) {
     rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') rect(Math.round(x) + i, Math.round(y) + j, 1, 1, row[i] === '#' ? INK : fill); });
@@ -6760,22 +8134,26 @@
   const DOWN = ['#########', '#ooooooo#', '.#ooooo#.', '..#ooo#..', '...#o#...', '....#....'];
 
   function Flat(sc, place, sn) {
-    const who = me(), L = Room.course.flat(sn.seed, sc), P = L.pieces, N = P.length, COL = FLAT.COL;
+    const who = me(), L = Room.course.flat(sn.seed, sc), P = L.pieces.map((p) => ({ ...p, size: FLAT.fit(p) })), N = P.length, COL = FLAT.COL;
     const SNAP = 18, CARRY = 6, ROOMS = 142;                     // SNAP: how near its place a piece drops in; CARRY: the finger holds it this far above its feet
     const PANES = [[141, 16, 188, 100], [4, 148, 49, 226]];       // the window panes: the bedroom's on the right, the living room's on the left
     const LAMP = P.findIndex((p) => p.k === 'lamp');
-    const NAME = { rugroll: 'koberec' };
-    const FLATNAME = { bed: 'postel', sofa: 'gauč', shelf: 'knihovnu' };                      // "Kendrick drží …"
+    const F = sc.flat;
+    const NAME = F.names || { rugroll: 'koberec' };                                           // "Nejdřív …"
+    const FLATNAME = F.held || { bed: 'postel', sofa: 'gauč', shelf: 'knihovnu' };             // "Kendrick drží …"
+    // A level's own ways (Byt sets none of them): the piece that always waits the wrong way round, the evening (or the
+    // vánočka upstairs), the light on a timer switch, who is let out at the end, who comes in when it is lost, where
+    // the two of them glance when time runs short, and the texts.
+    const WRONG = F.wrong || 'bed', EVENING = F.evening !== false, LIGHT = F.light || null, RESCUE = F.rescue || null;
+    const COMFORT = 'comfort' in F ? F.comfort : 'zofia', GLANCE = F.glance || [-1, 1];
+    const SAY = { start: 'Táhni věci na svá místa.', dusk: 'Stmívá se!', lost: 'Setmělo se.', won: ['Nastěhováno!', 'Všechno je na svém místě.'], ...(F.say || {}) };
+    const forUs = (x) => (Array.isArray(x) ? x[mateHere() ? 0 : 1] : x);                    // a text as [with two, alone] (the cellar's), or one for both
 
-    // The heap, on a moving blanket along the bottom: in the order the seed chose, each piece shrunk to fit a box of
-    // 23 x 21 and packed from left to right, every other one a little further back.
-    const small = P.map((p) => { const [w, h] = FLAT.size(p.k, false); return Math.min(23 / w, 21 / h); });
-    const wide = (id) => FLAT.size(P[id].k, false)[0] * small[id];
-    const gap = (184 - L.order.reduce((a, id) => a + wide(id), 0)) / (N - 1), heap = [];
-    L.order.reduce((x, id, i) => { heap[id] = { x: x + wide(id) / 2, y: 283 - (i % 2 ? 0 : 3) }; return x + wide(id) + gap; }, 4);
+    const { small, heap } = FLAT.heap(L);                                                      // the heap on its blanket (see FLAT.heap)
     let live = sn;
     const s = { t: 0, over: false, lost: false, hold: null, quiet: 0, dust: [], rings: [], tipAt: 0, seenNo: sn.no ? sn.no.n : 0, keepAt: 0, sent: '', sentAt: 0, mate: null,
-      finale: 0, lit: 0, lampAt: -9, pulse: { id: -1, at: -9 }, prefer: null, dusk: false, tick: 0, duskAt: -99, lostAt: 0 };
+      finale: 0, lit: 0, lampAt: -9, pulse: { id: -1, at: -9 }, prefer: null, dusk: false, tick: 0, duskAt: -99, lostAt: 0,
+      myLight: 0, dark: false, outs: 0, switchAt: -9, callAt: -9, freeSaid: false };      // the cellar: the light, as pressed here; her calls
     // Each piece as this phone shows it: where its feet are, how big, which way round, and when its little animations began.
     // `placed` and `park` are what this phone expects before the room has answered (the room has the last word). Back
     // in the game after a reload, what is already in (or waiting at its place) starts there, not in the heap.
@@ -6784,7 +8162,7 @@
       return { x: there ? p.x : heap[id].x, y: there ? p.y : heap[id].y, k: there ? p.size : small[id], f: r.f, lift: 0, placed: r.done, park: !!r.rest, pend: 0, back: false,
         at: { grab: -9, thud: -9, flip: -9, shake: -9, wob: -9, unroll: -9 } };
     });
-    const view = stage('<span class="dots"></span><span class="sky"><i></i></span>', 'Táhni věci na svá místa.');
+    const view = stage(`<span class="dots"></span><span class="sky${F.clock ? ' ' + F.clock : ''}"><i></i></span>`, SAY.start);   // the cellar: the vánočka baking ('oven')
     view.tip.classList.add('up'); s.tipAt = 0.01;
     const dots = view.hud.querySelector('.dots'), sun = view.hud.querySelector('.sky i');
     dots.innerHTML = P.map(() => '<i></i>').join('');
@@ -6792,6 +8170,10 @@
     const q = (id) => live.pieces[id];
     const placed = (id) => V[id].placed;
     const ready = (id) => P[id].after < 0 || placed(P[id].after);
+    // The cellar's light (flat.light): on until the room's time, or this phone's own press if the room has not heard it
+    // yet; out, nothing new can be taken up. Never dark during a pause or once it is over.
+    const lightTill = () => Math.max(live.lightTill || 0, s.myLight);
+    const darkNow = () => !!LIGHT && !s.over && !live.paused && Net.now() > lightTill();
     const fits = (id, f) => !P[id].face || P[id].face === f;
     const mine = (id) => !!s.hold && s.hold.id === id;
     const theirs = (id) => !mine(id) && !placed(id) && hands(id).some((w) => w !== who);
@@ -6902,6 +8284,41 @@
       ctx.restore();
     }
 
+    // ---- the cellar (no evening): snow falling past its little window, the bulbs alight while the light is on (and
+    // brighter at the end); out, the cellar goes dark but for a little daylight at the window, and the switch by the
+    // stairs glows, with the hand pressing it when nobody does. The two of them stay in sight, drawn over the dark.
+    // Just before the light goes out, it flickers. ----
+    function cellar(t) {
+      if (F.window) { const [x0, y0, x1, y1] = F.window; for (let i = 0; i < 6; i++) rect(x0 + (i * 7 + Math.floor(t * 3)) % (x1 - x0), y0 + (Math.floor(t * 8) + i * 11) % (y1 - y0), 1, 1, '#FFFFFF'); }
+      const lit = !darkNow() || !!s.finale;
+      for (const [x, y] of F.bulbs || []) {
+        if (!lit) { rect(x - 2, y - 2, 5, 5, '#5C564E'); continue; }
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (const [r, a] of [[30, 0.04], [18, 0.06], [9, 0.09]]) disc(ctx, x, y, r, `rgba(255,214,140,${a * (1 + s.lit)})`);
+        ctx.restore(); rect(x - 1, y - 1, 3, 3, '#FFF8E7');
+      }
+    }
+    function darkness(t) {
+      const left = (lightTill() - Net.now()) / 1000, d = darkNow(), flick = !d && !s.over && !live.paused && left > 0 && left < 1.5 && Math.floor(t * 10) % 4 === 0;
+      if (!d && !flick) return;
+      rect(0, 0, W, H, `rgba(12,14,32,${d ? 0.6 : 0.25})`);
+      if (!d) return;
+      if (F.window) { const [x0, y0, x1, y1] = F.window, img = K.picture(sc.bg); ctx.save(); ctx.globalAlpha = 0.5; ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0); ctx.restore(); }
+      const [sx, sy] = LIGHT.at, pu = 0.5 + 0.5 * Math.sin(t * 6);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (const [r, a] of [[12, 0.08], [7, 0.12]]) disc(ctx, sx, sy, r, `rgba(240,138,36,${a * (1 + pu)})`); ctx.restore();
+      rect(sx - 4, sy - 5, 9, 11, '#3A332E'); rect(sx - 2, sy - 2, 4, 4, pu > 0.5 ? '#FFB060' : '#F08A24');
+      if (!s.hold && (s.quiet > 2 || t - s.switchAt < 2)) bits(HAND, sx - 3, sy + 4 + (t % 0.5 < 0.2 ? 2 : 0), '#FFF8E7');   // the hand presses the switch
+    }
+    // the switch pressed (by a tap on it, even with a second finger while carrying): on again here at once, the room
+    // told; this phone's hero, if not carrying, runs over and presses it
+    function press() {
+      s.myLight = Net.now() + (live.lightFor || LIGHT.one) * 1000; s.switchAt = s.t; s.quiet = 0; beep(660, 990); litTip();
+      Net.send({ type: 'ev', e: 'light' }); if (!s.hold) acts('switch', {});
+    }
+    // the light on again (pressed here or on the other phone): the word about the dark goes at once, not after its 3 s
+    function litTip() { if ([SAY.dark, ...(SAY.out || [])].includes(view.tip.textContent)) { view.tip.textContent = ''; s.tipAt = 0; } }
+    const wave = (t) => { if (RESCUE && !s.finale) FLAT.wave(F, t, t - s.callAt < 2); };     // her hand in the door's window
+
     // ---- the silhouettes: a piece's shape, filled, and a dashed line round it, one game pixel each like the picture ----
     const sheets = {}, shapes = {};
     const sheetImg = (name) => { if (!sheets[name]) { sheets[name] = new Image(); sheets[name].src = K.asset(`assets/sprites/${K.sprites[name].file}`); } return sheets[name]; };
@@ -6990,18 +8407,22 @@
       drum('kick'); beep(523, 784);
       plus('+1', p.x, p.y - ph * p.size - 4, COL[w] || '#FFD43A');
       if (id === LAMP) { s.lampAt = s.t; beep(1319); }
-      const k = kids[w], A = k && k.act, side = p.k === 'bed' && v.park ? v.f : A && A.name === 'grab' && A.id === id ? A.side : k && k.side;   // the waiting bed: patted at its foot
+      const k = kids[w], A = k && k.act, side = p.k === WRONG && v.park ? v.f : A && A.name === 'grab' && A.id === id ? A.side : k && k.side;   // the waiting bed: patted at its foot
       v.unroll = side > 0 ? -1 : 1;                                                                   // the rug unrolls away from whoever pushes it
       if (k && !s.over) act(k, 'drop', { id, side });                                               // whoever put it in nudges it and cheers
       const n = done(); if (n === 1) cheer('Super!'); else if (n === 5) cheer('Paráda!');
+      const c = (SAY.calls || []).find(([at]) => at === n); if (c && !s.over) { say(forUs(c[1])); s.callAt = s.t; }   // the cellar: she calls through the door
       paint();
     }
 
     // ---- taking, dragging and letting go ----
     // The piece under the finger: one in the heap, one left standing at its place, or one the partner holds (to say so);
     // pieces already in only bob. A finger near the heap takes the nearest piece there, so small fingers never miss.
+    // A heavy piece the partner holds by one end comes first: a finger anywhere on it takes the other end, even where
+    // a smaller piece in the heap lies across it.
     function pick(x, y) {
       const box = (id) => { const v = V[id], [w, h] = FLAT.size(P[id].k, placed(id)), pad = v.k < 0.3 ? 6 : 3; return [v.x - w * v.k / 2 - pad, v.x + w * v.k / 2 + pad, v.y - h * v.k - pad - 3, v.y + pad]; };
+      for (let id = 0; id < N; id++) if (waiting(id)) { const [x0, x1, y0, y1] = box(id); if (x >= x0 && x <= x1 && y >= y0 && y <= y1) return id; }
       for (const loose of [true, false]) {
         let best = null, bd = 1e9;
         for (let id = 0; id < N; id++) {
@@ -7034,6 +8455,7 @@
         if (v.placed && !q(id).done) { v.placed = false; v.pend = 0; paint(); }
         v.at.shake = s.t; beep(180); acts('tug', { id, side: Math.sign(v.x - their.x) || 1 }); return say(`To nese ${heroName(q(id).by || mate())}.`);
       }
+      if (why === 'dark') { if (q(id).done) return; if (mine(id)) s.hold = null; v.placed = false; v.pend = 0; v.back = true; v.at.shake = s.t; s.myLight = 0; s.switchAt = s.t; beep(180); return say(SAY.dark); }   // the light was out after all
       v.placed = false; v.pend = 0; v.back = true; beep(220, 175);
       if (why === 'heavy') { v.at.shake = s.t; acts('shrug', { id }); return say(`Sám to neuneseš. ${heroName(mate())} musí chytit druhý konec.`); }
       if (why === 'order') { pulse(P[id].after); say(`Nejdřív ${NAME[P[P[id].after].k] || 'to druhé'}!`); acts('point', { id: P[id].after }); }
@@ -7042,7 +8464,8 @@
     }
     // What to do next, shown by a hand: on this phone's list, the first piece that is free and may go in now. With two,
     // Kendrick's list starts in the bedroom (the bed has to be turned) and Kellyn's with the rug, so they split the work.
-    const LIST = (who === 'ken' && mateHere() ? ['bed', 'shelf', 'chair', 'rugroll', 'lamp', 'armchair', 'plant', 'sofa', 'table'] : ['rugroll', 'sofa', 'table', 'lamp', 'armchair', 'plant', 'bed', 'shelf', 'chair'])
+    // A level may give lists of its own (`list`: Kendrick's with two, and the other).
+    const LIST = (F.list ? F.list[who === 'ken' && mateHere() ? 'ken' : 'kel'] : who === 'ken' && mateHere() ? ['bed', 'shelf', 'chair', 'rugroll', 'lamp', 'armchair', 'plant', 'sofa', 'table'] : ['rugroll', 'sofa', 'table', 'lamp', 'armchair', 'plant', 'bed', 'shelf', 'chair'])
       .map((k) => P.findIndex((p) => p.k === k));
     const free = (id) => id >= 0 && !placed(id) && ready(id) && !theirs(id) && !mine(id);
     // one waiting for a tap comes first; then one that has just gone home by itself (the hand shows where it goes)
@@ -7055,7 +8478,8 @@
     // the heap with a shrug and a trot; what must go first is pointed at; a tap turns hero and piece round together; a
     // piece that is in gets a pat, the partner's a tug. The partner's hero does the same here, from what their phone
     // sends (fx 'move' and 'act') and from the room (a piece of theirs going in).
-    const SIZE = 0.4, FLOORS = [[98, 136], [229, 282]], DOOR = { ken: 178, kel: 166 }, DOORY = 252, BLANKET = 258;
+    const ST = F.start || { x: { ken: 178, kel: 166 }, y: 252 };                          // where they come in: Byt's door; the foot of the cellar's stairs
+    const SIZE = 0.4, FLOORS = [[98, 136], [229, 282]], DOOR = ST.x, DOORY = ST.y, BLANKET = 258;
     const DOORAT = { ken: DOORY - 4, kel: DOORY + 3 };                                   // in the doorway, Kendrick a step behind his sister
     const aloft = (y) => y > FLOORS[0][1] + 1 && y < FLOORS[1][0] - 1;                    // between the floors: in mid-leap (or holding something up)
     const floorOf = (y) => (y < ROOMS ? 0 : 1), onFloor = (y) => clamp(y, ...FLOORS[floorOf(y)]);
@@ -7169,6 +8593,10 @@
         if (g < 0.5) return look(a, 'cheer', 0, { dy: bump(g / 0.5, 4) });
         return ended(a);
       }
+      if (A.name === 'switch') {                      // to the light switch on the wall by the stairs, and a press
+        const g = arrive(a, A, { x: LIGHT.at[0] - 6, y: FLOORS[0][0] + 2 }, u, 0.2); if (g < 0) return;
+        a.face = 1; if (g < 0.25) return look(a, 'tap', K.frame(1), { dy: bump(g / 0.25, 2) }); return ended(a);
+      }
       if (A.name === 'night') {                       // night fell first: to the door, and down on the floor, sleepy
         const g = arrive(a, A, { x: DOOR[w], y: DOORAT[w] }, u, 0.3); if (g < 0) return;
         a.face = -1; return look(a, 'dizzy', 0);
@@ -7205,7 +8633,7 @@
       const o = a === my ? their : my, away = Math.sign(a.x - o.x) || (a.w === 'ken' ? 1 : -1);    // standing in the other one: a step aside
       if (mateHere() && Math.abs(o.x - a.x) < 12 && Math.abs(o.y - a.y) < 16 && a.x + away * 2 > 6 && a.x + away * 2 < 186) { a.x += away * 40 * dt; a.face = away; return look(a, 'run', s.t); }
       const at = other !== null ? V[other].x : hand ? hintX(tip) : tip !== undefined ? V[tip].x : null;
-      if (s.t - s.duskAt < 0.4) a.face = floorOf(a.y) ? -1 : 1;                             // the living room's window is on the left, the bedroom's on the right
+      if (s.t - s.duskAt < 0.4) a.face = floorOf(a.y) ? GLANCE[0] : GLANCE[1];             // the living room's window is on the left, the bedroom's on the right (the cellar: up the stairs)
       else if (s.t - a.restAt > 0.5 && at !== null && Math.abs(at - a.x) > 6) a.face = Math.sign(at - a.x);
       look(a, 'stand', K.loop(s.t + a.lag, 1.5));
     }
@@ -7238,10 +8666,10 @@
     // under: those holding a piece up (drawn before it, their hands at its underside); the others in front, their hands on it
     function drawHeroes(under) {
       (mateHere() ? [my, their] : [my]).filter((a) => (!!a.look && a.look.pose === 'lift') === under).sort((a, b) => a.y - b.y).forEach(drawHero);
-      if (under || !s.lost || !K.has('zofia', 'act')) return;
-      // night fell: Žofia comes in at the door to the two sleepy movers, and is sorry for them
+      if (under || !s.lost || !COMFORT || !K.has(COMFORT, 'act')) return;
+      // night fell: Žofia comes in at the door to the two sleepy movers, and is sorry for them (nobody, in the cellar)
       const u = s.t - s.lostAt, e = clamp(u / 0.3, 0, 1);
-      K.figure('zofia', 176 + (142 - 176) * e, DOORY, u < 0.3 ? 'run' : u < 1.3 ? 'act' : 'stand', u, u < 0.3, SIZE);
+      K.figure(COMFORT, 176 + (142 - 176) * e, DOORY, u < 0.3 ? 'run' : u < 1.3 ? 'act' : 'stand', u, u < 0.3, SIZE);
     }
 
     return {
@@ -7249,7 +8677,7 @@
       peek: () => ({ t: s.t, over: s.over, holding: s.hold ? s.hold.id : null, next: next(), kids: [my, their].map((a) => ({ w: a.w, x: Math.round(a.x), y: Math.round(a.y), face: a.face, act: a.act && a.act.name, pose: a.look && a.look.pose })), pieces: P.map((p, id) => {
         const v = V[id], [, h] = FLAT.size(p.k, placed(id));
         return { id, k: p.k, done: placed(id), by: q(id).by, heavy: heavy(id), hands: hands(id), lifted: lifted(id), face: p.face, f: v.f, ready: ready(id), parked: parked(id), at: { x: Math.round(v.x), y: Math.round(v.y - h * v.k / 2) }, to: { x: p.x, y: p.y - CARRY } };
-      }) }),
+      }), ...(LIGHT ? { dark: darkNow(), light: { x: LIGHT.at[0], y: LIGHT.at[1], till: lightTill() }, wrong: WRONG, order: F.list ? F.list[who === 'ken' && mateHere() ? 'ken' : 'kel'] : null, freed: !!s.finale } : {}) }),
       sync(n) {
         live = n;
         if (n.paused && s.hold) { V[s.hold.id].back = true; s.hold = null; }           // a pause lets go of what is held (the room does too)
@@ -7275,7 +8703,7 @@
         paint();
       },
       fx(m) {
-        if (m.k === 'act' && ['turn', 'pat', 'huh', 'tug', 'shrug', 'park', 'point'].includes(m.a) && !s.over && (m.a === 'huh' || P[m.id | 0])) {   // what the partner's hero does
+        if (m.k === 'act' && ['turn', 'pat', 'huh', 'tug', 'shrug', 'park', 'point', 'switch'].includes(m.a) && !s.over && (m.a === 'huh' || P[m.id | 0])) {   // what the partner's hero does
           if (m.a === 'point' && their.act && their.act.name === 'grab') { their.act.then = m.id | 0; return; }
           return act(their, m.a, { id: m.id | 0, side: m.side === -1 ? -1 : 1, tx: +m.tx || 0 });
         }
@@ -7287,25 +8715,27 @@
       over(won) {
         s.over = true; s.lost = !won; s.hold = null; paint();
         if (!won) { s.lostAt = s.t; act(my, 'night'); act(their, 'night'); }                                    // to the door, sleepy
-        if (!won) return view.end(false, 'Setmělo se.', mateHere() ? 'Zkuste to znovu.' : 'Zkus to znovu.');   // alone: to one child
-        s.finale = Math.max(0.01, s.t); cheer('Nastěhováno!'); beep(1047, 1319, 1568);
-        setTimeout(() => { if (view.hud.isConnected) view.end(true, 'Nastěhováno!', 'Všechno je na svém místě.'); }, 2900);   // first the lights and the visitors
+        if (!won) return view.end(false, SAY.lost, mateHere() ? 'Zkuste to znovu.' : 'Zkus to znovu.');   // alone: to one child
+        s.finale = Math.max(0.01, s.t); cheer(SAY.won[0]); beep(1047, 1319, 1568);
+        setTimeout(() => { if (view.hud.isConnected) view.end(true, SAY.won[0], SAY.won[1]); }, RESCUE ? 3600 : 2900);   // first the lights and the visitors (or the door opening)
       },
       down(x, y, finger) {
         if (s.over || y < 22) return;
+        if (LIGHT && Math.abs(x - LIGHT.at[0]) <= 12 && Math.abs(y - LIGHT.at[1]) <= 14) return press();   // the light switch (a second finger may press it too)
         if (s.hold) { const o = pick(x, y); if (o !== null && o !== s.hold.id && !placed(o)) V[o].at.shake = s.t; return; }   // one piece at a time: a second finger (or a palm) only nudges another
         const id = pick(x, y);
         if (id === null) { s.rings.push({ x, y, at: s.t }); s.quiet = 99; acts('huh', { tx: Math.round(x) }); return beep(330); }   // nothing there: a ripple, and the hand shows what to do
         const v = V[id];
         if (placed(id)) { v.at.thud = s.t; acts('pat', { id, side: Math.sign(my.x - P[id].x) || 1 }); return beep(784, 988); }   // in already: it bobs
         if (s.t < 0) { v.at.shake = s.t; beep(180); acts('huh', { tx: Math.round(v.x) }); return say('Ještě chvilku…'); }
+        if (darkNow()) { v.at.shake = s.t; s.switchAt = s.t; beep(180); acts('huh', { tx: LIGHT.at[0] }); return say(SAY.dark); }   // in the dark nothing new is taken up
         if (theirs(id) && !waiting(id)) { v.at.shake = s.t; beep(180); acts('tug', { id, side: Math.sign(v.x - their.x) || 1 }); return say(`To nese ${heroName(q(id).by)}.`); }
         const join = waiting(id);
         s.hold = { id, finger, fx: x, fy: y, sx: x, sy: y, ox: v.x - x, oy: v.y - y, at: s.t, moved: false, parked: parked(id), still: s.t, lx: x, ly: y, ok: false };
         if (heavy(id)) say(join ? 'Hej rup! Neste to spolu.' : `Je to těžké. ${heroName(mate())}, chyť to z druhé strany!`);
         v.at.grab = s.t; v.back = false; s.quiet = 0; beep(523, 698);
         Net.send({ type: 'ev', e: 'grab', id }); s.keepAt = s.t;
-        act(my, 'grab', { id, side: s.hold.parked && P[id].k === 'bed' ? -v.f : join ? -(their.side || 1) : Math.sign(my.x - v.x) || 1, then: ready(id) ? undefined : P[id].after });   // the hero dashes to it and grips it (the waiting bed: at its foot)
+        act(my, 'grab', { id, side: s.hold.parked && P[id].k === WRONG ? -v.f : join ? -(their.side || 1) : Math.sign(my.x - v.x) || 1, then: ready(id) ? undefined : P[id].after });   // the hero dashes to it and grips it (the waiting bed: at its foot)
         if (!ready(id)) { pulse(P[id].after); say(`Nejdřív ${NAME[P[P[id].after].k] || 'to druhé'}!`); if (mateHere()) Net.send({ type: 'fx', k: 'act', a: 'point', id: P[id].after }); }   // the rug first: its place lights up
       },
       move(x, y, dx, finger) {
@@ -7363,8 +8793,13 @@
         }
         if (!s.over && s.t > 0) {
           const left = live.seconds - s.t;
-          if (u > 0.6 && !s.dusk) { s.dusk = true; s.duskAt = s.t; say('Stmívá se!'); beep(440, 330); }
+          if (u > 0.6 && !s.dusk) { s.dusk = true; s.duskAt = s.t; say(forUs(SAY.dusk)); beep(440, 330); }
           if (left <= 10 && Math.ceil(left) !== s.tick) { s.tick = Math.ceil(left); beep(988); }                   // the last ten seconds tick away
+        }
+        if (LIGHT && !s.over) {                                                                                         // the cellar's light goes out: a click, and (twice) a word
+          const d = darkNow();
+          if (d && !s.dark) { s.dark = true; beep(330, 220); if (++s.outs <= 2) say(SAY.out[mateHere() ? 0 : 1]); }
+          else if (!d && s.dark) { s.dark = false; litTip(); }
         }
         if (s.finale) s.lit = clamp((s.t - s.finale) / 0.6, 0, 1);
         s.dust = s.dust.filter((d) => s.t - d.at < 0.6); for (const d of s.dust) { d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 60 * dt; d.vx *= 1 - dt * 3; }
@@ -7375,19 +8810,19 @@
       },
       draw() {
         const img = K.picture(sc.bg); if (!img) return K.background(sc.bg);
-        if (!glass) glass = readGlass(img);
-        const u = s.lost ? 1 : clamp(s.t / live.seconds, 0, 1), ev = evening(u), t = s.t;
+        if (EVENING && !glass) glass = readGlass(img);
+        const u = s.lost ? 1 : clamp(s.t / live.seconds, 0, 1), ev = EVENING ? evening(u) : null, t = s.t;
         ctx.drawImage(img, 0, 0);
-        sky(ev);
+        if (EVENING) sky(ev); else cellar(t);
         // what stands in the rooms, from the back to the front, the rug under everything; the dark comes over them
         const inRoom = [...P.keys()].filter((id) => placed(id)).sort((a, b) => FLAT.order(P[a], P[b]));
         for (const id of inRoom) piece(id);
-        dim(u, ev);
-        sunAndStars(u);
+        if (EVENING) { dim(u, ev); sunAndStars(u); }
+        wave(t);
         // where things go: the place for the piece in hand lit up (or the rug's, if that has to go first), and the hint's
         const hold = s.hold ? s.hold.id : -1, hv = hold >= 0 ? V[hold] : null;
         const near = hold >= 0 && ready(hold) && close(s.hold);                                      // judged by the finger, as letting go is
-        const tip = !s.over && hold < 0 ? next() : undefined, showHint = tip !== undefined && s.t > 0.3 && (s.quiet > 5 || done() === 0);
+        const tip = !s.over && hold < 0 ? next() : undefined, showHint = tip !== undefined && !darkNow() && s.t > 0.3 && (s.quiet > 5 || done() === 0);   // in the dark the hand shows the switch
         const pulsing = s.t - s.pulse.at < 1.6 ? s.pulse.id : -1;
         for (let id = 0; id < N; id++) {
           if (placed(id) || parked(id) || s.over) continue;
@@ -7397,13 +8832,10 @@
         }
         // left standing at their place the wrong way round: they wait for a tap
         for (let id = 0; id < N; id++) if (parked(id)) { piece(id); if (!s.over) turnBadge(P[id].x + 8, P[id].y - P[id].size * FLAT.size(P[id].k, true)[1]); }
-        // the heap: a moving blanket with two boxes, and what is still on it
-        if (done() < N && !s.finale) {
-          rect(3, 263, 186, 21, '#4C5772'); rect(3, 263, 186, 1, '#76829F'); rect(3, 283, 186, 1, '#3A4258');
-          for (let x = 6; x < 188; x += 7) for (let y = 266; y < 282; y += 5) rect(x + ((y / 5) % 2 ? 3 : 0), y, 2, 1, '#5E6B8C');
-          if (K.has('kerb', 'box')) { K.figure('kerb', 46, 273, 'box', 0, false, 0.3); K.figure('kerb', 148, 274, 'box', 0, true, 0.28); }
-        }
+        // the heap: a moving blanket with two boxes (the cellar: an old canvas sheet), and what is still on it
+        if (done() < N && !s.finale) FLAT.blanket(F);
         for (let id = 0; id < N; id++) if (!placed(id) && !parked(id) && !mine(id) && !theirs(id)) piece(id);
+        if (LIGHT) darkness(t);                                                                     // the light out: dark over all but the two of them
         if (!s.finale) drawHeroes(true);                                                            // the two of them: under what they lift,
         for (let id = 0; id < N; id++) if (theirs(id)) piece(id);
         if (hold >= 0) piece(hold);
@@ -7412,7 +8844,7 @@
         for (const d of s.dust) { const a = 1 - (t - d.at) / 0.6; rect(d.x, d.y, 2, 2, `rgba(233,220,194,${a})`); }
         for (const r of s.rings) { const e = (t - r.at) / 0.4, rad = 2 + e * 7; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; rect(r.x + Math.cos(a) * rad, r.y + Math.sin(a) * rad, 1, 1, `rgba(255,248,231,${1 - e})`); } }
         if (showHint) hint(tip);
-        if (s.finale) visitors();
+        if (s.finale) (RESCUE ? freed() : visitors());
       },
     };
 
@@ -7430,6 +8862,37 @@
     // At the end Sami and Žofia come in at the door and are thrilled; the two of them cheer at the front. The visitors
     // stop just inside the door, clear of the armchair, and jump for joy: up in the air with their arms high, a rest on
     // the floor between the jumps.
+    // In the cellar, at the end the light turns warm, the door swings open and the one shut in walks out (`rescue`),
+    // holding what she found, until it flies into the bag (the thing's `after`); she is glad, and the two cheer at the front.
+    function cookbook(x, y) {                             // the thing in her hands: its picture, or a little red-and-white checked book
+      const id = sc.thing && sc.thing.id, sp = K.sprites.loot;
+      if (id && sp && sp.sizes && sp.sizes[id]) return thingAt(id, x, y, 10);
+      x = Math.round(x); y = Math.round(y); rect(x - 5, y - 4, 10, 8, '#7E1A22');
+      for (let j = 0; j < 6; j++) for (let i = 0; i < 8; i++) if ((i >> 1) % 2 === (j >> 1) % 2) rect(x - 4 + i, y - 3 + j, 1, 1, '#FFF8E7');
+      rect(x - 4, y + 3, 8, 1, '#E8DCC0');
+    }
+    function freed() {
+      const FREE = [152, 266];                            // where she stops, in front of her door
+      const u = s.t - s.finale, [x0, y0, x1, y1] = F.door, o = clamp(u / 0.3, 0, 1), gw = Math.round((x1 - x0 - 2) * o);
+      rect(x0 + 1, y0 + 1, gw, y1 - y0 - 1, '#2B1F1A');                                               // the door swings open
+      const lw = Math.max(2, x1 - x0 - 2 - gw); rect(x0 + 1 + gw, y0 + 1, lw, y1 - y0 - 1, '#8A5A2B'); rect(x0 + 1 + gw, y0 + 1, 1, y1 - y0 - 1, '#6E4522');
+      const walk = clamp((u - 0.3) / 1.2, 0, 1), there = walk >= 1, e = 1 - (1 - walk) * (1 - walk), hx = (x0 + x1) / 2;
+      const x = hx + (FREE[0] - hx) * e, y = y1 + (FREE[1] - y1) * e, after = ((sc.thing && sc.thing.after) || 1400) / 1000;
+      if (u > 0.3 && K.sprites[RESCUE]) {
+        const hop = u > after + 0.6 ? Math.round(Math.max(0, Math.sin(u * 6)) * 6) : there ? 0 : Math.round(Math.abs(Math.sin(u * 9)));
+        // her sheet faces right: turned round while she runs left out of the door, and once there, to the kids on the left
+        const flip = there ? x > 40 : FREE[0] < hx;
+        K.figure(RESCUE, x, y - hop, !there ? 'run' : u < after + 0.6 ? 'stand' : hop > 2 ? 'joy' : 'cheer', u * 0.8, flip, 0.4);   // out through the door, then turned to the kids
+        if (u < after) {                                                                                // the thing in her hands, until it flies into the bag:
+          const bx = x + (there ? -7 : -4), by = y - 22, fr = (sc.thing && sc.thing.from) || [bx, by];   // just before, she holds it up
+          const k = clamp((u - after + 0.4) / 0.3, 0, 1);                                               // where its flight starts (`from`)
+          cookbook(bx + (fr[0] - bx) * k, by + (fr[1] - by) * k);
+        }
+      }
+      if (u > 1.5 && !s.freeSaid && SAY.free) { s.freeSaid = true; say(forUs(SAY.free)); }
+      const kids = mateHere() ? [who, mate()] : [who];
+      kids.forEach((w, i) => { const hop = Math.round(Math.abs(Math.sin(u * 6 + i * 2)) * 6); K.hero(w, 40 + i * 30, 279 - hop, 'cheer', u, i === 1); });
+    }
     function visitors() {
       const u = s.t - s.finale, walk = clamp((u - 0.3) / 1.1, 0, 1), there = walk >= 1, e = 1 - (1 - walk) * (1 - walk);   // they slow down as they arrive
       (sc.cast || []).forEach((id, i) => {
@@ -7443,12 +8906,736 @@
     }
   }
 
+  // ---- Malování: a winter picture painted together on an easel (play 'paint', world.js `paint`) ----
+  // The picture is made in code from the shapes in world.js (Room.course.paint), for each layer: the colour its paint
+  // shows at every pixel, where paint sticks (its shape and 3 px round it, so nothing is spoiled by going over a line)
+  // and the cells the room counts. Paint is an amount per pixel (0 to 1000) that only ever grows, added up the same way
+  // in any order, so the same strokes make the same picture on both phones. Shown in quarters with an ordered dither,
+  // so it stays pixel art. The trees, the light in the window, the smoke and the snowflakes are drawn over it.
+  const PAINT = (() => {
+    const made = new WeakMap(), pics = new Map();
+    const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+    const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+    const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    const hash = (n) => { let h = Math.imul((n | 0) ^ 0x5bd1e995, 0x2c1b3c6d); h ^= h >>> 15; h = Math.imul(h, 0x297a2d39); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
+    const PENCIL = rgb('#6F6A66'), LINEN = rgb('#F3EDDF');
+    const fr = (c, x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); };
+    // Everything about one painting that never changes, worked out once (about 30 ms).
+    function geo(sc) {
+      const cfg = sc.paint; if (made.has(cfg)) return made.get(cfg);
+      const R = Room.course.paint(sc), { S, N, C, HOR } = R, NP = S * S, cb = cfg.cabin;
+      const mtn = new Int8Array(NP), lit = new Uint8Array(NP), cap = new Uint8Array(NP), lake = new Uint8Array(NP), cab = new Uint8Array(NP);
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const p = y * S + x, px = x + 0.5, py = y + 0.5, m = R.mountain(px, py);
+        mtn[p] = m; lit[p] = m >= 0 && R.lit(px, py, m) ? 1 : 0; cap[p] = R.cap(px, py) ? 1 : 0; lake[p] = py >= HOR && R.lake(px, py) ? 1 : 0;
+        cab[p] = R.inRect(px, py, cb.window) ? 4 : R.inRect(px, py, cb.door) ? 5 : R.inRect(px, py, cb.chimney) ? 3 : R.inPoly(px, py, cb.roof) ? 2 : R.inRect(px, py, cb.walls) ? 1 : 0;
+      }
+      const skyCol = (c, y) => { const t = Math.min(1, y / (HOR - 4)); return t < 0.58 ? mix(c[0], c[1], Math.pow(t / 0.58, 1.3)) : mix(c[1], c[2], (t - 0.58) / 0.42); };
+      const skyC = cfg.steps.find((st) => st.k === 'sky').colors.map(rgb);
+      // the colour a layer's paint shows at a pixel, and how much it covers what is under it; null: not this layer's
+      function field(k, c, x, y, p) {
+        if (k === 'sky') {
+          if (y >= HOR + 1) return null;
+          let v = skyCol(c, y);
+          for (const [cy, ph] of [[30, 0], [47, 2], [66, 4.5], [84, 1.3]]) {                         // thin clouds lit from below
+            const dy = Math.abs(y - cy - Math.sin(x * 0.045 + ph) * 3), w = clamp((Math.sin(x * 0.06 + ph * 1.7) + 0.2) / 0.9, 0, 1);
+            if (dy < 2.2 && w > 0) v = mix(v, mix(c[1], [255, 240, 230], 0.4), (1 - dy / 2.2) * 0.36 * w);
+          }
+          if (y < 34 && hash(p * 7 + 3) > 0.993) v = [236, 238, 250];                                 // the first stars
+          return [v, 1];
+        }
+        if (k === 'hills') {
+          const m = mtn[p]; if (m < 0) return null;
+          let v = lit[p] ? c[0] : c[1];
+          if (m === 0) v = mix(v, skyCol(skyC, y), 0.35);                                              // the far one, paler in the air
+          if (m === 2) v = mix(v, [40, 44, 70], 0.1);
+          v = mix(v, [201, 198, 222], clamp((y - (HOR - 34)) / 34, 0, 1) * 0.3);                        // misty at the foot
+          if (!lit[p] && (x * 3 + y * 2) % 13 === 0) v = mix(v, [40, 44, 70], 0.12);                  // lines in the rock
+          return [v, 1];
+        }
+        if (k === 'peaks') {
+          if (cap[p]) return [lit[p] ? c[0] : c[1], 1];
+          if (mtn[p] >= 0 && y >= HOR - 12 && y < HOR + 1) return [mix(c[0], c[1], 0.25), 0.12 + clamp((y - (HOR - 12)) / 12, 0, 1) * 0.73];   // the mist: thin above
+          return null;
+        }
+        if (k === 'snow') {
+          if (y < HOR - 1) return null;
+          if (lake[p]) {
+            const [lx, ly, lw, lh] = cfg.lake, e = ((x + 0.5 - lx) / lw) ** 2 + ((y + 0.5 - ly) / lh) ** 2, my = 2 * HOR - y - 1;
+            let v = c[0]; const q = my >= 0 && my < S ? my * S + x : -1;
+            if (q >= 0 && mtn[q] >= 0) v = mix(v, lit[q] ? [150, 160, 200] : [118, 128, 172], 0.45);   // the mountains mirrored in the ice
+            if (y % 3 === 0 && hash((y << 8) + (x >> 3)) > 0.6) v = mix(v, [235, 244, 250], 0.5);
+            if (e > 0.75) v = mix(v, [140, 165, 192], 0.45);                                             // its rim
+            return [v, 1];
+          }
+          let v = c[1];
+          const d = Math.sin(x * 0.07 + y * 0.21) + Math.sin(x * 0.15 - y * 0.09 + 1.7);
+          if (d > 0.9) v = mix(v, [196, 210, 230], Math.min(1, (d - 0.9) * 0.9) * 0.7);                 // blue shadows in the drifts
+          if (y < HOR + 4) v = mix(v, [214, 222, 236], 0.55);
+          const sx = cb.walls[0], sy = cb.walls[1] + cb.walls[3];
+          if (x >= sx - 9 && x < sx && y >= sy - 10 && y < sy + 2) v = mix(v, [190, 200, 222], 0.5);     // the cabin's shadow
+          return [v, 1];
+        }
+        if (k === 'cabin') {
+          const q = cab[p]; if (!q) return null;
+          if (q === 1) { let v = (y - cb.walls[1]) % 3 === 2 ? [107, 66, 38] : c[0]; if (x >= cb.walls[0] + cb.walls[2] / 2) v = mix(v, [176, 120, 72], 0.25); return [v, 1]; }   // logs
+          if (q === 2) return [!R.inPoly(x + 0.5, y + 1.5, cb.roof) ? [90, 58, 34] : x + 0.5 < cb.roof[1][0] ? [178, 192, 214] : [222, 230, 242], 1];   // snow on the roof, its wooden edge under it
+          if (q === 3) return [y < cb.chimney[1] + 1 ? [238, 242, 248] : [140, 75, 59], 1];
+          if (q === 4) return [[59, 47, 44], 1];
+          return [[90, 58, 34], 1];
+        }
+        return null;
+      }
+      // for the pencil lines: the parts of a layer's shape (a line is drawn where they meet, on the inner side)
+      const label = (k, p, y) => (k === 'sky' ? (y + 0.5 < HOR && mtn[p] < 0 ? 1 : 0) : k === 'hills' ? (mtn[p] >= 0 ? mtn[p] * 2 + 1 + lit[p] : 0)
+        : k === 'peaks' ? cap[p] : k === 'snow' ? (y + 0.5 >= HOR ? 1 + lake[p] : 0) : k === 'cabin' ? cab[p] : 0);
+      const edgeBits = new Uint16Array(NP), base = new Uint8ClampedArray(NP * 3);
+      for (let p = 0; p < NP; p++) { const n = (hash(p) - 0.5) * 7; for (let i = 0; i < 3; i++) base[p * 3 + i] = LINEN[i] + n; }   // the linen
+      const steps = cfg.steps.map((st, s) => {
+        const c = st.colors.map(rgb), F = new Uint8ClampedArray(NP * 3), A = new Uint8Array(NP), core = new Uint8Array(NP);
+        for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+          const p = y * S + x, f = field(st.k, c, x, y, p); if (!f) continue;
+          const b = BAYER[(y & 3) * 4 + (x & 3)];
+          for (let i = 0; i < 3; i++) F[p * 3 + i] = Math.floor(f[0][i] / 8 + b) * 8;
+          A[p] = Math.round(f[1] * 255); core[p] = 1;
+        }
+        let mask = core;                                                                               // and a little round it, with the colour next to it
+        for (let it = 0; it < (st.k === 'cabin' ? 2 : 3); it++) {
+          const next = mask.slice();
+          for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+            const p = y * S + x; if (mask[p]) continue;
+            for (const [dx, dy] of NB) {
+              const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= S || yy >= S) continue;
+              const q = yy * S + xx; if (!mask[q]) continue;
+              next[p] = 1; F[p * 3] = F[q * 3]; F[p * 3 + 1] = F[q * 3 + 1]; F[p * 3 + 2] = F[q * 3 + 2]; A[p] = A[q]; break;
+            }
+          }
+          mask = next;
+        }
+        const rs = R.steps[s], zone = new Uint8Array(N * N);                                            // whose cell it is with two: 1 Kendrick's, 2 Kellyn's
+        rs.cells.forEach((cell, i) => { zone[cell] = rs.who[i] === 'ken' ? 1 : 2; });
+        const edges = [], ezone = [];
+        for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+          const p = y * S + x, l = label(st.k, p, y); if (!l) continue;
+          const edge = NB.slice(0, 4).some(([dx, dy]) => { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= S || yy >= S) return false; const m = label(st.k, yy * S + xx, yy); return m !== l && (m === 0 || m < l); });
+          if (!edge) continue;
+          edgeBits[p] |= 1 << s; edges.push(p);
+          const ci = Math.floor(x / C), cj = Math.floor(y / C);
+          let z = zone[cj * N + ci];
+          for (const [dx, dy] of NB) { if (z) break; const i2 = ci + dx, j2 = cj + dy; if (i2 >= 0 && j2 >= 0 && i2 < N && j2 < N) z = zone[j2 * N + i2]; }
+          ezone.push(z);
+        }
+        // the colour on each kid's brush: the middle of their part
+        const pick = (w) => {
+          const list = rs.cells.filter((_, i) => !w || rs.who[i] === w), cell = list[list.length >> 1]; if (cell === undefined) return st.colors[0];
+          const p = (Math.floor(cell / N) * C + 2) * S + (cell % N) * C + 2; return `rgb(${F[p * 3]},${F[p * 3 + 1]},${F[p * 3 + 2]})`;
+        };
+        return { k: st.k, F, A, core, mask, zone, edges: Int32Array.from(edges), ezone: Uint8Array.from(ezone), paintable: core.some((v) => v), tip: { ken: pick('ken'), kel: pick('kel'), all: pick(null) } };
+      });
+      const g = { R, cfg, S, N, C, HOR, NP, steps, base, edgeBits };
+      made.set(cfg, g);
+      return g;
+    }
+    const layers = (g) => g.steps.map((st) => (st.paintable ? new Uint16Array(g.NP) : null));
+    // One dab of the brush at (cx, cy) on layer s, radius r: most paint in the middle, streaks of the bristles along the
+    // way it moves (ux, uy). Only where the layer's paint sticks, or (`inside`, rebuilt from cells) inside its lines.
+    function stamp(g, A, s, cx, cy, r, ux, uy, k, inside) {
+      const S = g.S, st = g.steps[s], M = inside ? st.core : st.mask, rr = r * r;
+      const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(S - 1, Math.floor(cx + r)), y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(S - 1, Math.floor(cy + r));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const ox = x + 0.5 - cx, oy = y + 0.5 - cy, d2 = ox * ox + oy * oy; if (d2 >= rr) continue;
+        const p = y * S + x; if (!M[p]) continue;
+        let f = 1 - d2 / rr;
+        if (ux || uy) f *= 0.7 + 0.6 * hash(Math.floor((oy * ux - ox * uy) * 1.4 + 64) * 31 + s);
+        const inc = Math.round(240 * k * f); if (inc > 0) { const v = A[p] + inc; A[p] = v > 1000 ? 1000 : v; }
+      }
+      return x1 >= x0 && y1 >= y0 ? [x0, y0, x1, y1] : null;
+    }
+    const grow = (a, b) => (!b ? a : !a ? b.slice() : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+    // A stroke through points (whole canvas pixels, [x0, y0, x1, y1, …]): a firm dab where it starts, then dabs every
+    // r/5 pixels along each piece. `from`: where the stroke was before these points.
+    function stroke(g, A, s, pts, r, from, start) {
+      let box = null, last = from, sp = Math.max(1, r / 5);
+      for (let i = 0; i + 1 < pts.length; i += 2) {
+        const x = pts[i], y = pts[i + 1];
+        if (!last || (start && i === 0)) box = grow(box, stamp(g, A, s, x, y, r, 0, 0, 2.5, false));
+        else {
+          const dx = x - last[0], dy = y - last[1], len = Math.sqrt(dx * dx + dy * dy);
+          if (len) { const n = Math.ceil(len / sp); for (let k = 1; k <= n; k++) box = grow(box, stamp(g, A, s, last[0] + (dx * k) / n, last[1] + (dy * k) / n, r, dx / len, dy / len, 1, false)); }
+        }
+        last = [x, y];
+      }
+      return { box, last };
+    }
+    const cellXY = (g, c) => [(c % g.N) * g.C + g.C / 2, Math.floor(c / g.N) * g.C + g.C / 2];
+    // Painted enough to count: the four pixels in the middle of the cell, on average.
+    const covered = (g, A, c) => { const S = g.S, x = (c % g.N) * g.C + 1, y = Math.floor(c / g.N) * g.C + 1, p = y * S + x; return A[p] + A[p + 1] + A[p + S] + A[p + S + 1] >= 1800; };
+    // A soft blob of paint on one cell, inside the lines (a cell the room has but this phone never saw painted).
+    const blob = (g, A, s, c) => { const [x, y] = cellXY(g, c); return stamp(g, A, s, x, y, 4.6, 0, 0, 5, true); };
+    // When a layer is done its paint settles into the bits of its shape no cell counts (behind the mountains, the edges);
+    // a layer done well (`full`: gold, `cfg.gold` of it painted) flows into the last bare spots too and looks finished.
+    function settle(g, A, s, full) {
+      const st = g.steps[s], S = g.S, N = g.N, C = g.C;
+      for (let p = 0; p < g.NP; p++) if (st.core[p] && (full || !st.zone[Math.floor(Math.floor(p / S) / C) * N + Math.floor((p % S) / C)])) A[p] = 1000;
+    }
+    const wellDone = (g, s, pct) => pct >= g.cfg.gold && g.R.steps[s].cells.length > 0;
+    // A layer painted back from the room's cells (a phone coming in, a reload, the painting kept in the save). In a
+    // finished layer a thin line or a speck left between strokes (most cells round it painted) gets a thin coat, as it had.
+    function fill(g, A, s, bits, done, full) {
+      const rs = g.R.steps[s], N = g.N;
+      rs.cells.forEach((c, i) => { if (bits[i]) blob(g, A, s, c); });
+      if (!done) return;
+      rs.cells.forEach((c, i) => {
+        if (bits[i]) return;
+        let n = 0; const ci = c % N, cj = Math.floor(c / N);
+        for (const [dx, dy] of NB) { const i2 = ci + dx, j2 = cj + dy; if (i2 < 0 || j2 < 0 || i2 >= N || j2 >= N) continue; const k = rs.at.get(j2 * N + i2); if (k !== undefined && bits[k]) n++; }
+        if (n >= 5) { const [x, y] = cellXY(g, c); stamp(g, A, s, x, y, 4.6, 0, 0, 1.8, true); }
+      });
+      settle(g, A, s, full !== undefined ? full : wellDone(g, s, bits.reduce((a, b) => a + b, 0) / Math.max(1, bits.length)));
+    }
+    // The picture as pixels into `out` (RGBA) for x0..x1, y0..y1: the linen, every layer by how much paint it has
+    // (in quarters, dithered), the pencil lines of the layers still to paint (`pencil`: from that layer on), and a light
+    // tint of the kid's colour on the cells of their part of layer `cur` not painted yet (`tint`: 1 Kendrick's,
+    // 2 Kellyn's, 3 all, in the colour `tintC`).
+    function compose(g, out, L, o, x0 = 0, y0 = 0, x1 = g.S - 1, y1 = g.S - 1) {
+      const { S, N, C, steps, base, edgeBits } = g, n = steps.length, pen = o.pencil === undefined ? -1 : o.pencil, cur = o.cur, tint = o.tint ? rgb(o.tintC) : null;
+      const Z = tint && steps[cur] ? steps[cur].zone : null, TL = Z && L[cur];
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const p = y * S + x, b = BAYER[(y & 3) * 4 + (x & 3)];
+        let r = base[p * 3], gg = base[p * 3 + 1], bb = base[p * 3 + 2];
+        for (let s = 0; s < n; s++) {
+          const A = L[s], a = A ? A[p] : 0; if (!a) continue;
+          const st = steps[s], q = (Math.min(4, Math.floor(a * 0.004 + b)) * 0.25 * st.A[p]) / 255; if (!q) continue;
+          r += (st.F[p * 3] - r) * q; gg += (st.F[p * 3 + 1] - gg) * q; bb += (st.F[p * 3 + 2] - bb) * q;
+        }
+        if (TL && ((x + y) & 1) === 0 && TL[p] < 450) { const z = Z[Math.floor(y / C) * N + Math.floor(x / C)]; if (z & o.tint) { r += (tint[0] - r) * 0.22; gg += (tint[1] - gg) * 0.22; bb += (tint[2] - bb) * 0.22; } }
+        if (pen >= 0 && edgeBits[p] >> pen) { r += (PENCIL[0] - r) * 0.4; gg += (PENCIL[1] - gg) * 0.4; bb += (PENCIL[2] - bb) * 0.4; }
+        const i = p * 4; out[i] = r; out[i + 1] = gg; out[i + 2] = bb; out[i + 3] = 255;
+      }
+    }
+    // A tree with its foot at (x, y) on the canvas (drawn at ox, oy): tiers of dark green with snow on them, smaller
+    // further back; `n` of its 4 tiers grown.
+    const treeH = (g, y) => 10 + (y - g.HOR) * 0.45;
+    function tree(c, g, ox, oy, x, y, n) {
+      const h = treeH(g, y), X = Math.round(ox + x), Y = Math.round(oy + y);
+      fr(c, X - 1, Y - 3, 2, 3, '#5A3A22');
+      for (let t = 0; t < n; t++) {
+        const w = h * 0.36 * (1 - t * 0.17), th = Math.max(3, Math.round(h * 0.3)), by = Math.round(Y - 3 - t * h * 0.19);
+        for (let r = 0; r < th; r++) {
+          const half = Math.max(1, Math.round((w * (r + 1)) / th)), yy = by - th + r;
+          fr(c, X - half, yy, half, 1, '#2E4A3A'); fr(c, X, yy, half + 1, 1, '#3F6B4F');
+          if (r === 0) fr(c, X - 1, yy, 2, 1, '#EEF2F8');
+          else if (r === 1) fr(c, X - 1, yy, 3, 1, '#DCE4EE');
+          else if (r === th - 1 && half > 2) { fr(c, X + Math.round(half * 0.3), yy, 2, 1, '#E4EAF2'); fr(c, X - Math.round(half * 0.7), yy, 2, 1, '#B9C6D6'); }   // a little snow on its branches
+        }
+      }
+    }
+    // The light in the window, smoke from the chimney, snowflakes in the sky (`e`: { lit, smoke, flakes }), at time t.
+    function extras(c, g, ox, oy, e, t) {
+      const cb = g.cfg.cabin, [wx, wy, ww, wh] = cb.window;
+      if (e.lit) {
+        fr(c, ox + wx - 2, oy + wy - 2, ww + 4, wh + 4, 'rgba(255,214,122,0.3)');
+        fr(c, ox + wx - 1, oy + cb.walls[1] + cb.walls[3] + 1, ww + 2, 2, 'rgba(255,214,122,0.35)');      // its light on the snow
+        fr(c, ox + wx, oy + wy, ww, wh, '#FFD27A'); fr(c, ox + wx + ww / 2 - 0.5, oy + wy, 1, wh, '#7A4A2A'); fr(c, ox + wx, oy + wy + wh / 2 - 0.5, ww, 1, '#7A4A2A');
+      }
+      if (e.smoke) {
+        const [hx, hy, hw] = cb.chimney;
+        for (let k = 0; k < 5; k++) {
+          const u = (t * 0.35 + k / 5) % 1, x = ox + hx + hw / 2 - u * 14 + Math.sin(u * 6 + k) * 1.5, y = oy + hy - 1 - u * 22, sz = Math.round(2 + u * 3);
+          fr(c, x - sz / 2, y - sz / 2, sz, sz, `rgba(138,146,168,${(0.8 * (1 - u)).toFixed(2)})`); fr(c, x - sz / 2, y - sz / 2, sz - 1, 1, `rgba(236,238,244,${(0.7 * (1 - u)).toFixed(2)})`);
+        }
+      }
+      (e.flakes || []).forEach(([x, y], k) => {
+        const X = ox + x, Y = oy + y + Math.round(Math.sin(t * 1.5 + k) * 0.6), tw = Math.sin(t * 3 + k * 1.7) > 0.6;
+        fr(c, X - 1, Y, 3, 1, '#FFFFFF'); fr(c, X, Y - 1, 1, 3, '#FFFFFF');
+        if (tw) { fr(c, X - 2, Y, 1, 1, 'rgba(255,255,255,0.6)'); fr(c, X + 2, Y, 1, 1, 'rgba(255,255,255,0.6)'); fr(c, X, Y - 2, 1, 1, 'rgba(255,255,255,0.6)'); fr(c, X, Y + 2, 1, 1, 'rgba(255,255,255,0.6)'); }
+      });
+    }
+    // Where trees and snowflakes go on the picture shown when none has been painted yet.
+    function plain(g) {
+      const trees = [];
+      for (const [x, y] of [[8, 120], [24, 150], [10, 140], [40, 164], [62, 172], [82, 152], [104, 166], [110, 146], [172, 118], [170, 152]]) if (g.R.treeOk(x, y, trees)) trees.push({ x, y, n: 4 });
+      return { done: null, trees, lit: 1, smoke: 1, flakes: [[20, 14], [62, 24], [100, 10], [150, 30], [80, 36], [130, 16]] };
+    }
+    // The finished painting as a little canvas of its own: from a painting kept in the save, or (none) the whole picture.
+    function picture(sc, rec) {
+      const key = rec ? `p${rec.at}:${rec.done.join('').length}:${rec.trees.length}` : 'plain'; if (pics.has(key)) return pics.get(key);
+      const g = geo(sc), L = layers(g), e = rec ? { trees: rec.trees.map(([x, y, n]) => ({ x, y, n })), lit: rec.lit, smoke: rec.smoke, flakes: rec.flakes } : plain(g);
+      g.steps.forEach((st, s) => { if (!st.paintable) return; const n = g.R.steps[s].cells.length; fill(g, L[s], s, rec ? Room.course.unhex(rec.done[s], n) : new Uint8Array(n).fill(1), true); });
+      const cv = document.createElement('canvas'); cv.width = cv.height = g.S;
+      const c = cv.getContext('2d'), im = c.createImageData(g.S, g.S);
+      compose(g, im.data, L, {}); c.putImageData(im, 0, 0);
+      e.trees.slice().sort((a, b) => a.y - b.y).forEach((t) => tree(c, g, 0, 0, t.x, t.y, t.n));
+      extras(c, g, 0, 0, e, 0.4);
+      pics.set(key, cv);
+      return cv;
+    }
+    // A canvas made smaller in halves, smoothly, then to `w` across (for hanging it on a wall).
+    function shrink(src, w) {
+      let cur = src;
+      while (cur.width / 2 >= w * 1.5) { const c2 = document.createElement('canvas'); c2.width = c2.height = Math.round(cur.width / 2); const x = c2.getContext('2d'); x.imageSmoothingEnabled = true; x.drawImage(cur, 0, 0, c2.width, c2.height); cur = c2; }
+      const out = document.createElement('canvas'); out.width = out.height = w; const x = out.getContext('2d'); x.imageSmoothingEnabled = true; x.drawImage(cur, 0, 0, w, w);
+      return out;
+    }
+    function small(sc, rec, w) {
+      const key = `s${w}:${rec ? `${rec.at}:${rec.done.join('').length}:${rec.trees.length}` : 'plain'}`;
+      if (!pics.has(key)) pics.set(key, shrink(picture(sc, rec), w));
+      return pics.get(key);
+    }
+    // The pencil sketch on its own, small: for the easel while the story is told.
+    function sketch(sc, w) {
+      const key = `k${w}`; if (pics.has(key)) return pics.get(key);
+      const g = geo(sc), cv = document.createElement('canvas'); cv.width = cv.height = g.S;
+      const c = cv.getContext('2d'), im = c.createImageData(g.S, g.S); compose(g, im.data, [], { pencil: 0 }); c.putImageData(im, 0, 0);
+      pics.set(key, shrink(cv, w));
+      return pics.get(key);
+    }
+    // A wooden easel with a canvas of w x w at (x, y), its legs down to `floor`; `pic` on it.
+    function easel(x, y, w, floor, pic) {
+      const mid = x + w / 2;
+      rect(mid - 1, y + w, 3, floor - 12 - y - w, '#5E3C22');                                        // the back leg
+      for (const [a, b] of [[x + 4, x - 4], [x + w - 5, x + w + 3]]) for (let yy = y + w; yy < floor; yy++) rect(a + ((b - a) * (yy - y - w)) / (floor - y - w), yy, 3, 1, '#7A4E2C');
+      rect(x - 3, y - 3, w + 6, w + 6, '#7A4E2C'); rect(x - 3, y - 3, w + 6, 1, '#A87A4C'); rect(x - 2, y - 2, w + 4, w + 4, '#5E3C22');
+      rect(x - 6, y + w + 1, w + 12, 3, '#8A5A34'); rect(x - 6, y + w + 1, w + 12, 1, '#B08458'); rect(x - 6, y + w + 4, w + 12, 1, '#4A2E1A');   // the ledge
+      rect(mid - 2, y - 8, 4, 6, '#7A4E2C');                                                          // the clamp on top
+      if (pic) ctx.drawImage(pic, x, y, w, w); else rect(x, y, w, w, '#F3EDDF');
+    }
+    return { geo, layers, stamp, stroke, covered, blob, settle, wellDone, fill, compose, tree, treeH, extras, picture, small, sketch, easel, cellXY, fr };
+  })();
+
+  // The level: the canvas on the easel fills the screen, the palette on a stool and the two of them with their brushes
+  // below. Six layers, one after the other: drag to paint (each kid's part of the layer tinted in their colour, its
+  // outline glowing), tap trees onto the snow and tap them to grow, tap the window, the chimney and the sky at the
+  // end. A layer is done with Hotovo (both of them) once enough of it is painted, or by itself when nearly all is.
+  // No clock, nothing to lose. What one paints shows on the other phone stroke by stroke (`fx` 'st'); the cells go to
+  // the room (`ev` 'cells'), which keeps count, and any cell this phone never saw painted is painted in from there.
+  function Paint(sc, place, sn) {
+    const who = me(), cfg = sc.paint, g = PAINT.geo(sc), R = g.R, S = g.S, N = g.N, [OX, OY] = cfg.canvas, NS = cfg.steps.length, COL = FLAT.COL;
+    const L = PAINT.layers(g), cv = document.createElement('canvas'); cv.width = cv.height = S;
+    const cvx = cv.getContext('2d'), img = cvx.createImageData(S, S);
+    let live = sn, own = new Uint8Array(0), sentAt = new Float64Array(0), roomBits = new Uint8Array(0), roomFor = '';
+    const s = { t: 0, over: false, endAt: 0, endShown: false, step: -1, stroke: null, pts: [], start: false, fxK: 0, fxR: 6, fxAt: 0, flushAt: 0, repairAt: 0, seen: new Map(), dirty: null, full: true, look: '',
+      idleAt: 0, hint: null, hintFor: '', tipFor: -1, tipAt: 0, firstAt: -1, sayAt: -99, said: '', encAt: 0, enc: 0, mixed: false, sparks: [], sparkAt: -9,
+      mate: { last: null, at: -9, r: 6 }, paintingAt: -9, pend: [], grow: {}, lit: false, smoke: false, flakes: [], dry: null, rings: [], planted: false, html: '', hud: '' };
+    const two = () => !!live.two && mateHere();
+    const stepCfg = () => cfg.steps[live.step];
+    const brushR = () => { const st = stepCfg(); return st && st.r ? st.r[live.two ? (who === 'kel' ? 0 : 1) : 2] : 6; };
+    const tipOf = (st) => st.tip[live.two ? (who === 'ken' ? 0 : 1) : 2];
+    const myZone = () => (two() ? (who === 'ken' ? 1 : 2) : 3);
+    const view = stage('<span class="dots"></span><span class="pname"></span><span class="meter"><i></i></span>', '');
+    view.tip.classList.add('paint');
+    const dots = view.hud.querySelector('.dots'), pname = view.hud.querySelector('.pname'), meter = view.hud.querySelector('.meter'), bar = meter.querySelector('i');
+    dots.innerHTML = cfg.steps.map(() => '<i></i>').join('');
+    const keys = pad([{ id: 'done', label: 'Hotovo ✓', side: 'right', big: true, hidden: true, press: hotovo }]);
+    const tip = (html) => { if (s.html !== html) { s.html = html; view.tip.innerHTML = html; } };
+    const say = (text, mood) => { s.said = (mood !== undefined ? face('monika', mood) : '') + esc(text); s.sayAt = s.t; };
+    const bare = (k, i) => !roomBits[i] && !PAINT.covered(g, L[k], R.steps[k].cells[i]);
+    const dirty = (box) => { if (box) s.dirty = !s.dirty ? box.slice() : [Math.min(s.dirty[0], box[0]), Math.min(s.dirty[1], box[1]), Math.max(s.dirty[2], box[2]), Math.max(s.dirty[3], box[3])]; };
+    const room = () => Room.course.paintStep(sc, live);
+    const unhexOf = (() => { const memo = new Map(); return (k, h) => { const key = `${k}:${h}`; if (!memo.has(key)) { if (memo.size > 40) memo.clear(); memo.set(key, Room.course.unhex(h, R.steps[k].cells.length)); } return memo.get(key); }; })();
+
+    // ---- the painting on this phone, from the room ----
+    function rebuild() {
+      L.forEach((A, k) => {
+        if (!A) return; A.fill(0);
+        if (k < live.step) PAINT.fill(g, A, k, unhexOf(k, live.done[k] || ''), true, PAINT.wellDone(g, k, live.pct[k] || 0));
+        else if (k === live.step) PAINT.fill(g, A, k, unhexOf(k, live.cov || ''), false);
+      });
+      s.full = true;
+    }
+    function newStep() {
+      const n = R.steps[live.step] ? R.steps[live.step].cells.length : 0;
+      own = new Uint8Array(n); sentAt = new Float64Array(n).fill(-99); roomFor = ''; roomBits = new Uint8Array(n);
+      s.firstAt = -1; s.idleAt = s.t; s.hint = null; s.sparks = []; s.planted = false; s.full = true;
+    }
+    function readRoom() {
+      if (roomFor === live.cov && roomBits.length === (R.steps[live.step] ? R.steps[live.step].cells.length : 0)) return;
+      roomFor = live.cov; roomBits = R.steps[live.step] ? unhexOf(live.step, live.cov || '') : new Uint8Array(0);
+    }
+    // cells the room counts but this phone never saw painted (a stroke lost on the way, a phone that came in late):
+    // after a moment, painted in from there
+    function repair() {
+      for (let k = 0; k <= Math.min(live.step, NS - 1); k++) {
+        const A = L[k]; if (!A) continue;
+        const bits = k < live.step ? unhexOf(k, live.done[k] || '') : roomBits, cells = R.steps[k].cells;
+        for (let i = 0; i < cells.length; i++) {
+          if (!bits[i] || PAINT.covered(g, A, cells[i])) continue;
+          const key = k * 4096 + i, at = s.seen.get(key);
+          if (at === undefined) s.seen.set(key, s.t);
+          else if (s.t - at > 1.5) { dirty(PAINT.blob(g, A, k, cells[i])); s.seen.delete(key); if (k !== live.step) s.full = true; }
+        }
+      }
+    }
+    // the cells of this layer my own strokes have covered, and those the room has not got yet go to it (again after
+    // 3 s if the room still has not got them), at most 150 in a message
+    function mine(box, k) {
+      if (!box || k !== live.step || !L[k]) return;
+      const at = R.steps[k].at, A = L[k];
+      for (let j = Math.floor(box[1] / g.C); j <= Math.floor(box[3] / g.C); j++) for (let i = Math.floor(box[0] / g.C); i <= Math.floor(box[2] / g.C); i++) {
+        const c = j * N + i, n = at.get(c); if (n !== undefined && !own[n] && PAINT.covered(g, A, c)) own[n] = 1;
+      }
+    }
+    function flush(now) {
+      if (!own.length || s.over || live.phase !== 'play') return;
+      if (!now && Net.now() - s.flushAt < 400) return;
+      s.flushAt = Net.now(); readRoom();
+      const cells = R.steps[live.step].cells, out = [];
+      for (let i = 0; i < own.length && out.length < 150; i++) if (own[i] && !roomBits[i] && s.t - sentAt[i] > 3) { out.push(cells[i]); sentAt[i] = s.t; }
+      if (out.length) Net.send({ type: 'ev', e: 'cells', l: live.step, c: out });
+    }
+    // my stroke to the other phone, a few points at a time; each piece starts from the point the last one ended at (or,
+    // `s`, is the start of a stroke), so it is painted the same whatever order the pieces arrive in
+    function sendFx() {
+      if (!s.pts.length || (!s.start && s.pts.length <= 2)) return;
+      if (mateHere()) Net.send({ type: 'fx', k: 'st', l: s.fxK, r: s.fxR, ...(s.start ? { s: 1 } : {}), p: s.pts });
+      s.pts = s.pts.slice(-2); s.start = false; s.fxAt = Net.now();
+    }
+
+    // ---- what the fingers do ----
+    const inCanvas = (x, y, m = 0) => x >= OX - m && x < OX + S + m && y >= OY - m && y < OY + S + m;
+    const open = () => !s.over && live.phase === 'play' && !live.paused && Net.now() >= live.stepAt && !!stepCfg();
+    function target(cx, cy) {                                                                        // the cabin layer: what a tap there is for
+      const cb = cfg.cabin, [wx, wy, ww, wh] = cb.window, [hx, hy, hw] = cb.chimney;
+      if (cx >= wx - 4 && cx < wx + ww + 4 && cy >= wy - 4 && cy < wy + wh + 4) return 'window';
+      if (cx >= hx - 4 && cx < hx + hw + 4 && cy >= hy - 6 && cy < hy + 4) return 'chimney';
+      if (cy < g.HOR - 6) return 'sky';
+      return null;
+    }
+    function treesNow() {                                                                           // the room's, with my own not answered yet
+      const list = live.trees.map((t) => ({ id: t.id, x: t.x, y: t.y, n: Math.max(t.n, s.grow[t.id] && s.t - s.grow[t.id].at < 3 ? s.grow[t.id].n : 0) }));
+      for (const p of s.pend) if (s.t - p.at < 3 && !live.trees.some((t) => Math.abs(t.x - p.x) <= 1 && Math.abs(t.y - p.y) <= 1)) list.push({ id: -1, x: p.x, y: p.y, n: 1 });
+      return list;
+    }
+    const flakesNow = () => [...live.flakes, ...s.flakes.filter((f) => s.t - f.at < 3 && !live.flakes.some((q) => q[0] === f.x && q[1] === f.y)).map((f) => [f.x, f.y])];
+    function treeTap(cx, cy) {
+      const list = treesNow();
+      const tall = (t) => { const h = PAINT.treeH(g, t.y); return 3 + (t.n - 1) * h * 0.19 + Math.max(3, Math.round(h * 0.3)); };   // as grown so far
+      const hit = list.filter((t) => Math.abs(cx - t.x) <= 6 && cy <= t.y + 3 && cy >= t.y - tall(t) - 2).sort((a, b) => b.y - a.y)[0];   // the one in front
+      if (hit) {
+        if (hit.id < 0) return;
+        if (hit.n >= 4) { say('Ten už je velký. Zasaď další!'); return beep(330); }
+        s.grow[hit.id] = { n: hit.n + 1, at: s.t }; Net.send({ type: 'ev', e: 'grow', l: live.step, id: hit.id }); return beep(660 + hit.n * 110);
+      }
+      const x = Math.round(cx), y = Math.round(clamp(cy + 3, cfg.trees.band[0], cfg.trees.band[1])), [lx, ly, lw, lh] = cfg.lake, cb = cfg.cabin;
+      s.rings.push({ x: OX + cx, y: OY + cy, at: s.t });
+      if (cy < g.HOR - 4) { say('Stromečky rostou na sněhu.'); return beep(220); }
+      if (list.length >= cfg.trees.most) { say('Víc stromečků se už nevejde.'); return beep(220); }
+      if (!R.treeOk(x, y, list)) {
+        const ice = ((x - lx) / (lw + 4)) ** 2 + ((y - ly) / (lh + 3)) ** 2 <= 1, home = x >= cb.roof[0][0] - 4 && x < cb.roof[2][0] + 4 && y >= cb.roof[1][1] - 4 && y < cb.walls[1] + cb.walls[3] + 4;
+        say(ice ? 'Na led ne. Na sníh!' : home ? 'Kousek dál od chaloupky.' : 'Kousek dál od stromečku.'); return beep(220);
+      }
+      s.pend.push({ x, y, at: s.t }); Net.send({ type: 'ev', e: 'plant', l: live.step, x, y }); beep(523, 659);
+      if (!s.planted) { s.planted = true; say('Klepej na stromek, ať vyroste.'); }
+    }
+    function cabinTap(cx, cy) {
+      const tg = target(cx, cy); if (!tg) return;
+      if (tg === 'window') { if (live.lit || s.lit) return; s.lit = true; Net.send({ type: 'ev', e: 'lit', l: live.step }); return beep(880, 1175); }
+      if (tg === 'chimney') { if (live.smoke || s.smoke) return; s.smoke = true; Net.send({ type: 'ev', e: 'smoke', l: live.step }); return beep(440, 523); }
+      const x = Math.round(cx), y = Math.round(cy), all = flakesNow();
+      if (x < 2 || x >= S - 2 || y < 2) return;
+      if (all.length >= 16) { say('Sněhu už je dost.'); return beep(330); }
+      if (all.some((f) => Math.abs(f[0] - x) < 4 && Math.abs(f[1] - y) < 4)) return;
+      s.flakes.push({ x, y, at: s.t }); Net.send({ type: 'ev', e: 'flake', l: live.step, x, y }); beep(1320);
+    }
+    function hotovo() {
+      if (s.over || !open() || !room().enough) return;
+      flush(true); Net.send({ type: 'ev', e: 'next', l: live.step }); beep(520, 660);
+    }
+
+    // ---- drawing ----
+    function draft() {                                                                                // the picture's pixels, where they changed
+      const tint = live.phase === 'play' && !s.over && L[live.step] ? myZone() : 0, look = `${live.step} ${tint} ${who}`;
+      if (look !== s.look) { s.look = look; s.full = true; }
+      const box = s.full ? [0, 0, S - 1, S - 1] : s.dirty; if (!box) return;
+      PAINT.compose(g, img.data, L, { pencil: s.over ? -1 : live.step, cur: live.step, tint, tintC: COL[who] }, box[0], box[1], box[2], box[3]);
+      cvx.putImageData(img, 0, 0, box[0], box[1], box[2] - box[0] + 1, box[3] - box[1] + 1);
+      s.full = false; s.dirty = null;
+    }
+    function outline() {                                                                              // the layer being painted: its lines glow, mine moving
+      const st = g.steps[live.step]; if (!st || s.over || Net.now() < live.stepAt) return;
+      const E = st.edges, Z = st.ezone, mz = myZone(), ph = Math.floor(s.t * 6);
+      ctx.fillStyle = COL[who];
+      for (let i = 0; i < E.length; i++) { const z = Z[i]; if (z && !(z & mz)) continue; const x = E[i] % S, y = (E[i] / S) | 0; if (((x + y + ph) >> 2) & 1) ctx.fillRect(OX + x, OY + y, 1, 1); }
+      if (mz !== 3) {
+        ctx.globalAlpha = 0.5; ctx.fillStyle = COL[mate()];
+        for (let i = 0; i < E.length; i++) { const z = Z[i]; if (!z || z & mz) continue; const x = E[i] % S, y = (E[i] / S) | 0; if (((x + y) >> 2) & 1) ctx.fillRect(OX + x, OY + y, 1, 1); }
+        ctx.globalAlpha = 1;
+      }
+    }
+    function ring(x, y, r, col, a) {
+      ctx.globalAlpha = a; ctx.fillStyle = col;
+      const n = Math.max(12, Math.round(r * 4));
+      for (let k = 0; k < n; k++) { const u = (k / n) * Math.PI * 2; ctx.fillRect(Math.round(x + Math.cos(u) * r), Math.round(y + Math.sin(u) * r), 1, 1); }
+      ctx.globalAlpha = 1;
+    }
+    function hand(x, y) { bits(HAND, Math.round(x) - 3, Math.round(y), '#FFF8E7'); }
+    // with nothing done for a while: the hand shows where (the biggest bare patch of my part, a spot for a tree, the
+    // window or the chimney)
+    function findHint() {
+      const st = stepCfg(), k = live.step; if (!st) return null;
+      const cb = cfg.cabin, taps = () => (!live.lit && !s.lit ? { x: cb.window[0] + 3, y: cb.window[1] + 3, tap: true } : !live.smoke && !s.smoke ? { x: cb.chimney[0] + 2, y: cb.chimney[1] + 1, tap: true } : null);
+      if (st.k === 'trees') {
+        const list = treesNow(), young = list.find((t) => t.id >= 0 && t.n < 4); if (young) return { x: young.x, y: young.y - 4, tap: true };
+        for (const [x, y] of [[8, 120], [24, 150], [10, 140], [40, 164], [62, 172], [82, 152], [104, 166], [110, 146], [172, 118], [170, 152]]) if (R.treeOk(x, y, list)) return { x, y: y - 3, tap: true };
+        return null;
+      }
+      if (st.k === 'cabin' && (!live.two || who === 'kel') && taps()) return taps();
+      if (!L[k]) return null;
+      readRoom();
+      const rs = R.steps[k], mz = myZone(), counts = new Map();
+      let best = null, most = 0;
+      rs.cells.forEach((c, i) => { if ((rs.who[i] === 'ken' ? 1 : 2) & mz && bare(k, i)) counts.set(c, i); });
+      if (!counts.size && st.k === 'cabin' && taps()) return taps();                                 // Kendrick's walls done, and Kellyn has not tapped yet
+      if (!counts.size) rs.cells.forEach((c, i) => { if (bare(k, i)) counts.set(c, i); });
+      for (const c of counts.keys()) {
+        let n = 0; const ci = c % N, cj = Math.floor(c / N);
+        for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) if (counts.has((cj + dj) * N + ci + di) && ci + di >= 0 && ci + di < N) n++;
+        if (n > most) { most = n; best = c; }
+      }
+      if (best === null) return null;
+      const [x, y] = PAINT.cellXY(g, best); return { x, y, tap: false };
+    }
+    function kids() {
+      const list = two() ? ['ken', 'kel'] : [who];
+      const st = g.steps[Math.min(live.step, NS - 1)];
+      for (const w of list) {
+        const left = w === 'ken', x = left ? 34 : 158, flip = !left, mineK = w === who;
+        if (s.over && s.t - s.endAt > 0.4) { const hop = Math.round(Math.abs(Math.sin(s.t * 6 + (left ? 0 : 2))) * 6); K.hero(w, x, 284 - hop, 'cheer', s.t, flip); continue; }
+        const busy = mineK ? s.t - s.paintingAt < 0.35 : s.t - s.mate.at < 0.35, f = Math.floor(s.t * 7) % 2;
+        const pose = busy ? 'point' : 'stand';
+        K.hero(w, x, 284, pose, busy ? K.frame(f) : K.loop(s.t + (left ? 0 : 0.4), 1.5), flip);
+        const h = K.hand(w, pose, busy ? f : 0, flip), hx = Math.round(x + h.x), hy = Math.round(284 + h.y), d = flip ? -1 : 1;
+        for (let k = 0; k < 8; k++) rect(hx + Math.round(d * k * 0.6), hy - k, 1, 1, '#8A5A34');            // the brush, its tip in the colour of my part
+        rect(hx + Math.round(d * 4.8) - 1, hy - 10, 3, 3, INK);
+        rect(hx + Math.round(d * 4.8), hy - 9, 1, 1, st ? st.tip[live.two ? w : 'all'] : '#FFFFFF');
+      }
+    }
+    function palette() {                                                                              // the palette on a stool, the layer's colours on it
+      rect(80, 254, 32, 3, '#7A4E2C'); rect(80, 254, 32, 1, '#A87A4C'); rect(83, 257, 3, 27, '#5E3C22'); rect(106, 257, 3, 27, '#5E3C22'); rect(94, 257, 3, 22, '#4A2E1A');
+      for (let j = 0; j < 12; j++) { const hw = Math.round(17 * Math.sqrt(1 - ((j - 5.5) / 6) ** 2)); rect(96 - hw - 1, 241 + j, hw * 2 + 2, 1, INK); rect(96 - hw, 241 + j, hw * 2, 1, '#D8B27A'); }
+      rect(103, 249, 3, 2, '#B08458');
+      const st = cfg.steps[Math.min(live.step, NS - 1)], mz = g.steps[Math.min(live.step, NS - 1)].tip[live.two ? who : 'all'];
+      st.colors.forEach((c, i) => {
+        const x = 84 + i * 8, y = 244 + (i % 2) * 3;
+        rect(x - 1, y - 1, 7, 6, INK); rect(x, y, 5, 4, c); rect(x + 1, y, 2, 1, 'rgba(255,255,255,0.5)');
+      });
+      rect(84 + st.colors.length * 8, 245, 6, 5, INK); rect(85 + st.colors.length * 8, 246, 4, 3, mz);       // my own mix
+    }
+    function signature() { const K2 = ['#..#', '#.#.', '##..', '#.#.', '#..#']; bits(K2, OX + 153, OY + 167, INK); rect(OX + 158, OY + 169, 1, 1, INK); bits(K2, OX + 160, OY + 167, INK); }
+
+    rebuild(); s.step = live.step; newStep(); readRoom();
+    if (live.resumed) say('Pokračujeme, kde jste skončili.', 3);
+
+    return {
+      sync(sn2) {
+        live = sn2;
+        if (live.step !== s.step) {
+          const was = s.step;
+          if (was >= 0 && live.step > was) {
+            for (let k = was; k < live.step && k < NS; k++) if (L[k]) { if (k > was) PAINT.fill(g, L[k], k, unhexOf(k, live.done[k] || ''), false); PAINT.settle(g, L[k], k, PAINT.wellDone(g, k, live.pct[k] || 0)); }
+            if (s.stroke) { sendFx(); s.stroke = null; }
+            const gold = !!live.gold[was];
+            s.dry = { at: s.t, k: was }; cheer(gold ? 'Zlatá tečka!' : 'Krásně!'); beep(...(gold ? [784, 988, 1319] : [523, 659, 784]));
+          } else rebuild();
+          s.step = live.step; newStep();
+        }
+        readRoom();
+        s.pend = s.pend.filter((p) => s.t - p.at < 3 && !live.trees.some((t) => Math.abs(t.x - p.x) <= 1 && Math.abs(t.y - p.y) <= 1));
+      },
+      over() {
+        if (s.over) return;
+        s.over = true; s.endAt = s.t; s.stroke = null; keys.show('done', false); s.full = true;
+        for (let k = 0; k < NS; k++) if (L[k] && k < live.done.length) PAINT.settle(g, L[k], k, PAINT.wellDone(g, k, live.pct[k] || 0));
+        beep(523, 659, 784, 1047);
+      },
+      fx(m) {
+        if (m.k !== 'st' || !Array.isArray(m.p)) return;
+        const k = m.l | 0; if (!L[k]) return;
+        const pts = m.p.slice(0, 80).map((v) => Math.round(+v) || 0), r = clamp(+m.r || 6, 2, 14); if (pts.length < 2) return;
+        const res = m.s ? PAINT.stroke(g, L[k], k, pts, r, null, true) : PAINT.stroke(g, L[k], k, pts.slice(2), r, [pts[0], pts[1]], false);
+        s.mate.last = res.last; s.mate.at = s.t; s.mate.r = r; dirty(res.box);
+        if (!s.mixed && res.box && k === live.step && two()) {                                       // our colours met
+          const at = R.steps[k].at;
+          for (let j = Math.floor(res.box[1] / g.C); j <= Math.floor(res.box[3] / g.C) && !s.mixed; j++) for (let i = Math.floor(res.box[0] / g.C); i <= Math.floor(res.box[2] / g.C); i++) { const n = at.get(j * N + i); if (n !== undefined && own[n]) { s.mixed = true; say('Vaše barvy se potkaly a smíchaly!', 3); break; } }
+        }
+      },
+      down(x, y, id) {
+        if (s.stroke || !open() || !L[live.step] || !inCanvas(x, y, 4)) return;
+        const cx = Math.round(clamp(x - OX, 0, S - 1)), cy = Math.round(clamp(y - OY, 0, S - 1));
+        if (stepCfg().k === 'cabin' && target(cx, cy) === 'sky') return;                              // a snowflake (a stroke may start on the window or the chimney: a tap there still lights it)
+        const k = live.step, r = brushR(), res = PAINT.stroke(g, L[k], k, [cx, cy], r, null, true);
+        s.stroke = { id, last: res.last, k, r }; s.pts = [cx, cy]; s.start = true; s.fxK = k; s.fxR = r;
+        dirty(res.box); mine(res.box, k);
+        s.paintingAt = s.t; s.idleAt = s.t; s.hint = null; if (s.firstAt < 0) s.firstAt = s.t;
+      },
+      move(x, y, dx, id) {
+        if (!s.stroke || s.stroke.id !== id) return;
+        if (!open() || s.stroke.k !== live.step) { sendFx(); s.stroke = null; return; }
+        const cx = Math.round(clamp(x - OX, -4, S + 3)), cy = Math.round(clamp(y - OY, -4, S + 3)), [lx, ly] = s.stroke.last;
+        if ((cx - lx) ** 2 + (cy - ly) ** 2 < 4) return;                                             // on by 2 px at least
+        const k = live.step, res = PAINT.stroke(g, L[k], k, [cx, cy], s.stroke.r, s.stroke.last, false);
+        s.stroke.last = res.last; s.pts.push(cx, cy); dirty(res.box); mine(res.box, k);
+        s.paintingAt = s.t; s.idleAt = s.t;
+        if (s.pts.length >= 20 || Net.now() - s.fxAt > 100) sendFx();
+        flush(false);
+      },
+      up(x, y, tapped, id) { if (!s.stroke || s.stroke.id !== id) return; sendFx(); s.stroke = null; flush(true); },
+      tap(x, y) {
+        const st = stepCfg(); if (!st || !open() || !inCanvas(x, y)) return;
+        s.idleAt = s.t; s.hint = null;
+        if (st.k === 'trees') treeTap(x - OX, y - OY);
+        else if (st.k === 'cabin') cabinTap(x - OX, y - OY);
+      },
+      leave() { sendFx(); flush(true); },
+      peek: () => ({ step: live.step, phase: live.phase, n: live.n, q: room(), over: s.over, hint: s.hint, pend: s.pend.length, tip: view.tip.textContent, r: brushR(), two: two(), drying: Net.now() < live.stepAt, done: (() => { const b = K.ui.querySelector('[data-k="done"]'); return !!b && !b.hidden; })(),
+        cov: R.steps.map((rs, k) => (L[k] ? Room.course.hex(rs.cells.map((c) => (PAINT.covered(g, L[k], c) ? 1 : 0))) : '')),
+        px: () => { const d = new Uint8ClampedArray(S * S * 4); PAINT.compose(g, d, L, {}); let b = ''; for (let i = 0; i < d.length; i += 4) b += String.fromCharCode(d[i], d[i + 1], d[i + 2]); return btoa(b); } }),
+      update(dt) {
+        s.t += dt;
+        const st = stepCfg(), q = room(), drying = Net.now() < live.stepAt;
+        if (s.t - s.repairAt > 1) { s.repairAt = s.t; repair(); }
+        if (s.stroke && Net.now() - s.fxAt > 100) sendFx();
+        if (!s.stroke && Net.now() - s.flushAt > 2000) flush(true);                                    // anything the room missed, again
+        // the bar: the layers done (gold for a clean one), the one now, how far it is
+        const hud = `${live.step} ${live.gold.join()} ${Math.round(q.pct * 50)} ${q.enough}`;
+        if (hud !== s.hud) {
+          s.hud = hud;
+          dots.querySelectorAll('i').forEach((d, i) => { d.classList.toggle('on', i < live.step); d.classList.toggle('gold', i < live.step && !!live.gold[i]); d.classList.toggle('now', i === live.step && !s.over); });
+          pname.textContent = st ? st.name : ''; bar.style.width = `${Math.round(Math.min(1, q.pct) * 100)}%`; meter.classList.toggle('ok', !!q.enough);
+        }
+        const voted = !!(live.ok && live.ok[who]), theyVoted = !!(live.ok && live.ok[mate()]);
+        keys.show('done', !s.over && !!st && q.enough && !drying); keys.enable('done', !voted); keys.mark('done', theyVoted && !voted);
+        // what the line at the bottom says: drying, waiting for the other one, the layer's job, a word from Babi Monika
+        if (st && !drying && s.tipFor !== live.step) { s.tipFor = live.step; s.tipAt = s.t; }
+        if (s.t - s.encAt > 22 && s.t - s.paintingAt < 4 && s.firstAt >= 0 && s.t - s.firstAt > 8 && s.t - s.sayAt > 8 && !s.over) {
+          s.encAt = s.t;
+          const more = { sky: 'To je ale nebe!', hills: 'Hory jako opravdové.', snow: 'Jako opravdový sníh.', trees: 'Stromečky jsou rády, když jich je víc.', cabin: 'V chaloupce bude teplo.' }[st && st.k];
+          const all = ['Krásně.', 'Jen pomaloučku, není kam spěchat.', more].filter(Boolean);
+          say(all[s.enc++ % all.length], 3);
+        }
+        let html = '';
+        if (s.over) html = '';
+        else if (drying) html = 'Barva schne…';
+        else if (st && two() && voted && !theyVoted) html = esc(`Čeká se na ${heroName(mate())}…`);
+        else if (st && two() && theyVoted && !voted && q.enough) html = esc(`${heroName(mate())} má hotovo. Ty taky?`);
+        else if (s.t - s.sayAt < 3.5) html = s.said;
+        else if (st && (s.firstAt < 0 || s.t - s.firstAt < 6) && s.t - s.tipAt < 16) html = esc(tipOf(st));
+        else if (st && st.r && q.pct >= 0.8 && !q.auto && s.sparks.length) html = face('monika', 3) + esc('Ještě kousek bílého plátna, tady.');
+        tip(html);
+        // the bare spots left once most is done: up to three sparkles
+        if (st && L[live.step] && q.pct >= 0.8 && !drying && s.t - s.sparkAt > 3) {
+          s.sparkAt = s.t; readRoom();
+          const rs = R.steps[live.step], left = [];
+          rs.cells.forEach((c, i) => { if (bare(live.step, i)) left.push(c); });
+          s.sparks = left.length ? [0, 1, 2].map((k) => left[Math.floor(((k * 0.37 + 0.13) % 1) * left.length)]).filter((c, i, a) => a.indexOf(c) === i) : [];
+        } else if (!st || q.pct < 0.8) s.sparks = [];
+        if (!s.over && st && !drying && s.t - s.idleAt > 5 && !s.stroke) { const want = `${live.step} ${q.pct.toFixed(2)} ${live.trees.length} ${live.lit} ${live.smoke}`; if (!s.hint || s.hintFor !== want) { s.hintFor = want; s.hint = findHint(); } }
+        else s.hint = null;
+        s.rings = s.rings.filter((r) => s.t - r.at < 0.4);
+        if (s.over && !s.endShown && s.t - s.endAt > 2.6) { s.endShown = true; view.end(true, 'Obraz je hotový!', 'Krásná zimní krajina. Babi Monika ji pověsí na zeď.'); }
+      },
+      draw() {
+        const pic = K.picture(sc.bg); if (!pic) return K.background(sc.bg);
+        ctx.drawImage(pic, 0, 0);
+        draft();
+        // the easel: its legs and ledge, a wooden edge round the canvas; the canvas itself
+        PAINT.easel(OX, OY, S, 286, cv);
+        ctx.save(); ctx.beginPath(); ctx.rect(OX, OY, S, S); ctx.clip();
+        treesNow().sort((a, b) => a.y - b.y).forEach((t) => PAINT.tree(ctx, g, OX, OY, t.x, t.y, t.n));
+        PAINT.extras(ctx, g, OX, OY, { lit: live.lit || s.lit, smoke: live.smoke || s.smoke, flakes: flakesNow() }, s.t);
+        outline();
+        if (s.dry && s.t - s.dry.at < 1.2) {                                                          // the layer just done dries: a shine runs across it
+          const u = (s.t - s.dry.at) / 1.2, rs = R.steps[s.dry.k];
+          rs.cells.forEach((c) => { const i = c % N, j = Math.floor(c / N); if (Math.abs(i + j - u * 2 * N) < 1.2 && (c * 7) % 3 === 0) { const [x, y] = PAINT.cellXY(g, c); rect(OX + x - 1, OY + y, 3, 1, '#FFF8E7'); rect(OX + x, OY + y - 1, 1, 3, '#FFF8E7'); } });
+        }
+        for (const c of s.sparks) { const [x, y] = PAINT.cellXY(g, c); glint(OX + x, OY + y, s.t + c * 0.13, 1.1); }
+        if (s.stroke) ring(OX + s.stroke.last[0], OY + s.stroke.last[1], s.stroke.r, COL[who], 0.8);
+        if (s.mate.last && s.t - s.mate.at < 0.8) ring(OX + s.mate.last[0], OY + s.mate.last[1], s.mate.r, COL[mate()], 0.8 * (1 - (s.t - s.mate.at) / 0.8));
+        for (const r of s.rings) ring(r.x, r.y, 3 + ((s.t - r.at) / 0.4) * 5, '#FFF8E7', 1 - (s.t - r.at) / 0.4);
+        if (s.over && s.t - s.endAt > 0.3) signature();
+        ctx.restore();
+        if (s.hint) {                                                                                 // the hand: tapping, or sweeping over the bare patch
+          const c = s.t % 1.6, x = OX + s.hint.x + (s.hint.tap ? 0 : Math.sin(s.t * 3) * 10), y = OY + s.hint.y + (s.hint.tap && c < 0.25 ? 2 : 0);
+          hand(x, y);
+        }
+        if (s.over) {                                                                                 // a gold frame closes round it
+          const e = clamp((s.t - s.endAt) / 0.6, 0, 1), w = Math.round(1 + e * 3);
+          ctx.globalAlpha = e;
+          rect(OX - w, OY - w, S + 2 * w, w, '#D9A441'); rect(OX - w, OY + S, S + 2 * w, w, '#8A6420'); rect(OX - w, OY, w, S, '#E8BC52'); rect(OX + S, OY, w, S, '#A87A2E');
+          rect(OX - w, OY - w, S + 2 * w, 1, '#FFE08A');
+          ctx.globalAlpha = 1;
+        }
+        palette();
+        kids();
+        if (s.over && s.t - s.endAt > 0.5 && K.sprites.monika) {                                       // Babi Monika comes to see it, and is so happy
+          const u = s.t - s.endAt - 0.5, walk = clamp(u / 1.1, 0, 1), e = 1 - (1 - walk) * (1 - walk), x = 210 + (124 - 210) * e, there = walk >= 1;
+          const hop = there ? Math.round(Math.max(0, Math.sin(u * 6)) * 6) : 0;
+          K.figure('monika', x, 284 - hop, there ? (hop > 2 ? 'joy' : 'cheer') : 'run', u * 0.8, true);
+        }
+      },
+    };
+  }
+
+  // ---- the end of a place with a finale of its own (Ostrov: Christmas evening at Babi Monika's): its picture, the
+  // painting from Malování framed on the wall under the lamp (the default winter picture if they have none), snow in
+  // the window, the tree's lights twinkling, Babi Monika and the kids together, and the place's `done` lines told one
+  // after the other in the story's box; then back to the map ----
+  function Finale(place) {
+    let t = 0, line = 0, box = null, saidAt = 0;
+    const sc = place.scenes.find((x) => x.play === 'paint'), lines = place.done || [];
+    const rec = () => (st() && st().save.paint) || null;
+    const SNOWING = Array.from({ length: 16 }, (_, k) => [152 + ((k * 23) % 36), (k * 41) % 56, 5 + (k % 4) * 2, k * 1.9]);
+    const LIGHTS = Array.from({ length: 26 }, (_, k) => { const y = 98 + k * 3.6, hw = Math.max(3, (y - 88) * 0.24); return [Math.round(168 + (((k * 37) % 100) / 100 * 2 - 1) * hw * 0.85), Math.round(y)]; });
+    function show() {
+      if (box) box.remove(); box = null; saidAt = t;
+      if (line >= lines.length) {
+        const card = add('<div class="card low"><h2>Hotovo!</h2><button class="btn">Na mapu</button></div>');
+        card.querySelector('button').addEventListener('click', () => { beep(520, 660); Net.send({ type: 'home' }); });
+        return;
+      }
+      const [key, text] = lines[line], name = key === 'hero' ? heroName() : key ? personName(key) : '', said = Array.isArray(text) ? text[mateHere() ? 0 : 1] : text;   // [with two, alone]
+      box = add(`<div class="say">${key === 'hero' ? face(me(), 1) : key ? face(key, 3) : ''}${name ? `<b>${esc(name)}</b>` : ''}<p>${esc(said)}</p><i>&gt;</i></div>`);
+      box.addEventListener('click', next);
+    }
+    function next() { beep(440); line++; show(); }
+    const speaking = () => (line < lines.length ? lines[line][0] : 'all');
+    return {
+      enter() { show(); beep(523, 659, 784, 1047); },
+      tap() { if (box) next(); },
+      update(dt) { t += dt; },
+      draw() {
+        if (!K.picture(place.finale)) return K.background(place.finale);
+        K.background(place.finale);
+        ctx.save(); ctx.beginPath(); ctx.rect(152, 28, 36, 52); ctx.clip();                              // snow falling past the window
+        for (const [x0, y0, v, ph] of SNOWING) { const x = x0 + Math.round(Math.sin(t * 1.2 + ph) * 2), y = 28 + Math.floor((y0 + t * v) % 56); rect(x, y, 1, 1, '#FFFFFF'); if (v > 8) rect(x + 1, y, 1, 1, 'rgba(255,255,255,0.5)'); }
+        ctx.restore();
+        rect(169, 28, 2, 52, '#F6F2EA'); rect(152, 58, 36, 2, '#F6F2EA');                                // the window's bars stay in front
+        const blink = Math.floor(t * 2.5);
+        LIGHTS.forEach(([x, y], k) => rect(x, y, 1, 1, ['#FFD43A', '#FF5A6E', '#7FD3FF', '#FFF8E7'][(k + blink) % 4]));
+        if (Math.floor(t * 3) % 2) rect(168, 81, 1, 1, '#FFF8E7');
+        // the painting under the lamp, in a gilded frame, lit from above
+        const pic = sc ? PAINT.small(sc, rec(), 50) : null;
+        rect(85, 41, 58, 58, '#7A5418'); rect(86, 42, 56, 56, '#D9A441'); rect(86, 42, 56, 1, '#FFE08A'); rect(86, 42, 1, 56, '#F2CF6A'); rect(141, 42, 1, 56, '#A87A2E'); rect(86, 97, 56, 1, '#8A6420');
+        rect(88, 44, 52, 52, '#5E4420');
+        if (pic) ctx.drawImage(pic, 89, 45);
+        ctx.globalAlpha = 0.12; rect(89, 45, 50, 18, '#FFE9B8'); ctx.globalAlpha = 1;
+        // Babi Monika and the kids, in front of the tree and the table; whoever speaks has a little hop
+        const who = me(), kids = mateHere() ? [who, mate()] : [who], key = speaking(), u = t - saidAt;
+        const hop = (on, ph) => (on && u < 0.6 ? Math.round(Math.sin((u / 0.6) * Math.PI) * 4) : key === 'all' ? Math.round(Math.max(0, Math.sin(t * 5 + ph)) * 5) : 0);
+        if (K.sprites.monika) { const h = hop(key === 'monika', 1.3); K.figure('monika', 126, 218 - h, key === 'all' ? (h > 2 ? 'joy' : 'cheer') : key === 'monika' ? 'front' : 'three', t, true); }
+        kids.forEach((w, i) => { const h = hop(key === 'hero', i * 2), x = kids.length > 1 ? 66 + i * 28 : 86; K.hero(w, x, 218 - h, key === 'hero' || key === 'all' ? 'cheer' : 'stand', t, false); });
+      },
+    };
+  }
+
   // ---- a place is finished: the people are free, and now they can be named ----
   const Rescued = (place) => {
+    if (place.finale) return Finale(place);                                            // a place that ends with a scene of its own (Ostrov: Christmas)
     let t = 0;
     return {
       enter() {
-        const lines = (place.done || []).map(([key, text]) => (key ? `<p class="line">${face(key, 1)}<span><strong>${esc((place.saves.find((s) => s.id === key) || { name: key }).name)}:</strong> ${esc(text)}</span></p>` : `<p>${esc(text)}</p>`)).join('');
+        const lines = (place.done || []).map(([key, text]) => (key ? `<p class="line">${face(key, 1)}<span><strong>${esc(personName(key))}:</strong> ${esc(text)}</span></p>` : `<p>${esc(text)}</p>`)).join('');
         const card = add(`<div class="card top"><h2>${place.saves.length ? 'Zachráněno!' : 'Hotovo!'}</h2>${lines}<button class="btn">${place.saves.length ? 'Dál' : 'Na mapu'}</button></div>`);
         card.querySelector('button').addEventListener('click', () => { beep(520, 660); Net.send({ type: 'home' }); });
         beep(520, 660, 780, 1040);
@@ -7524,8 +9711,12 @@
         if (ns.every((n, k) => n <= had[k])) { beep(180); note.textContent = 'Tady už jste stejně daleko, nebo dál. Odehrané úrovně si zahrajete znovu: klepněte na ně na mapě.'; return; }
         beep(520, 660, 780); field.value = '';
         Net.send({ type: 'load', places: progressFor(ns) });
-        const k = STORIES.findIndex((b, j) => ns[j] < storyScenes(b).length);             // the first story with something still to play
-        note.textContent = `Načteno! ${k >= 0 ? `Pokračujete: ${storyScenes(STORIES[k])[ns[k]].name}.` : 'Všechno je hotové.'}`;
+        // the first story with something still to play that is open now (Ostrov before Christmas is not, but is said)
+        const left = (j) => ns[j] < storyScenes(STORIES[j]).length;
+        const shut = (b) => !INSPECT && storyPlaces(b).every((p) => { const at = Room.opensOf(WORLD, p); return at && !(Net.now() >= at); });
+        const k = STORIES.findIndex((b, j) => left(j) && !shut(b)), wait = STORIES.find((b, j) => left(j) && shut(b));
+        const o = wait && ((p) => (p.opens ? p : WORLD.regions[p.region]))(storyPlaces(wait)[0]);   // a place on its own day, or its region
+        note.textContent = `Načteno! ${k >= 0 ? `Pokračujete: ${storyScenes(STORIES[k])[ns[k]].name}.` : `Všechno je hotové.${o ? ` ${o.name} se otevře ${o.xmas ? 'na Boží hod ráno' : 'už brzy'}.` : ''}`}`;
         setTimeout(show, 600);
       });
       box.querySelector('[data-new]').addEventListener('click', () => {

@@ -439,6 +439,12 @@ OBJECT_ROWS = {                                  # code: (name in the game, what
     # objects were generated on three pictures (a few twice, keeping the clearer one); each was sampled back onto
     # its own drawn grid, cleaned of magenta fringe and laid out in one row, already on the 6-pixel grid, as for P21.
     'P24': ('loot', ['klice', 'vizitka', 'klic', 'listky', 'propustka', 'klicek', 'trsatko', 'letenky', 'prkno', 'dalekohled', 'kruh', 'plany', 'seznam', 'klicbyt']),
+    'P27': ('cellar', ['skrin', 'regal', 'zavareniny', 'jablka', 'kolo', 'lyze', 'sane', 'brambory', 'kun']),   # Babi Monika's cellar things (Sklep); until the picture comes, tools/cellar.py draws them
+    # prababi Maruška's chlebíčky (Maruščina kuchyně): the toppings and the two that never belong, by their food ids
+    # (platek: the bare slice of veka, vejcepul: the halved egg, okurky: the gherkin cut into a fan), then the finished
+    # ones by dish id (skladani: half made, kousnuty: with a bite out, tac: the festive tray, for the won card)
+    'P36': ('chlebfood', ['veka', 'platek', 'salat', 'pomazanka', 'sunka', 'vysocina', 'eidam', 'vejcepul', 'pazitka', 'okurky', 'medvidci', 'zmrzlina']),
+    'P37': ('chlebicky', ['sunkovy', 'vajickovy', 'syrovy', 'salamovy', 'sevsim', 'skladani', 'kousnuty', 'tac']),
 }
 
 
@@ -595,7 +601,7 @@ def scale2x(img):
 # ---- the grown-ups: a sheet each of eight figures on a transparent background, from art/source/people/<id>.webp ----
 PEOPLE = os.path.join(SOURCE, 'people')
 PEOPLE_POSES = ['front', 'three', 'side', 'back', 'walk', 'run', 'cheer', 'act']    # top row: from four sides; bottom row: walking, running, a jump for joy, their own thing
-PEOPLE_HEIGHT = {'sami': 146, 'alan': 146, 'vaclav': 138, 'leila': 131, 'zofia': 131, 'monika': 131}   # standing height in sprite pixels: Sami and Alan the biggest, then Václav, then Mamka, Žofia and Monika; all well above the heroes
+PEOPLE_HEIGHT = {'sami': 146, 'alan': 146, 'vaclav': 138, 'leila': 131, 'zofia': 131, 'monika': 131, 'kladis': 128, 'dalal': 122, 'fadi': 140}   # standing height in sprite pixels: Sami and Alan the biggest, then prastrýc Fadi, then Václav, then Mamka, Žofia and Monika, then prateta Kladis and Dalal, a small great-grandmother; all well above the heroes
 GRADE = set()                                    # sheets whose colours need lifting to the heroes' (the first, darker sheets did)
 
 
@@ -794,7 +800,8 @@ def main():
     print('star', star.size)
     b = bunny()
     if b: info['bunny'] = b; print('bunny', b['w'], 'x', b['h'])
-    for name in ('vaclav', 'monika'):                 # people who are only on sheets of their own (Monika: the kids' grandmother, Ostrov)
+    for name in ('vaclav', 'monika', 'dalal', 'kladis', 'fadi'):   # people only on sheets of their own (Ostrov: Monika, the kids' grandmother;
+                                                               # Dalal, their great-grandmother; prateta Kladis and prastrýc Fadi, with whom she lived in Jáchymov)
         p = people_sheet(name)
         if p: info[name] = p
     for code in OBJECT_ROWS:
@@ -802,6 +809,9 @@ def main():
         if got: info[got[0]] = got[1]
     import storeys                                    # Sami's tower in Sydney: drawn in code, so every storey stacks exactly
     info['storeys'] = storeys.sheet(os.path.join(OUT, 'sprites'))
+    if 'cellar' not in info:                          # the cellar things for Sklep, drawn in code until P27 is cut above
+        import cellar
+        info['cellar'] = cellar.sheet(os.path.join(OUT, 'sprites'))
     import seated                                     # the salon's customers sitting down, made from their standing sheet
     if 'customers' in info: info['seated'] = seated.sheet(os.path.join(OUT, 'sprites'))
     with open(os.path.join(OUT, 'sprites.js'), 'w') as f:

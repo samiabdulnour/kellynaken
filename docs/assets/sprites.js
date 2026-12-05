@@ -1791,5 +1791,223 @@ window.SPRITES = {
         33
       ]
     }
+  },
+  "dalal": {
+    "file": "dalal-poses.png",
+    "w": 72,
+    "h": 122,
+    "scale": 0.5,
+    "fps": 6,
+    "poses": {
+      "front": [
+        0
+      ],
+      "three": [
+        1
+      ],
+      "side": [
+        2
+      ],
+      "back": [
+        3
+      ],
+      "walk": [
+        4
+      ],
+      "run": [
+        4,
+        5
+      ],
+      "cheer": [
+        0
+      ],
+      "act": [
+        7
+      ],
+      "stand": [
+        1
+      ],
+      "joy": [
+        6
+      ]
+    },
+    "faces": {
+      "file": "dalal-heads.png",
+      "w": 50,
+      "h": 51,
+      "n": 5,
+      "scale": 0.36
+    }
+  },
+  "kladis": {
+    "file": "kladis-poses.png",
+    "w": 86,
+    "h": 130,
+    "scale": 0.5,
+    "fps": 6,
+    "poses": {
+      "front": [
+        0
+      ],
+      "three": [
+        1
+      ],
+      "side": [
+        2
+      ],
+      "back": [
+        3
+      ],
+      "walk": [
+        4
+      ],
+      "run": [
+        4,
+        5
+      ],
+      "cheer": [
+        0
+      ],
+      "act": [
+        7
+      ],
+      "stand": [
+        1
+      ],
+      "joy": [
+        6
+      ]
+    },
+    "faces": {
+      "file": "kladis-heads.png",
+      "w": 42,
+      "h": 53,
+      "n": 5,
+      "scale": 0.36
+    }
+  },
+  "fadi": {
+    "file": "fadi-poses.png",
+    "w": 88,
+    "h": 138,
+    "scale": 0.5,
+    "fps": 6,
+    "poses": {
+      "front": [
+        0
+      ],
+      "three": [
+        1
+      ],
+      "side": [
+        2
+      ],
+      "back": [
+        3
+      ],
+      "walk": [
+        4
+      ],
+      "run": [
+        4,
+        5
+      ],
+      "cheer": [
+        0
+      ],
+      "act": [
+        7
+      ],
+      "stand": [
+        1
+      ],
+      "joy": [
+        6
+      ]
+    },
+    "faces": {
+      "file": "fadi-heads.png",
+      "w": 61,
+      "h": 57,
+      "n": 5,
+      "scale": 0.36
+    }
+  },
+  "cellar": {
+    "file": "cellar.png",
+    "w": 88,
+    "h": 112,
+    "scale": 0.5,
+    "fps": 1,
+    "poses": {
+      "skrin": [
+        0
+      ],
+      "regal": [
+        1
+      ],
+      "zavareniny": [
+        2
+      ],
+      "jablka": [
+        3
+      ],
+      "kolo": [
+        4
+      ],
+      "lyze": [
+        5
+      ],
+      "sane": [
+        6
+      ],
+      "brambory": [
+        7
+      ],
+      "kun": [
+        8
+      ],
+      "stand": [
+        0
+      ]
+    },
+    "sizes": {
+      "skrin": [
+        60,
+        112
+      ],
+      "regal": [
+        72,
+        104
+      ],
+      "zavareniny": [
+        60,
+        23
+      ],
+      "jablka": [
+        56,
+        24
+      ],
+      "kolo": [
+        86,
+        55
+      ],
+      "lyze": [
+        28,
+        108
+      ],
+      "sane": [
+        60,
+        24
+      ],
+      "brambory": [
+        34,
+        39
+      ],
+      "kun": [
+        52,
+        44
+      ]
+    }
   }
 };
