@@ -5600,7 +5600,7 @@
     let live = sn;
     const dish = () => BOOK.dishes[cfg.dishes[live.dish]], learn = () => dish().learn, kind = () => learn().do[live.step];
     const s = { t: 0, over: false, card: null, cardDish: -1, tipTill: 0, fly: [], bits: [], taps: [], press: { ken: -9, kel: -9 }, joy: -9, said: '', angle: 0, lastA: null, roll: null, soft: 0, softTaps: 0,
-      seenNo: sn.no ? sn.no.n : 0, seenGot: sn.got ? sn.got.n : 0, seenCooked: sn.cooked ? sn.cooked.n : 0, by: { ...sn.by }, combo: sn.combo, key: '', idleAt: 0, shake: { food: null, at: -9 }, dipAt: -9, outAt: -9, early: -9, turnsTaught: false, spoon: 0, pin: 0, okSent: 0, myDip: null };
+      seenNo: sn.no ? sn.no.n : 0, seenGot: sn.got ? sn.got.n : 0, seenCooked: sn.cooked ? sn.cooked.n : 0, by: { ...sn.by }, combo: sn.combo, key: '', idleAt: 0, shake: { food: null, at: -9 }, dipAt: -9, outAt: -9, early: -9, turnsTaught: false, spoon: 0, pin: 0, okSent: 0, myDip: null, laidAt: [] };
     const view = stage(`<span class="dots">${cfg.dishes.map(() => '<i></i>').join('')}</span><span class="count"></span>`, '');
     view.tip.classList.add('up', 'klearn');
     const say = (text, secs) => { if (s.said === text && !secs) return; s.said = text; view.tip.innerHTML = (teacher && K.sprites[teacher] ? face(teacher, 3, 1.5) : '') + esc(text); s.tipTill = secs ? s.t + secs : 0; };
@@ -5686,6 +5686,7 @@
         if (n.combo > s.combo) { s.combo = n.combo; plus('Spolu! +1', TX, learn().lay && n.stage === 'step' && kind() === 'crumb' ? TY - 64 : TY - 40, '#7CE07C'); beep(1046); }   // above a chlebíček's saucers, not on them
         if (n.stage === 'done' && was.stage !== 'done') { cheer(`${dish().name}!`); beep(520, 660, 780, 1040); s.joy = s.t; burst(TX, TY - 30, ['#FFD43A', '#FFF8E7', '#F08BA0'], 14); }
         if (learn().lay && n.stage === 'step' && was.stage === 'step' && n.step === was.step && (n.dips || 0) > (was.dips || 0) && s.t - s.dipAt > 0.3) s.dipAt = s.t;   // the other one laid a topping on: it comes down here too
+        if (learn().lay && n.stage === 'step' && was.stage === 'step' && n.step === was.step) for (let d = was.dips || 0; d < (n.dips || 0); d++) s.laidAt[d % learn().dips.length] = s.t;   // when each saucer's topping was laid, by either
         if (n.stage !== 'step') { s.lastA = null; s.roll = null; }
         if (n.open && !was.open && n.stage === 'pick' && !s.over) { beep(660, 784); say(n.open === who ? 'Teď vidíš celou poličku!' : `${heroName(n.open)} nic nebere, tak teď vidíš celou poličku!`, 3.5); }
         cardState();
@@ -5719,10 +5720,10 @@
           if (learn().lay) {                                                         // a chlebíček (the same rule, kinder to a finger)
             const m = s.myDip;
             if (m && m.dish === live.dish && m.step === live.step && m.n > (live.dips || 0) && Date.now() - m.at < 800) return;   // my last topping is still on its way: one at a time, or a quick second one could reach the room first and be lost
-            if (i !== next && i === (next + all.length - 1) % all.length && s.t - s.dipAt < 0.8) return;   // that one was laid a moment ago (by the other one, or a double tap): no telling off
+            if (i !== next && s.t - (s.laidAt[i] || -9) < 0.8) return;   // that one was laid a moment ago (by the other one, or a double tap; even two ago): no telling off
           }
           if (i !== next) { beep(180); s.shake = { food: 'dip' + i, at: s.t }; return say(`Nejdřív ${BOOK.food[all[next].food].name}!`, 2); }
-          beep(660, 784); s.dipAt = s.t; crumbs(all[i].x, all[i].y - 4, BOOK.food[all[i].food].look[0], 5);
+          beep(660, 784); s.dipAt = s.laidAt[i] = s.t; crumbs(all[i].x, all[i].y - 4, BOOK.food[all[i].food].look[0], 5);
           s.myDip = { n: dipsDone() + 1, dish: live.dish, step: live.step, at: Date.now() }; work({ i });
           return;
         }
