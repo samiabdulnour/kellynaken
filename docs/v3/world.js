@@ -635,7 +635,7 @@ window.WORLD = {
       scenes: [
         // Prababi Maruška's kuchařka (mode 'learn'), read out by Babi Monika. Maruška is remembered: an old photo of her
         // kitchen opens it ('maruska', game.js; there is no picture of her yet).
-        { id: 'vaclav-kuchyne', name: 'Maruščina kuchyně', at: [108, 180], label: 'left', bg: 'maruska-kitchen', play: 'kitchen', code: 'RIZEK', thing: { id: 'fotka', win: true }, cast: ['monika'],
+        { id: 'vaclav-kuchyne', name: 'Maruščina kuchyně', at: [108, 180], label: 'below', bg: 'maruska-kitchen', play: 'kitchen', code: 'RIZEK', thing: { id: 'fotka', win: true }, cast: ['monika'],
           kitchen: { mode: 'learn', dishes: ['rizek', 'salat', 'knedliky', 'strudl', 'babovka', 'rohlicky'], book: { acc: 'kuchařku prababi Marušky', from: 'z kuchařky prababi Marušky' } },
           say: { won: ['Hostina!', 'Uvařili jste všechno z kuchařky prababi Marušky.'] },
           talk: [['', 'Prababi Maruška vařila v Ostrově česká jídla.', 'maruska', 'maruska'],

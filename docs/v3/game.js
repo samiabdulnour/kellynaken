@@ -16,11 +16,14 @@
     const solo = INSPECT || /[?&]solo\b/.test(location.search);         // one device, for trying things out
     const base = location.protocol === 'file:' || /github\.io$/.test(location.hostname) ? WORLD.server : '';
     if (!save.id) { save.id = Math.random().toString(36).slice(2, 10); write(); }      // this device, so it can take its seat again
-    let who = null, state = null, off = null, es = null, room = null, again = 0, ticker = 0;
+    let who = null, state = null, off = null, es = null, room = null, again = 0, ticker = 0, latest = '';
     const hear = { state() {}, fx() {}, taken() {} };
     // A newer game went live while this page was open (the server says which build it serves, when it serves the page
     // too): load it, at once if the room is somewhere this page does not know (a place added since), otherwise as soon
     // as no level is on. The page comes back as the same hero by itself. Never twice in a minute.
+    // Played alone (?solo, v3) the room runs in this page, so the page asks the server itself (`latest`, see ask), and
+    // loads it only on a map: the room starts again from the save there, so a lock or a thank-you card would be lost.
+    const calm = (w) => !w || w.screen === 'map' || w.screen === 'planet' || w.screen === 'region';
     function newer(m) {
       if (base || !m.build || !window.BUILD || m.build === window.BUILD) return false;
       if (knownWhere(m.where) && m.where.screen === 'scene') return false;
@@ -35,6 +38,7 @@
         if (newer(m)) return;
         off = off === null ? m.now - Date.now() : Math.max(off, m.now - Date.now());   // the room's clock, as near as the fastest message shows
         state = m; save.places = m.save.places; save.album = m.save.album; save.round = m.save.round | 0; save.stars = m.save.stars || {}; save.things = m.save.things || []; save.used = m.save.used || []; save.paint = m.save.paint || null; write();     // each device remembers too, in case the server forgets
+        if (latest && calm(m.where) && newer({ ...m, build: latest })) return;         // alone: saved first, as the room lives only in this page
         hear.state(m);
       } else if (m.type === 'fx') hear.fx(m);
       else if (m.type === 'taken') { leave(); hear.taken(); }
@@ -59,6 +63,13 @@
       listen();
     }
     setInterval(() => { if (es) fetch(`${base}/api/ping`).catch(() => {}); }, 240000);        // the free server dozes off unless somebody knocks now and then
+    // Alone, with no stream to say so: which build the server serves now, asked when the page comes back into view
+    // (a phone woken, the home-screen app opened again) and every two minutes while it is on screen.
+    function ask() {
+      if (base || document.hidden) return;
+      fetch('/api/ping', { cache: 'no-store' }).then((r) => r.json()).then((m) => { if (m && m.build) { latest = m.build; if (calm(state && state.where)) newer({ build: latest }); } }).catch(() => {});
+    }
+    if (solo) { document.addEventListener('visibilitychange', ask); setInterval(ask, 120000); }
     function send(m) {
       if (room) return room.act(who, m);
       if (who) fetch(`${base}/api/act`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...m, who, key: save.id }) }).catch(() => {});      // `key` is this device; a message may carry an `id` of its own
@@ -8205,8 +8216,11 @@
     // ---- taking, dragging and letting go ----
     // The piece under the finger: one in the heap, one left standing at its place, or one the partner holds (to say so);
     // pieces already in only bob. A finger near the heap takes the nearest piece there, so small fingers never miss.
+    // A heavy piece the partner holds by one end comes first: a finger anywhere on it takes the other end, even where
+    // a smaller piece in the heap lies across it.
     function pick(x, y) {
       const box = (id) => { const v = V[id], [w, h] = FLAT.size(P[id].k, placed(id)), pad = v.k < 0.3 ? 6 : 3; return [v.x - w * v.k / 2 - pad, v.x + w * v.k / 2 + pad, v.y - h * v.k - pad - 3, v.y + pad]; };
+      for (let id = 0; id < N; id++) if (waiting(id)) { const [x0, x1, y0, y1] = box(id); if (x >= x0 && x <= x1 && y >= y0 && y <= y1) return id; }
       for (const loose of [true, false]) {
         let best = null, bd = 1e9;
         for (let id = 0; id < N; id++) {
@@ -9495,8 +9509,12 @@
         if (ns.every((n, k) => n <= had[k])) { beep(180); note.textContent = 'Tady už jste stejně daleko, nebo dál. Odehrané úrovně si zahrajete znovu: klepněte na ně na mapě.'; return; }
         beep(520, 660, 780); field.value = '';
         Net.send({ type: 'load', places: progressFor(ns) });
-        const k = STORIES.findIndex((b, j) => ns[j] < storyScenes(b).length);             // the first story with something still to play
-        note.textContent = `Načteno! ${k >= 0 ? `Pokračujete: ${storyScenes(STORIES[k])[ns[k]].name}.` : 'Všechno je hotové.'}`;
+        // the first story with something still to play that is open now (Ostrov before Christmas is not, but is said)
+        const left = (j) => ns[j] < storyScenes(STORIES[j]).length;
+        const shut = (b) => !INSPECT && storyPlaces(b).every((p) => { const at = Room.opensOf(WORLD, p); return at && !(Net.now() >= at); });
+        const k = STORIES.findIndex((b, j) => left(j) && !shut(b)), wait = STORIES.find((b, j) => left(j) && shut(b));
+        const o = wait && ((p) => (p.opens ? p : WORLD.regions[p.region]))(storyPlaces(wait)[0]);   // a place on its own day, or its region
+        note.textContent = `Načteno! ${k >= 0 ? `Pokračujete: ${storyScenes(STORIES[k])[ns[k]].name}.` : `Všechno je hotové.${o ? ` ${o.name} se otevře ${o.xmas ? 'na Boží hod ráno' : 'už brzy'}.` : ''}`}`;
         setTimeout(show, 600);
       });
       box.querySelector('[data-new]').addEventListener('click', () => {
