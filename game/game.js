@@ -5417,6 +5417,12 @@
     meat: ['..#####...', '.#++ooo##.', '#+oowooo-#', '#oowwooo-#', '#ooowwo--#', '.#ooo---#.', '..######..'],
     fish: ['...#####.#', '.##+oooo##', '#o#ooooo-#', '#ooooooo-#', '.##oo--###', '...#####.#'],
     bottle: ['...##.....', '..#pp#....', '...#o#....', '..#+o-#...', '.#+ooo-#..', '.#+www-#..', '.#+ooo-#..', '.#ooo--#..', '.#######..'],
+    loaf: ['..######..', '.#++o+oo#.', '#+o-o-o-o#', '#oooooooo#', '#ooooooo-#', '.#oo----#.', '..######..'],                    // veka, cut across the top
+    disc: ['..######..', '.#+owoo-#.', '#+oooowo-#', '#owoooooo#', '#oooowoo-#', '.#owoo--#.', '..######..'],                    // a salám, cut: bits of fat
+    wedge: ['.......##.', '.....##+o#', '...##++oo#', '.##+ooooo#', '#+oooooo-#', '#oooooo--#', '#--------#', '.########.'],     // eidam, a wedge cut from the brick (a block would look like the máslo)
+    chive: ['...#.#.#..', '..#o#o#o#.', '..#o#o#o#.', '..#+#+#+#.', '...#ooo#..', '...#rrr#..', '...#ooo#..', '...#o-o#..', '....###...'],   // pažitka, tied with red thread
+    bear: ['.##....##.', '#oo####oo#', '#oooooooo#', '.#o#oo#o#.', '.#oo--oo#.', '..######..', '.#+oooo-#.', '#oo#oo#oo#', '.##.##.##.'],   // a gummy bear
+    cone: ['...####...', '..#++oo#..', '.#+oooo-#.', '.#oooo--#.', '.########.', '..#yyyy#..', '..#yyyy#..', '...#yy#...', '...#yy#...', '....##....'],   // an ice cream
     bowl: ['..+oooo+..', '.#oooooo#.', '#bbbbbbbb#', '#bbbbbbbb#', '.#bbbbbb#.', '..######..'],
     burnt: ['...####...', '.##o-oo##.', '#oo-oo-oo#', '#o-ooo-oo#', '.########.'],
   };
@@ -5441,10 +5447,37 @@
     rohlicky: { m: [['#E6C27A', 5, 2, -5], ['#E6C27A', 5, 2, 0], ['#E6C27A', 5, 2, 5]], dots: [['#FFFFFF', 3]] },
     rizeksalat: { m: [['#D99A3A', 8, 3, -4], ['#F0E2A0', 7, 4, 4]], dots: [['#E0862E', 1]] },
   };
+  // A chlebíček (a dish with `lay`): an oval slice of veka seen from above at an angle, about 18 x 8 with its middle at
+  // (x, y), and on it the first n of its toppings (`dips`), each lying where it always lies, later ones on top. `lift`
+  // raises the last one (it is just being laid on). Toppings it does not know are left out.
+  function kSlice(foods, n, x, y, k = 1, put = rect, lift = 0) {
+    let off = 0;
+    const r = (dx, dy, w, h, c) => put(Math.round(x + dx * k), Math.round(y + (dy - off) * k), w * k, h * k, c);
+    r(-6, -3, 12, 8, INK); r(-8, -2, 16, 6, INK); r(-9, -1, 18, 4, INK);                      // the slice's outline
+    r(-6, -2, 12, 5, '#C98A3A'); r(-8, -1, 16, 3, '#C98A3A');                                  // its crust
+    r(-6, 3, 12, 1, '#A86A2A'); r(-8, 2, 2, 1, '#A86A2A'); r(6, 2, 2, 1, '#A86A2A');           // the cut side, towards us
+    r(-5, -2, 10, 1, '#F6E3B4'); r(-7, -1, 14, 2, '#F6E3B4'); r(-5, 1, 10, 1, '#F6E3B4');      // the soft middle
+    const spread = (c, heap) => { r(-5, -2, 10, 1, c); r(-7, -1, 14, 2, c); r(-5, 1, 10, 1, c); if (heap) { r(-4, -4, 8, 1, INK); r(-4, -3, 8, 1, c); } };
+    const piece = (dx, dy, w, h, c, hi) => { r(dx, dy, w, h, INK); r(dx + 1, dy + 1, w - 2, h - 2, c); if (hi) r(dx + 1, dy + 1, Math.max(1, w - 3), 1, hi); };
+    foods.slice(0, n).forEach((f, j) => {
+      off = j === n - 1 ? lift : 0;
+      if (f === 'salat') { spread('#F0E2A0', true); r(-4, -1, 1, 1, '#E0862E'); r(2, 0, 1, 1, '#E0862E'); r(-1, -3, 1, 1, '#4E9A3A'); r(3, -1, 1, 1, '#4E9A3A'); }   // a heap, carrot and peas
+      else if (f === 'pomazanka') spread('#F6DD7A', true);
+      else if (f === 'maslo') spread('#FFE58A');
+      else if (f === 'sunka') { piece(-7, -5, 9, 4, '#F2A0A8', '#F8C8CC'); r(-3, -4, 1, 2, '#D9808A'); }                                // a folded slice of ham
+      else if (f === 'vysocina') { piece(-7, -4, 5, 4, '#B8434A'); r(-5, -3, 1, 1, '#FFF1E0'); piece(-3, -5, 5, 4, '#B8434A'); r(-2, -4, 1, 1, '#FFF1E0'); }   // two rounds of salám
+      else if (f === 'eidam') piece(-1, -6, 7, 4, '#FFD45A', '#FFE79A');                                                                // a slice of cheese
+      else if (f === 'vejce') { piece(2, -5, 5, 4, '#FFFFFF'); r(4, -4, 1, 2, '#FFC52E'); }                                             // a round of egg
+      else if (f === 'okurka') for (const dx of [-8, 3]) { piece(dx, -2, 5, 3, '#4E9A3A'); r(dx + 2, -1, 1, 1, '#A8D46A'); }           // two bits of gherkin
+      else if (f === 'rajce') { piece(-6, -5, 5, 4, '#E0412F'); r(-4, -4, 1, 1, '#F6D0A0'); }                                          // a round of tomato
+      else if (f === 'pazitka') for (const [dx, dy] of [[-5, -2], [-2, -3], [1, -2], [4, -1], [-3, 0], [2, 0]]) r(dx, dy, 1, 1, '#2E8B4E');   // chives sprinkled
+    });
+  }
   function kDish(id, x, y, k = 1, put = rect) {
-    const L = KDISH[id] || { m: [[(BOOK.parts[id] || {}).look || '#E6B873', 11, 3, 0]] };
+    const L = KDISH[id] || { m: [[(BOOK.parts[id] || {}).look || '#E6B873', 11, 3, 0]] }, D = BOOK.dishes[id];
     const r = (dx, dy, w, h, c) => put(Math.round(x + dx * k), Math.round(y + dy * k), w * k, h * k, c);
     r(-7, -1, 14, 6, INK); r(-9, 0, 18, 4, INK); r(-7, 0, 14, 4, '#FFF8E7'); r(-8, 1, 16, 2, '#FFF8E7'); r(-6, 3, 12, 1, '#D9CDB4');   // the plate
+    if (D && D.learn && D.learn.lay) return kSlice(D.learn.dips, D.learn.dips.length, x, y - 2, k, put);   // a chlebíček, all its toppings on
     L.m.forEach(([c, w, h, dx], n) => {
       const x0 = Math.round(dx - w / 2), top = 1 - h;
       r(x0 + 1, top - 1, w - 2, 1, INK); r(x0, top, w, h, INK); r(x0 + 1, top, w - 2, h, c);
