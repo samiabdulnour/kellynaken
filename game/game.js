@@ -5465,7 +5465,7 @@
       else if (f === 'pomazanka') spread('#F6DD7A', true);
       else if (f === 'maslo') spread('#FFE58A');
       else if (f === 'sunka') { piece(-7, -5, 9, 4, '#F2A0A8', '#F8C8CC'); r(-3, -4, 1, 2, '#D9808A'); }                                // a folded slice of ham
-      else if (f === 'vysocina') { piece(-7, -4, 5, 4, '#B8434A'); r(-5, -3, 1, 1, '#FFF1E0'); piece(-3, -5, 5, 4, '#B8434A'); r(-2, -4, 1, 1, '#FFF1E0'); }   // two rounds of salám
+      else if (f === 'vysocina') { piece(-7, -6, 5, 4, '#B8434A'); r(-5, -5, 1, 1, '#FFF1E0'); piece(-3, -5, 5, 4, '#B8434A'); r(-2, -4, 1, 1, '#FFF1E0'); }   // two rounds of salám, both in sight above the gherkin
       else if (f === 'eidam') piece(-1, -6, 7, 4, '#FFD45A', '#FFE79A');                                                                // a slice of cheese
       else if (f === 'vejce') { piece(2, -5, 5, 4, '#FFFFFF'); r(4, -4, 1, 2, '#FFC52E'); }                                             // a round of egg
       else if (f === 'okurka') for (const dx of [-8, 3]) { piece(dx, -2, 5, 3, '#4E9A3A'); r(dx + 2, -1, 1, 1, '#A8D46A'); }           // two bits of gherkin
@@ -5477,7 +5477,7 @@
     const L = KDISH[id] || { m: [[(BOOK.parts[id] || {}).look || '#E6B873', 11, 3, 0]] }, D = BOOK.dishes[id];
     const r = (dx, dy, w, h, c) => put(Math.round(x + dx * k), Math.round(y + dy * k), w * k, h * k, c);
     r(-7, -1, 14, 6, INK); r(-9, 0, 18, 4, INK); r(-7, 0, 14, 4, '#FFF8E7'); r(-8, 1, 16, 2, '#FFF8E7'); r(-6, 3, 12, 1, '#D9CDB4');   // the plate
-    if (D && D.learn && D.learn.lay) return kSlice(D.learn.dips, D.learn.dips.length, x, y - 2, k, put);   // a chlebíček, all its toppings on
+    if (D && D.learn && D.learn.lay) return kSlice(D.learn.dips, D.learn.dips.length, x, y - 2 * k, k, put);   // a chlebíček, all its toppings on
     L.m.forEach(([c, w, h, dx], n) => {
       const x0 = Math.round(dx - w / 2), top = 1 - h;
       r(x0 + 1, top - 1, w - 2, 1, INK); r(x0, top, w, h, INK); r(x0 + 1, top, w - 2, h, c);
@@ -5682,7 +5682,7 @@
           else { beep(220, 160); say(learn().burnt || (n.cooked.late && !n.cooked.who ? 'Spálilo se! Příště to vytáhni dřív.' : 'Spálené! Příště o chvilku dřív.'), 2.6); for (let k = 0; k < 8; k++) s.bits.push({ x: TX + (Math.random() - 0.5) * 20, y: TY - 20, vx: (Math.random() - 0.5) * 10, vy: -16 - Math.random() * 10, g: 0, life: 1.1, w: 3, col: '#5B524E', at: s.t }); }
         }
         for (const w of ['ken', 'kel']) if ((n.by[w] || 0) > (s.by[w] || 0)) { if (w !== who) s.press[w] = s.t; s.by[w] = n.by[w]; }
-        if (n.combo > s.combo) { s.combo = n.combo; plus('Spolu! +1', TX, TY - 40, '#7CE07C'); beep(1046); }
+        if (n.combo > s.combo) { s.combo = n.combo; plus('Spolu! +1', TX, learn().lay && n.stage === 'step' && kind() === 'crumb' ? TY - 64 : TY - 40, '#7CE07C'); beep(1046); }   // above a chlebíček's saucers, not on them
         if (n.stage === 'done' && was.stage !== 'done') { cheer(`${dish().name}!`); beep(520, 660, 780, 1040); s.joy = s.t; burst(TX, TY - 30, ['#FFD43A', '#FFF8E7', '#F08BA0'], 14); }
         if (learn().lay && n.stage === 'step' && was.stage === 'step' && n.step === was.step && (n.dips || 0) > (was.dips || 0) && s.t - s.dipAt > 0.3) s.dipAt = s.t;   // the other one laid a topping on: it comes down here too
         if (n.stage !== 'step') { s.lastA = null; s.roll = null; }
