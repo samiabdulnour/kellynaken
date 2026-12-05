@@ -155,6 +155,7 @@ button{font:inherit;color:inherit}
 .quit{position:absolute;top:0;left:0;width:2.75em;height:2.75em;display:flex;align-items:center;justify-content:center;gap:.3em;padding:0;cursor:pointer;background:none;border:0}
 .quit i{display:block;width:.35em;height:1.1em;background:var(--yellow)}
 .card.pause{z-index:2}
+.card.pause .btn.red{font-size:.8em}                                /* Zpět na mapu: small, under Hrát dál */
 .card .two{display:flex;gap:.75em}
 .key.ready{background:#7CE07C;animation:nudge2 .5s steps(2,jump-none) infinite}
 @keyframes nudge2{50%{background:var(--yellow)}}

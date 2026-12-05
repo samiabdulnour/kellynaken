@@ -689,8 +689,11 @@
       const held = K.ui.querySelector('.card.pause');
       if (sn.paused && sn.phase === 'play' && !held) {                                    // paused, by either of them: both see it
         const by = sn.pausedBy && sn.pausedBy !== who && mateHere() ? `${heroName(sn.pausedBy)} dal${sn.pausedBy === 'kel' ? 'a' : ''} pauzu.` : 'Hra stojí.';
-        const card = add(`<div class="card pause"><h2>Pauza</h2><p>${esc(by)}</p><div class="two"><button class="btn" data-a="resume">Hrát dál</button><button class="btn red" data-a="back">Zpět na mapu</button></div></div>`);
-        card.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) { beep(520); Net.send({ type: b.dataset.a }); } });
+        // Up at the top, clear of the middle where the other one may still be tapping away at the game (to jump), with
+        // Zpět na mapu small under Hrát dál; and, like the card at the end, deaf for a moment after it appears.
+        const card = add(`<div class="card pause top"><h2>Pauza</h2><p>${esc(by)}</p><button class="btn" data-a="resume">Hrát dál</button><button class="btn red" data-a="back">Zpět na mapu</button></div>`);
+        const shownAt = Date.now();
+        card.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || Date.now() - shownAt < 700) return; beep(520); Net.send({ type: b.dataset.a }); });
       } else if (held && (!sn.paused || sn.phase !== 'play')) held.remove();
       was = sn.phase; line = sn.line;
     }
