@@ -256,6 +256,59 @@
       const order = pieces.map((p) => [p.id, r()]).sort((a, b) => a[1] - b[1]).map((o) => o[0]);
       return { pieces, order };
     },
+    // The kitchen's orders (serve): which dish each guest wants and when they come. The first ones (`first`) are the
+    // easy dish, to learn on; then any dish already on the menu at that moment (`menu`: a dish and from which second;
+    // alone a quarter later), never two dishes of two parts in a row. They come `every` seconds apart (quicker with
+    // two), a little quicker towards the end.
+    kitchen(seed, sc, two, book) {
+      const cfg = sc.kitchen, r = rng(seed), list = [];
+      let at = 2, twoParts = false;
+      for (let id = 0; id < 40; id++) {
+        let dish = cfg.first[id];
+        if (!dish) {
+          const all = cfg.menu.filter(([, from]) => at >= from * (two ? 1 : 1.25)).map(([d]) => d), ok = all.filter((d) => !(twoParts && book.dishes[d].parts.length > 1));
+          const pool = ok.length ? ok : all; dish = pool[Math.floor(r() * pool.length)];
+        }
+        twoParts = book.dishes[dish].parts.length > 1;
+        list.push({ id, dish, arrive: at });
+        at += (cfg.every[0] + r() * (cfg.every[1] - cfg.every[0])) / (two ? 1.45 : 1) * (1 - 0.2 * Math.min(1, at / cfg.seconds));
+      }
+      return list;
+    },
+  };
+
+  // ---- the kitchen (play 'kitchen'), the rules the room and both phones share ----
+  // Stations worked by hand (someone stands there with empty hands; Pracuj held is half as quick again, two at one
+  // station twice as quick) and stations that cook by themselves (and burn what is left in them too long: good for
+  // KEEP seconds, then smoking for WARN, then burnt). WORK is how long each takes. In the learn mode: how many taps
+  // (board, pound), turns of the spoon (bowl) or strokes of the rolling pin (roll) a step takes, alone and with two;
+  // and the cook bar, COOKLEN seconds long, with its green part (Kellyn's a little wider: she is six).
+  const KITCHEN = {
+    HAND: ['board', 'bowl', 'pound', 'roll', 'crumb'], COOK: ['pot', 'pan', 'oven'],
+    WORK: { board: 3, bowl: 2.5, pound: 3, roll: 3, crumb: 2.5, pot: 7, pan: 6, oven: 9 }, KEEP: 8, WARN: 6,
+    LEARN: { board: [12, 16], pound: [14, 20], bowl: [4, 6], roll: [6, 8] }, COOKLEN: 6, GREEN: { ken: [0.6, 0.9], kel: [0.55, 0.93] },
+    work: (sc, k) => (sc.kitchen.work && sc.kitchen.work[k]) || KITCHEN.WORK[k],
+    // where something being cooked goes next: a station kind, or 'pass' once all its steps are done
+    next: (book, it) => { const steps = book.parts[it.part].steps; return it.step < steps.length ? steps[it.step] : 'pass'; },
+    // the part on the menu that is made from what a crate holds
+    partFrom(book, sc, food) { for (const [d] of sc.kitchen.menu) for (const p of book.dishes[d].parts) if (book.parts[p].from === food) return p; return null; },
+    // how much a step of a dish being learnt takes (crumb: every piece through every bowl; with two, a piece each)
+    amount: (k, two, learn) => (k === 'crumb' ? ((learn && learn.dips) || ['mouka']).length * (two ? 2 : 1) : KITCHEN.LEARN[k][two ? 1 : 0]),
+    // The shelf of a dish being learnt: what goes in and what does not, shuffled by the seed (the same on both phones).
+    // With two each sees only half of it (`who`), and each half has at least one thing that goes in.
+    shelf(seed, d, learn, two) {
+      const r = rng((seed + d * 7919) >>> 0), foods = [...learn.with, ...learn.not].map((f) => [f, r()]).sort((a, b) => a[1] - b[1]).map((q) => q[0]);
+      const who = foods.map((f, i) => (!two ? null : i % 2 ? 'kel' : 'ken'));
+      if (two) for (const w of ['ken', 'kel']) if (!foods.some((f, i) => who[i] === w && learn.with.includes(f))) who[foods.findIndex((f, i) => who[i] !== w && learn.with.includes(f))] = w;
+      return foods.map((food, i) => ({ food, who: who[i] }));
+    },
+    // Is the level put together right? Every step on the menu has a station, and no two parts come from one crate.
+    check(book, sc) {
+      const kinds = new Set(sc.kitchen.stations.map((s) => s.k)), parts = [...new Set(sc.kitchen.menu.flatMap(([d]) => book.dishes[d].parts))], out = [];
+      for (const p of parts) { for (const k of book.parts[p].steps) if (!kinds.has(k)) out.push(`${p}: no ${k}`); if (!sc.kitchen.stations.some((s) => s.k === 'crate' && s.of === book.parts[p].from)) out.push(`${p}: no crate of ${book.parts[p].from}`); }
+      const froms = parts.map((p) => book.parts[p].from); froms.forEach((f, i) => { if (froms.indexOf(f) !== i) out.push(`two parts from ${f}`); });
+      return out;
+    },
   };
 
   // The levels in the order they are played, one after another through every place: { p, i, sc, g }.
@@ -297,7 +350,7 @@
 
   // `open`: every level may be played in any order (the version for trying levels out).
   function create({ world, solo, now, emit, open }) {
-    const places = world.places, GAMES = ['run', 'platform', 'drums', 'shoot', 'echo', 'find', 'salon', 'memory', 'rescue', 'tower', 'flat'];
+    const places = world.places, GAMES = ['run', 'platform', 'drums', 'shoot', 'echo', 'find', 'salon', 'memory', 'rescue', 'tower', 'flat', 'kitchen'];
     const owner = (pad) => (pad < 2 ? 'ken' : 'kel');                                 // in the echo game each of them has two of the four drums
     const S = { online: { ken: false, kel: false }, save: fresh(0), where: { screen: 'map' }, scene: null };
     let serial = 0;
@@ -402,6 +455,18 @@
         const song = course.drums(sn.seed, sc, two, sn.lead), all = song.notes.length, hers = song.notes.filter((q) => q.who === 'kel').length, need = Math.ceil((all - hers * 2 / 3) * ((sn.lead === 'kel' && sc.drums.passKel) || sc.drums.pass || 0.6));   // Kellyn alone (she is six) may need a little less
         Object.assign(sn, { two, hits: 0, by: { ken: 0, kel: 0 }, notes: all, need, marks: [need, Math.max(need + 1, Math.ceil(all * 0.68)), Math.max(need + 2, Math.ceil(all * 0.8))] });
       }
+      // The kitchen. Serving: the orders open now (`orders`, at most `tickets`), what lies on each station (`st`) and in
+      // each hand (`hand`), where each works (`at`), when each last did something (`last`, for fairness), what went
+      // wrong (`no`: the refusal, for the phone that asked). Learning: which dish and which part of it (`stage`: its
+      // card, picking from the shelf, a step by hand, cooking, done), what is in the bowl, the work done on the step.
+      if (sc.play === 'kitchen' && sc.kitchen.mode === 'serve') {
+        const cfg = sc.kitchen, k = two ? 1 : 0;
+        Object.assign(sn, { mode: 'serve', two, lives: cfg.lives[k], need: cfg.need[k], served: 0, burnt: 0, left: 0, trash: 0, tt: 0, next: 0, serial: 0, orders: [],
+          st: cfg.stations.map(() => null), hand: { ken: null, kel: null }, at: { ken: null, kel: null }, hold: { ken: false, kel: false }, last: { ken: 0, kel: 0 }, no: null, fed: null });
+      }
+      if (sc.play === 'kitchen' && sc.kitchen.mode !== 'serve')
+        Object.assign(sn, { mode: 'learn', two, dish: 0, stage: 'card', step: 0, in: [], n: 0, need: 0, cookAt: 0, doneAt: 0, wrong: 0, burnt: 0, ok: {}, no: null, got: null, cooked: null,
+          by: { ken: 0, kel: 0 }, lastTug: null, lastTugAt: 0, tugAt: { ken: 0, kel: 0 }, turns: 0, combo: 0, comboAt: 0, made: [] });
       if (sn.lives !== undefined) sn.maxLives = sn.lives;                                   // for the stars: how many they started with
     }
     // The echo game: a rhythm to repeat, Simon-style. `tune` makes the whole rhythm once; each round plays one stroke
@@ -470,6 +535,68 @@
       else if (sn.lives <= 0 || t >= cfg.seconds) sn.phase = 'lost';
       return true;
     }
+    // The kitchen runs on its own between messages. Serving: guests order (at most `tickets` at a time), the work gets
+    // done where someone stands with empty hands, the pot, pan and oven cook (and burn what is left in them), patience
+    // runs out (half as fast once some of the food is on the plate: the guest sees it coming). With two, while one of
+    // them has done nothing for 20 s, patience runs out slower and each dish served brings the goal one nearer, down to
+    // what one alone needs: one who wanders off is never the only reason they lose. Learning: the food in the pot
+    // comes out by itself at the end of its bar (burnt), and after a dish is done the next one's card comes up.
+    function kitchenTick() {
+      const sn = S.scene; if (!sn || sn.phase !== 'play') return false;
+      const sc = place().scenes[sn.index]; if (sc.play !== 'kitchen') return false;
+      const t = (now() - sn.startAt) / 1000; if (t < 0) return false;
+      const cfg = sc.kitchen, book = world.cookbook, K8 = KITCHEN;
+      if (sn.mode === 'learn') {
+        if (sn.stage === 'cook' && t >= sn.cookAt + K8.COOKLEN) { sn.burnt++; sn.cooked = { ok: false, late: true, n: (sn.cooked ? sn.cooked.n : 0) + 1 }; learnOn(sc, sn, t); return true; }
+        if (sn.stage === 'done' && t >= sn.doneAt + 2.5) {
+          sn.made.push(cfg.dishes[sn.dish]);
+          if (sn.dish + 1 >= cfg.dishes.length) sn.phase = 'won';
+          else Object.assign(sn, { dish: sn.dish + 1, stage: 'card', step: 0, in: [], n: 0, need: 0, ok: {}, got: null });
+          return true;
+        }
+        return false;
+      }
+      const dt = Math.min(0.5, t - sn.tt); sn.tt = t;
+      const plan = course.kitchen(sn.seed, sc, sn.two, book), lazy = sn.two && ['ken', 'kel'].some((w) => t - sn.last[w] > 20);
+      while (plan[sn.next] && plan[sn.next].arrive <= t && sn.orders.length < cfg.tickets[sn.two ? 1 : 0]) {
+        const p = plan[sn.next++], parts = book.dishes[p.dish].parts, max = cfg.patience + 8 * parts.reduce((a, q) => a + book.parts[q].steps.length + 1, 0);
+        sn.orders.push({ id: p.id, dish: p.dish, plate: parts.map(() => false), pat: max, max });
+      }
+      cfg.stations.forEach((st, i) => {
+        const it = sn.st[i]; if (!it || it.burnt) return;
+        if (K8.HAND.includes(st.k)) {
+          const hands = ['ken', 'kel'].filter((w) => sn.at[w] === i && !sn.hand[w]);
+          if (K8.next(book, it) !== st.k || !hands.length) return;
+          it.work += dt * hands.reduce((a, w) => a + (sn.hold[w] ? 1.5 : 1), 0);
+          if (it.work < K8.work(sc, st.k)) return;
+          it.step++; it.work = 0;
+          const w = [it.led, 'ken', 'kel'].find((q) => q && sn.at[q] === i && !sn.hand[q]);         // done: into the hands of whoever brought it (or works there)
+          if (w) { sn.hand[w] = it; sn.st[i] = null; sn.at[w] = null; }
+        } else if (K8.COOK.includes(st.k)) {
+          if (it.ready === null || it.ready === undefined) {
+            if (K8.next(book, it) !== st.k) return;
+            it.work += dt;
+            if (it.work >= K8.work(sc, st.k)) { it.step++; it.work = 0; it.ready = t; }
+          } else if (t - it.ready > K8.KEEP + K8.WARN) { it.burnt = true; sn.burnt++; }
+        }
+      });
+      for (const o of sn.orders) if ((o.pat -= dt * (o.plate.some(Boolean) ? 0.5 : 1) * (lazy ? 0.7 : 1)) <= 0) { o.gone = true; sn.lives--; sn.left++; }
+      sn.orders = sn.orders.filter((o) => !o.gone);
+      if (sn.served >= sn.need) sn.phase = 'won';
+      else if (sn.lives <= 0 || t >= cfg.seconds) sn.phase = 'lost';
+      return true;
+    }
+    // Learning: on to the dish's next step (after the shelf, its first): by hand, or into the pot, pan or oven (the food
+    // goes in by itself a second later), or done.
+    function learnOn(sc, sn, t) {
+      const learn = world.cookbook.dishes[sc.kitchen.dishes[sn.dish]].learn, steps = learn.do;
+      sn.step = sn.stage === 'pick' ? 0 : sn.step + 1;
+      Object.assign(sn, { n: 0, turns: 0, lastTug: null, tugAt: { ken: now(), kel: now() } });
+      if (sn.step >= steps.length) { sn.stage = 'done'; sn.doneAt = t; return; }
+      const k = steps[sn.step];
+      if (KITCHEN.COOK.includes(k)) { sn.stage = 'cook'; sn.cookAt = t + 1; }
+      else { sn.stage = 'step'; sn.need = KITCHEN.amount(k, sn.two, learn); }
+    }
     // Games that move on by themselves between messages: pexeso cards turning back over, the shark closing in.
     function clockTick() {
       const sn = S.scene; if (!sn || sn.phase !== 'play') return false;
@@ -519,6 +646,105 @@
         if (it && !sn.got.includes(it.id)) sn.got.push(it.id);
       }
     }
+    // The kitchen, serving. Each phone says where its hero stands and works ('at', a station or -1 while walking),
+    // holds Pracuj ('hold'), takes something from a station ('take': from a crate a new raw one; from the pot, pan or
+    // oven only once it is cooked, and something burnt is thrown away), puts what it holds on one ('put': only on a
+    // free station that is next for it, or a counter, or the pass, which puts it on the plate of the oldest order
+    // still missing it), or lets go of it ('drop': back to its crate if untouched, otherwise onto the nearest free
+    // counter, or into the bin). A refusal says why, for the phone that asked: wrong (not next for it), full,
+    // hands (full), empty, cooking, busy (the other works on it), nobody (no order wants it).
+    function serveAct(sc, sn, who, m) {
+      const cfg = sc.kitchen, book = world.cookbook, ST = cfg.stations, K8 = KITCHEN, other = who === 'ken' ? 'kel' : 'ken', t = (now() - sn.startAt) / 1000;
+      const i = Number.isInteger(m.st) ? m.st : -1, st = ST[i], mine = sn.hand[who];
+      const no = (why) => { sn.no = { who, why, st: i, n: (sn.no ? sn.no.n : 0) + 1 }; };
+      if (['at', 'take', 'put', 'drop'].includes(m.e)) sn.last[who] = Math.max(0, t);
+      if (m.e === 'at') { sn.at[who] = st && K8.HAND.includes(st.k) ? i : null; return; }
+      if (m.e === 'hold') { sn.hold[who] = !!m.on; return; }
+      if (m.e === 'take') {
+        if (!st) return;
+        if (mine) return no('hands');
+        if (st.k === 'crate') { const part = K8.partFrom(book, sc, st.of); if (!part) return no('nobody'); sn.hand[who] = { id: ++sn.serial, part, step: 0, work: 0 }; return; }
+        const it = sn.st[i]; if (!it) return no('empty');
+        if (K8.COOK.includes(st.k)) {
+          if (it.burnt) { sn.st[i] = null; sn.trash++; return; }                                  // burnt: into the bin
+          if (it.ready === null || it.ready === undefined) return no('cooking');
+          it.ready = null;
+        } else if (K8.HAND.includes(st.k) && sn.at[other] === i && K8.next(book, it) === st.k) return no('busy');
+        sn.hand[who] = it; sn.st[i] = null; if (sn.at[who] === i) sn.at[who] = null;
+        return;
+      }
+      if (m.e === 'put') {
+        if (!st) return; if (!mine) return no('empty');
+        const next = K8.next(book, mine);
+        if (st.k === 'crate') { if (mine.step === 0 && !mine.work && book.parts[mine.part].from === st.of) sn.hand[who] = null; else no('wrong'); return; }
+        if (st.k === 'pass') {
+          if (next !== 'pass') return no('wrong');
+          const o = sn.orders.filter((q) => book.dishes[q.dish].parts.some((p, k) => p === mine.part && !q.plate[k])).sort((a, b) => a.id - b.id)[0];
+          if (!o) return no('nobody');
+          o.plate[book.dishes[o.dish].parts.findIndex((p, k) => p === mine.part && !o.plate[k])] = true; sn.hand[who] = null;
+          if (o.plate.every(Boolean)) {
+            sn.orders = sn.orders.filter((q) => q !== o); sn.served++; sn.fed = { id: o.id, dish: o.dish, who, n: (sn.fed ? sn.fed.n : 0) + 1 };
+            const solo = cfg.need[0];                                                            // the other wandered off: the goal one nearer
+            if (sn.two && sn.need > solo && sn.need > sn.served && t - sn.last[other] > 20) sn.need--;
+          }
+          return;
+        }
+        if (sn.st[i]) return no('full');
+        if (st.k !== 'counter' && next !== st.k) return no('wrong');
+        sn.st[i] = mine; sn.hand[who] = null;
+        if (K8.HAND.includes(st.k)) { mine.led = who; sn.at[who] = i; }                           // and straight to work on it
+        if (K8.COOK.includes(st.k)) { mine.work = 0; mine.ready = null; }
+        return;
+      }
+      if (m.e === 'drop' && mine) {
+        sn.hand[who] = null;
+        if (mine.step === 0 && !mine.work) return;                                               // back into its crate
+        const x = Number.isFinite(+m.x) ? +m.x : 96, y = Number.isFinite(+m.y) ? +m.y : 200;
+        const free = ST.map((s, k) => ({ s, k })).filter(({ s, k }) => s.k === 'counter' && !sn.st[k]).sort((a, b) => Math.hypot(a.s.x - x, a.s.y - y) - Math.hypot(b.s.x - x, b.s.y - y))[0];
+        if (free) sn.st[free.k] = mine; else sn.trash++;
+      }
+    }
+    // The kitchen, learning. Messages name the dish (`d`) and the step (`s`) they are meant for, so a late one is
+    // dropped. 'ok': the card is read (with two, by both). 'put': a food from the shelf into the bowl (one that does
+    // not go in comes back, and counts as wrong). 'work': n taps, turns or strokes on the step (with two, the one
+    // working while the other has stopped gets more for each, so it is never harder than alone; taking turns, ty, já,
+    // ty, já, earns a bonus). 'out': out of the pot at `at` (seconds into the game, as that phone saw it): too soon is
+    // only refused, too late is burnt.
+    function learnAct(sc, sn, who, m) {
+      const learn = world.cookbook.dishes[sc.kitchen.dishes[sn.dish]].learn, t = (now() - sn.startAt) / 1000, other = who === 'ken' ? 'kel' : 'ken';
+      if (m.d !== undefined && m.d !== sn.dish) return;
+      const no = (why, food) => { sn.no = { who, why, food: food || null, n: (sn.no ? sn.no.n : 0) + 1 }; };
+      if (m.e === 'ok' && sn.stage === 'card') {
+        sn.ok = { ...sn.ok, [who]: true };
+        if (solo || !sn.two || !both() || (sn.ok.ken && sn.ok.kel)) { sn.stage = 'pick'; sn.ok = {}; }
+      }
+      if (m.e === 'put' && sn.stage === 'pick') {
+        const food = String(m.food);
+        if (!learn.with.includes(food)) { sn.wrong++; return no('wrong', food); }
+        if (sn.in.includes(food)) return;
+        sn.in.push(food); sn.got = { who, food, n: (sn.got ? sn.got.n : 0) + 1 };
+        if (sn.in.length >= learn.with.length) learnOn(sc, sn, t);
+      }
+      if (m.e === 'work' && sn.stage === 'step' && m.s === sn.step) {
+        const n = clamp(m.n | 0, 0, 12), k8 = learn.do[sn.step]; if (!n) return;
+        const ratio = KITCHEN.amount(k8, true, learn) / KITCHEN.amount(k8, false, learn), idle = (now() - sn.tugAt[other]) / 1000;
+        sn.n += n * (sn.two ? 1 + (ratio - 1) * clamp((idle - 0.4) / 0.8, 0, 1) : 1); sn.by[who] += n;
+        if (sn.two) {
+          const gap = now() - sn.lastTugAt;
+          sn.turns = n === 1 && sn.lastTug === other && gap >= 180 && gap < 1000 ? sn.turns + 1 : 0;
+          if (sn.turns >= 3 && now() - sn.comboAt >= 300) { sn.n++; sn.combo++; sn.comboAt = now(); }
+        }
+        sn.lastTug = who; sn.lastTugAt = now(); sn.tugAt[who] = now();
+        if (sn.n >= sn.need) learnOn(sc, sn, t);
+      }
+      if (m.e === 'out' && sn.stage === 'cook' && m.s === sn.step) {
+        const at = clamp(Number.isFinite(+m.at) ? +m.at : t, t - 2, t), f = (at - sn.cookAt) / KITCHEN.COOKLEN, [a, b] = KITCHEN.GREEN[who];
+        if (f < a) return no('early');
+        const ok = f <= b; if (!ok) sn.burnt++;
+        sn.cooked = { ok, who, n: (sn.cooked ? sn.cooked.n : 0) + 1 };
+        learnOn(sc, sn, t);
+      }
+    }
     // A level counts the moment it is won (not when they tap on), so closing the game on the card loses nothing.
     function record() {
       const sn = S.scene;
@@ -548,6 +774,8 @@
       if (k === 'flat') { const u = ((sn.wonAt || now()) - sn.startAt) / 1000 / sn.seconds; return u <= 0.5 ? 3 : u <= 0.8 ? 2 : 1; }   // how much daylight was left
       if (k === 'echo') return by(sn.misses + sn.hints, sn.two ? 4 : 3);                // slips, and strokes played only once the drum was shown
       if (k === 'rescue') return by(sn.misses, Math.floor(sn.maxLives / 2));               // buoys handed back do not undo a miss
+      if (k === 'kitchen' && sn.mode === 'serve') return by(sn.maxLives - sn.lives + Math.floor(sn.burnt / 2), Math.floor(sn.maxLives / 2));   // guests who left hungry, and burnt food
+      if (k === 'kitchen') return by(sn.wrong + sn.burnt - 1, sn.two ? 4 : 3);              // learning: wrong picks from the shelf, and burnt food (one is free)
       if (k === 'tower' && sn.from) return Math.min(2, by(sn.maxLives - sn.lives, Math.floor(sn.maxLives / 2)));   // built on from a flag: not all of it cleanly
       if (sn.maxLives) return by(sn.maxLives - sn.lives, Math.floor(sn.maxLives / 2));
       return 3;
@@ -803,6 +1031,7 @@
         while (sn.got.includes(sn.step)) sn.step++;
         if (sn.step >= sn.pattern.length) { sn.slips = 0; if (++sn.round >= sn.rounds) sn.phase = 'won'; else teach(sn.pattern.length + 1, 1700); }
       }
+      if (kind === 'kitchen') { if (sn.mode === 'serve') serveAct(sc, sn, who, m); else learnAct(sc, sn, who, m); }
       if (kind === 'drums') {
         const by = sn.by || (sn.by = { ken: 0, kel: 0 }), n = m.n === 2 ? 2 : 1;
         if (m.e === 'hit') { sn.hits += n; by[who] += n; }
@@ -880,7 +1109,7 @@
 
     return {
       state: S,
-      tick() { if (S.scene && S.scene.paused) return; const a = salonTick(), b = clockTick(); if (a || b) push(); },
+      tick() { if (S.scene && S.scene.paused) return; const a = salonTick(), b = clockTick(), c = kitchenTick(); if (a || b || c) push(); },
       join(who, save) { S.online[who] = true; merge(save); push(); },
       leave(who) {
         S.online[who] = false;
@@ -891,5 +1120,5 @@
     };
   }
 
-  root.Room = { rng, course, create, chain, status, needOf, prevOf, nextOf, opensOf, branchOf };
+  root.Room = { rng, course, create, chain, status, needOf, prevOf, nextOf, opensOf, branchOf, kitchen: KITCHEN };
 })(typeof window !== 'undefined' ? window : globalThis);
