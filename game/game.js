@@ -5563,7 +5563,7 @@
     let live = sn;
     const dish = () => BOOK.dishes[cfg.dishes[live.dish]], learn = () => dish().learn, kind = () => learn().do[live.step];
     const s = { t: 0, over: false, card: null, cardDish: -1, tipTill: 0, fly: [], bits: [], taps: [], press: { ken: -9, kel: -9 }, joy: -9, said: '', angle: 0, lastA: null, roll: null, soft: 0, softTaps: 0,
-      seenNo: sn.no ? sn.no.n : 0, seenGot: sn.got ? sn.got.n : 0, seenCooked: sn.cooked ? sn.cooked.n : 0, by: { ...sn.by }, combo: sn.combo, key: '', idleAt: 0, shake: { food: null, at: -9 }, dipAt: -9, outAt: -9, early: -9, turnsTaught: false, spoon: 0, pin: 0 };
+      seenNo: sn.no ? sn.no.n : 0, seenGot: sn.got ? sn.got.n : 0, seenCooked: sn.cooked ? sn.cooked.n : 0, by: { ...sn.by }, combo: sn.combo, key: '', idleAt: 0, shake: { food: null, at: -9 }, dipAt: -9, outAt: -9, early: -9, turnsTaught: false, spoon: 0, pin: 0, okSent: 0 };
     const view = stage(`<span class="dots">${cfg.dishes.map(() => '<i></i>').join('')}</span><span class="count"></span>`, '');
     view.tip.classList.add('up', 'klearn');
     const say = (text, secs) => { if (s.said === text && !secs) return; s.said = text; view.tip.innerHTML = (teacher && K.sprites[teacher] ? face(teacher, 3, 1.5) : '') + esc(text); s.tipTill = secs ? s.t + secs : 0; };
@@ -5596,9 +5596,18 @@
       card.querySelector('.kdish').appendChild(kCanvas(24, 14, (put) => kDish(cfg.dishes[live.dish], 12, 8, 1, put), 3.2));
       card.querySelectorAll('.kfoods i').forEach((el, i) => el.replaceWith(kCanvas(12, 12, (put) => kFood(L.with[i], 6, 6, 1, put), 2.4)));
       const btn = card.querySelector('button');
-      btn.addEventListener('click', () => { if (btn.disabled) return; beep(520, 660); Net.send({ type: 'ev', e: 'ok', d: live.dish }); if (live.two && mateHere()) { btn.disabled = true; btn.textContent = `Čeká se na ${heroName(mate())}…`; } });
-      s.card = card; beep(660, 880);
+      btn.addEventListener('click', () => { if (btn.disabled || live.paused || s.over) return; beep(520, 660); s.okSent = Date.now(); Net.send({ type: 'ev', e: 'ok', d: live.dish }); cardState(); });
+      s.card = card; s.okSent = 0; cardState(); beep(660, 880);
       say(live.dish ? `Další recept z: ${cfg.book}.` : `Otevřeme ${cfg.book}!`);
+    }
+    // Waiting for the other one only while the room says this one's Dál is in (or it has only just been sent): a tap
+    // the room never got (a pause, a blink of the network) leaves the button ready to be tapped again. Paused, the card
+    // is out of sight, under the pause card.
+    function cardState() {
+      if (!s.card) return;
+      const vis = live.paused ? 'hidden' : ''; if (s.card.style.visibility !== vis) s.card.style.visibility = vis;
+      const btn = s.card.querySelector('button'), wait = !!(live.two && mateHere() && ((live.ok && live.ok[who]) || Date.now() - s.okSent < 1500));
+      if (btn.disabled !== wait) { btn.disabled = wait; btn.textContent = wait ? `Čeká se na ${heroName(mate())}…` : 'Dál'; }
     }
     // ---- doing it ----
     const work = () => { Net.send({ type: 'ev', e: 'work', n: 1, d: live.dish, s: live.step }); s.press[who] = s.t; s.idleAt = s.t; };
@@ -5635,6 +5644,7 @@
         if (n.combo > s.combo) { s.combo = n.combo; plus('Spolu! +1', TX, TY - 40, '#7CE07C'); beep(1046); }
         if (n.stage === 'done' && was.stage !== 'done') { cheer(`${dish().name}!`); beep(520, 660, 780, 1040); s.joy = s.t; burst(TX, TY - 30, ['#FFD43A', '#FFF8E7', '#F08BA0'], 14); }
         if (n.stage !== 'step') { s.lastA = null; s.roll = null; }
+        cardState();
         paint();
       },
       fx() {},
@@ -5703,6 +5713,7 @@
         if (s.over) return;
         if (live.stage === 'card' && s.cardDish !== live.dish && s.t >= 0) showCard();         // (after 2, 1, Start!: the work answers only from then on)
         if (live.stage !== 'card' && s.card) { s.card.remove(); s.card = null; }
+        cardState();
         if (live.stage !== 'card') advise();
         if (s.tipTill && s.t > s.tipTill) { s.tipTill = 0; s.said = ''; s.key = ''; }
         keys.show('out', live.stage === 'cook');
