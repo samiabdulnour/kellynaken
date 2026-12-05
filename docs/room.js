@@ -20,7 +20,7 @@
 //   gate {place, index} the lock of the new level              use {id}         a thing from the bag, used on the lock
 //   thing {id}          a thing picked up (on a level's picture, on its way, or at the old level's place)
 //   look                from a lock whose thing was left behind in the level before: to that level's place, where it
-//                       still lies, to pick it up (thing); then back to the lock
+//                       still lies, to pick it up (thing, from: 'look'); then back to the lock (back, from: 'look')
 // The room answers everyone with its whole state after every change.
 (function (root) {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -857,7 +857,10 @@
       // A new game: everything played is forgotten, on both phones.
       else if (m.type === 'restart' && S.where.screen !== 'scene') { S.save = fresh((S.save.round | 0) + 1); S.scene = null; S.where = { screen: 'map' }; }
       else if (m.type === 'back') {
-        if (S.where.screen === 'look') toLock();                                       // from the old level's place: back to the lock
+        // A back that says where it was tapped (the old level's place says so) counts only there: a double tap, or a tap
+        // just as the room takes them back by itself, must not carry on from the lock to the map.
+        if (m.from && m.from !== S.where.screen) { /* tapped on a screen already gone */ }
+        else if (S.where.screen === 'look') toLock();                                  // from the old level's place: back to the lock
         else if (S.where.screen === 'scene' || S.where.screen === 'rescued' || S.where.screen === 'gate') { S.scene = null; S.where = regionOf(place()); }
         else if (S.where.screen === 'region') S.where = { screen: world.regions[S.where.region].up };
       } else if (m.type === 'home') {
@@ -868,9 +871,12 @@
       // A thing found: picked up on the level's picture or on its way (a level of theirs is on, the room checks it is its thing).
       // At the old level's place, by either of them: the first one to tap it has it (the room checks it is that level's
       // thing; another tap, a late one, or a wrong one changes nothing), and both go back to the lock (see settle).
+      // Tapped there just as the other one went back to the lock (their back came first): it still counts, but only the
+      // thing this lock waits for, and only while it still lies there, so a repeated or stray one changes nothing.
       else if (m.type === 'thing') {
         if (sn && S.where.screen === 'scene') found(String(m.id), level(place(), sn.index));
-        else if (S.where.screen === 'look' && !S.where.got && found(String(m.id), level(place(), S.where.index | 0))) S.where.got = { id: String(m.id), by: who, at: now() };
+        else if (S.where.screen === 'look') { if (!S.where.got && found(String(m.id), level(place(), S.where.index | 0))) S.where.got = { id: String(m.id), by: who, at: now() }; }
+        else if (S.where.screen === 'gate' && m.from === 'look') { const p = place(), l = p && level(p, S.where.index | 0), from = l && leftAt(l); if (from) found(String(m.id), from); }
       }
       // The lock of the new level, from its pin on a map.
       else if (m.type === 'gate') {
