@@ -6976,7 +6976,7 @@
         if (v.placed && !q(id).done) { v.placed = false; v.pend = 0; paint(); }
         v.at.shake = s.t; beep(180); acts('tug', { id, side: Math.sign(v.x - their.x) || 1 }); return say(`To nese ${heroName(q(id).by || mate())}.`);
       }
-      if (why === 'dark') { if (mine(id)) s.hold = null; v.placed = false; v.pend = 0; v.back = true; v.at.shake = s.t; s.myLight = 0; s.switchAt = s.t; beep(180); return say(SAY.dark); }   // the light was out after all
+      if (why === 'dark') { if (q(id).done) return; if (mine(id)) s.hold = null; v.placed = false; v.pend = 0; v.back = true; v.at.shake = s.t; s.myLight = 0; s.switchAt = s.t; beep(180); return say(SAY.dark); }   // the light was out after all
       v.placed = false; v.pend = 0; v.back = true; beep(220, 175);
       if (why === 'heavy') { v.at.shake = s.t; acts('shrug', { id }); return say(`Sám to neuneseš. ${heroName(mate())} musí chytit druhý konec.`); }
       if (why === 'order') { pulse(P[id].after); say(`Nejdřív ${NAME[P[P[id].after].k] || 'to druhé'}!`); acts('point', { id: P[id].after }); }

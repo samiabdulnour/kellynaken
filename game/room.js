@@ -770,7 +770,8 @@
         const no = (why) => { sn.no = { id, why, who, n: (sn.no ? sn.no.n : 0) + 1 }; };
         const heavy = !solo && both() && (sc.flat.heavy || []).includes(spec.k), holds = p.by === who || p.with === who;
         if (p.by && !holds && !(heavy && m.e === 'grab' && !p.with)) return m.e === 'drop' ? undefined : no('taken');
-        if (m.e === 'grab' && sn.lightFor && now() > sn.lightTill && !holds) return no('dark');   // the light is out: nothing new is taken up
+        // the light is out: nothing new is taken up, nor put in by a phone that never held it (its grab came too late)
+        if ((m.e === 'grab' || m.e === 'place') && sn.lightFor && now() > sn.lightTill && !holds) return no('dark');
         if (m.e === 'grab') {
           for (const q of sn.pieces) if (q !== p) { if (q.by === who) { q.by = q.with; q.till = q.till2; q.with = null; } else if (q.with === who) q.with = null; }
           if (p.with === who) p.till2 = now() + 4000;
