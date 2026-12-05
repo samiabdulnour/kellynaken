@@ -5532,6 +5532,12 @@
     meat: ['..#####...', '.#++ooo##.', '#+oowooo-#', '#oowwooo-#', '#ooowwo--#', '.#ooo---#.', '..######..'],
     fish: ['...#####.#', '.##+oooo##', '#o#ooooo-#', '#ooooooo-#', '.##oo--###', '...#####.#'],
     bottle: ['...##.....', '..#pp#....', '...#o#....', '..#+o-#...', '.#+ooo-#..', '.#+www-#..', '.#+ooo-#..', '.#ooo--#..', '.#######..'],
+    loaf: ['..######..', '.#++o+oo#.', '#+o-o-o-o#', '#oooooooo#', '#ooooooo-#', '.#oo----#.', '..######..'],                    // veka, cut across the top
+    disc: ['..######..', '.#+owoo-#.', '#+oooowo-#', '#owoooooo#', '#oooowoo-#', '.#owoo--#.', '..######..'],                    // a salám, cut: bits of fat
+    wedge: ['.......##.', '.....##+o#', '...##++oo#', '.##+ooooo#', '#+oooooo-#', '#oooooo--#', '#--------#', '.########.'],     // eidam, a wedge cut from the brick (a block would look like the máslo)
+    chive: ['...#.#.#..', '..#o#o#o#.', '..#o#o#o#.', '..#+#+#+#.', '...#ooo#..', '...#rrr#..', '...#ooo#..', '...#o-o#..', '....###...'],   // pažitka, tied with red thread
+    bear: ['.##....##.', '#oo####oo#', '#oooooooo#', '.#o#oo#o#.', '.#oo--oo#.', '..######..', '.#+oooo-#.', '#oo#oo#oo#', '.##.##.##.'],   // a gummy bear
+    cone: ['...####...', '..#++oo#..', '.#+oooo-#.', '.#oooo--#.', '.########.', '..#yyyy#..', '..#yyyy#..', '...#yy#...', '...#yy#...', '....##....'],   // an ice cream
     bowl: ['..+oooo+..', '.#oooooo#.', '#bbbbbbbb#', '#bbbbbbbb#', '.#bbbbbb#.', '..######..'],
     burnt: ['...####...', '.##o-oo##.', '#oo-oo-oo#', '#o-ooo-oo#', '.########.'],
   };
@@ -5556,10 +5562,37 @@
     rohlicky: { m: [['#E6C27A', 5, 2, -5], ['#E6C27A', 5, 2, 0], ['#E6C27A', 5, 2, 5]], dots: [['#FFFFFF', 3]] },
     rizeksalat: { m: [['#D99A3A', 8, 3, -4], ['#F0E2A0', 7, 4, 4]], dots: [['#E0862E', 1]] },
   };
+  // A chlebíček (a dish with `lay`): an oval slice of veka seen from above at an angle, about 18 x 8 with its middle at
+  // (x, y), and on it the first n of its toppings (`dips`), each lying where it always lies, later ones on top. `lift`
+  // raises the last one (it is just being laid on). Toppings it does not know are left out.
+  function kSlice(foods, n, x, y, k = 1, put = rect, lift = 0) {
+    let off = 0;
+    const r = (dx, dy, w, h, c) => put(Math.round(x + dx * k), Math.round(y + (dy - off) * k), w * k, h * k, c);
+    r(-6, -3, 12, 8, INK); r(-8, -2, 16, 6, INK); r(-9, -1, 18, 4, INK);                      // the slice's outline
+    r(-6, -2, 12, 5, '#C98A3A'); r(-8, -1, 16, 3, '#C98A3A');                                  // its crust
+    r(-6, 3, 12, 1, '#A86A2A'); r(-8, 2, 2, 1, '#A86A2A'); r(6, 2, 2, 1, '#A86A2A');           // the cut side, towards us
+    r(-5, -2, 10, 1, '#F6E3B4'); r(-7, -1, 14, 2, '#F6E3B4'); r(-5, 1, 10, 1, '#F6E3B4');      // the soft middle
+    const spread = (c, heap) => { r(-5, -2, 10, 1, c); r(-7, -1, 14, 2, c); r(-5, 1, 10, 1, c); if (heap) { r(-4, -4, 8, 1, INK); r(-4, -3, 8, 1, c); } };
+    const piece = (dx, dy, w, h, c, hi) => { r(dx, dy, w, h, INK); r(dx + 1, dy + 1, w - 2, h - 2, c); if (hi) r(dx + 1, dy + 1, Math.max(1, w - 3), 1, hi); };
+    foods.slice(0, n).forEach((f, j) => {
+      off = j === n - 1 ? lift : 0;
+      if (f === 'salat') { spread('#F0E2A0', true); r(-4, -1, 1, 1, '#E0862E'); r(2, 0, 1, 1, '#E0862E'); r(-1, -3, 1, 1, '#4E9A3A'); r(3, -1, 1, 1, '#4E9A3A'); }   // a heap, carrot and peas
+      else if (f === 'pomazanka') spread('#F6DD7A', true);
+      else if (f === 'maslo') { spread('#FFF3CC'); for (const [dx, dy] of [[-4, -1], [0, 0], [3, -1], [-2, 1]]) r(dx, dy, 1, 1, '#FFE58A'); }   // pale butter, a few dabs: the cheese laid on it must stand out
+      else if (f === 'sunka') { piece(-7, -5, 9, 4, '#F2A0A8', '#F8C8CC'); r(-3, -4, 1, 2, '#D9808A'); }                                // a folded slice of ham
+      else if (f === 'vysocina') { piece(-7, -6, 5, 4, '#B8434A'); r(-5, -5, 1, 1, '#FFF1E0'); piece(-3, -5, 5, 4, '#B8434A'); r(-2, -4, 1, 1, '#FFF1E0'); }   // two rounds of salám, both in sight above the gherkin
+      else if (f === 'eidam') { if (foods.includes('sunka')) piece(-1, -6, 7, 4, '#F2B62A', '#FFDF6A'); else piece(-7, -5, 11, 5, '#F2B62A', '#FFDF6A'); }   // a slice of cheese, a big one with no ham beside it
+      else if (f === 'vejce') { piece(2, -5, 5, 4, '#FFFFFF'); r(4, -4, 1, 2, '#FFC52E'); }                                             // a round of egg
+      else if (f === 'okurka') for (const dx of [-8, 3]) { piece(dx, -2, 5, 3, '#4E9A3A'); r(dx + 2, -1, 1, 1, '#A8D46A'); }           // two bits of gherkin
+      else if (f === 'rajce') { piece(1, -6, 5, 4, '#E0412F'); r(3, -5, 1, 1, '#F6D0A0'); }                                            // a round of tomato, on the cheese's corner
+      else if (f === 'pazitka') for (const [dx, dy] of [[-5, -2], [-2, -3], [1, -2], [4, -1], [-3, 0], [2, 0]]) r(dx, dy, 1, 1, '#2E8B4E');   // chives sprinkled
+    });
+  }
   function kDish(id, x, y, k = 1, put = rect) {
-    const L = KDISH[id] || { m: [[(BOOK.parts[id] || {}).look || '#E6B873', 11, 3, 0]] };
+    const L = KDISH[id] || { m: [[(BOOK.parts[id] || {}).look || '#E6B873', 11, 3, 0]] }, D = BOOK.dishes[id];
     const r = (dx, dy, w, h, c) => put(Math.round(x + dx * k), Math.round(y + dy * k), w * k, h * k, c);
     r(-7, -1, 14, 6, INK); r(-9, 0, 18, 4, INK); r(-7, 0, 14, 4, '#FFF8E7'); r(-8, 1, 16, 2, '#FFF8E7'); r(-6, 3, 12, 1, '#D9CDB4');   // the plate
+    if (D && D.learn && D.learn.lay) return kSlice(D.learn.dips, D.learn.dips.length, x, y - 2 * k, k, put);   // a chlebíček, all its toppings on
     L.m.forEach(([c, w, h, dx], n) => {
       const x0 = Math.round(dx - w / 2), top = 1 - h;
       r(x0 + 1, top - 1, w - 2, 1, INK); r(x0, top, w, h, INK); r(x0 + 1, top, w - 2, h, c);
@@ -5682,14 +5715,14 @@
     let live = sn;
     const dish = () => BOOK.dishes[cfg.dishes[live.dish]], learn = () => dish().learn, kind = () => learn().do[live.step];
     const s = { t: 0, over: false, card: null, cardDish: -1, tipTill: 0, fly: [], bits: [], taps: [], press: { ken: -9, kel: -9 }, joy: -9, said: '', angle: 0, lastA: null, roll: null, soft: 0, softTaps: 0,
-      seenNo: sn.no ? sn.no.n : 0, seenGot: sn.got ? sn.got.n : 0, seenCooked: sn.cooked ? sn.cooked.n : 0, by: { ...sn.by }, combo: sn.combo, key: '', idleAt: 0, shake: { food: null, at: -9 }, dipAt: -9, outAt: -9, early: -9, turnsTaught: false, spoon: 0, pin: 0, okSent: 0, myDip: null };
+      seenNo: sn.no ? sn.no.n : 0, seenGot: sn.got ? sn.got.n : 0, seenCooked: sn.cooked ? sn.cooked.n : 0, by: { ...sn.by }, combo: sn.combo, key: '', idleAt: 0, shake: { food: null, at: -9 }, dipAt: -9, outAt: -9, early: -9, turnsTaught: false, spoon: 0, pin: 0, okSent: 0, myDip: null, laidAt: [] };
     const view = stage(`<span class="dots">${cfg.dishes.map(() => '<i></i>').join('')}</span><span class="count"></span>`, '');
     view.tip.classList.add('up', 'klearn');
     const say = (text, secs) => { if (s.said === text && !secs) return; s.said = text; view.tip.innerHTML = (teacher && K.sprites[teacher] ? face(teacher, 3, 1.5) : '') + esc(text); s.tipTill = secs ? s.t + secs : 0; };
     const keys = pad([{ id: 'out', label: 'Ven!', big: true, hidden: true, press: () => takeOut() }]);
     const spot = (w) => (w === 'kel' && live.two ? 136 : 32);                          // where each stands behind the counter (Kendrick on the left)
     const shelf = () => K8.shelf(live.seed, live.dish, learn(), live.two).map((q, i) => ({ ...q, i, x: 24 + i * 28, y: SHELF - 9, mine: !q.who || q.who === who || !mateHere() || !!live.open }));   // open: the other one went quiet, the whole shelf is for both
-    const dips = () => (learn().dips || ['mouka']).map((f, i, all) => ({ food: f, x: Math.round(TX - (all.length - 1) * 15 + i * 30), y: TY - 8 }));
+    const dips = () => (learn().dips || ['mouka']).map((f, i, all) => ({ food: f, x: Math.round(TX - (all.length - 1) * 15 + i * 30), y: learn().lay ? TY - 44 : TY - 8 }));   // a chlebíček's saucers stand higher, above the two of them
     const dipsDone = () => { const n = live.dips || 0, m = s.myDip; return m && m.step === live.step && m.dish === live.dish && m.n > n && Date.now() - m.at < 800 ? m.n : n; };   // the room's count, or my dip still on its way
     const nextDip = () => dipsDone() % dips().length;
     const paint = () => {
@@ -5701,9 +5734,12 @@
     const STEP = { board: 'Krájej! Klepej rychle na prkénko.', pound: 'Tluč v hmoždíři! Klepej, ťuk, ťuk.', bowl: 'Míchej! Kruž prstem po míse dokola.', roll: 'Válej! Táhni prstem sem a tam.' };
     const COOKS = { pot: 'Do hrnce!', pan: 'Na pánev!', oven: 'Do trouby!' };
     function advise() {
+      if (learn().burnt && s.said === learn().burnt && s.t < s.tipTill) return;   // a dish's own overcooked words stay their while before the next step's
       const k = kind(), key = `${live.dish}:${live.stage}:${live.step}`; if (key === s.key) return; s.key = key; s.idleAt = s.t;
       if (live.stage === 'pick') say(live.two && mateHere() && !live.open ? 'Co do toho patří? Každý vidí půlku poličky, tak si to řekněte!' : 'Co do toho patří? Klepni na to na poličce.');
       else if (live.stage === 'step' && k === 'board' && cfg.dishes[live.dish] === 'tabule') say('Petrželku krájej hodně najemno! Klepej rychle na prkénko.');
+      else if ((live.stage === 'step' || live.stage === 'cook') && learn().tip && learn().tip[k]) say(learn().tip[k]);
+      else if (live.stage === 'step' && k === 'crumb' && learn().lay) say(`Oblož chlebíček! Klepej popořadě: ${dips().map((d) => BOOK.food[d.food].name).join(', ')}.`);
       else if (live.stage === 'step' && k === 'crumb') say(dips().length > 1 ? `Obal to! Klepni na misky popořadě: ${dips().map((d) => BOOK.food[d.food].name).join(', ')}.` : 'Obal to! Klepni na misku.');
       else if (live.stage === 'step') say(STEP[k]);
       else if (live.stage === 'cook') say(`${COOKS[k]} Vytáhni to, až bude ručička v zeleném.`);
@@ -5742,7 +5778,7 @@
     const crumbs = (x, y, col, n) => { for (let k = 0; k < n; k++) s.bits.push({ x: x + (Math.random() - 0.5) * 16, y, vx: (Math.random() - 0.5) * 30, vy: -14 - Math.random() * 14, g: 120, life: 0.5, w: 1 + (k % 2), col, at: s.t }); };
     const main = () => learn().with[0];
     const mainCol = () => (BOOK.food[main()] || { look: ['#C99A5B'] }).look[0];
-    const dishCol = () => (KDISH[cfg.dishes[live.dish]] || { m: [['#E6B873']] }).m[0][0];
+    const dishCol = () => (learn().lay ? BOOK.food[learn().dips[0]].look[0] : (KDISH[cfg.dishes[live.dish]] || { m: [['#E6B873']] }).m[0][0]);   // a chlebíček: its first topping (the spread being stirred)
     return {
       s, kind: 'kitchen',
       peek: () => ({ mode: 'learn', stage: live.stage, dish: live.dish, step: live.step, kind: live.stage === 'step' || live.stage === 'cook' ? kind() : null, need: live.need, n: live.n, cookAt: live.cookAt, green: K8.GREEN[who], len: K8.COOKLEN, t: s.t,
@@ -5759,11 +5795,13 @@
         if (n.cooked && n.cooked.n !== s.seenCooked) {
           s.seenCooked = n.cooked.n;
           if (n.cooked.ok) { cheer('Akorát!'); beep(784, 988, 1319); s.joy = s.t; burst(TX, TY - 20, ['#FFD43A', '#7CE07C', '#FFF8E7'], 10); }
-          else { beep(220, 160); say(n.cooked.late && !n.cooked.who ? 'Spálilo se! Příště to vytáhni dřív.' : 'Spálené! Příště o chvilku dřív.', 2.6); for (let k = 0; k < 8; k++) s.bits.push({ x: TX + (Math.random() - 0.5) * 20, y: TY - 20, vx: (Math.random() - 0.5) * 10, vy: -16 - Math.random() * 10, g: 0, life: 1.1, w: 3, col: '#5B524E', at: s.t }); }
+          else { beep(220, 160); say(learn().burnt || (n.cooked.late && !n.cooked.who ? 'Spálilo se! Příště to vytáhni dřív.' : 'Spálené! Příště o chvilku dřív.'), 2.6); for (let k = 0; k < 8; k++) s.bits.push({ x: TX + (Math.random() - 0.5) * 20, y: TY - 20, vx: (Math.random() - 0.5) * 10, vy: -16 - Math.random() * 10, g: 0, life: 1.1, w: 3, col: '#5B524E', at: s.t }); }
         }
         for (const w of ['ken', 'kel']) if ((n.by[w] || 0) > (s.by[w] || 0)) { if (w !== who) s.press[w] = s.t; s.by[w] = n.by[w]; }
-        if (n.combo > s.combo) { s.combo = n.combo; plus('Spolu! +1', TX, TY - 40, '#7CE07C'); beep(1046); }
+        if (n.combo > s.combo) { s.combo = n.combo; plus('Spolu! +1', TX, learn().lay && n.stage === 'step' && kind() === 'crumb' ? TY - 64 : TY - 40, '#7CE07C'); beep(1046); }   // above a chlebíček's saucers, not on them
         if (n.stage === 'done' && was.stage !== 'done') { cheer(`${dish().name}!`); beep(520, 660, 780, 1040); s.joy = s.t; burst(TX, TY - 30, ['#FFD43A', '#FFF8E7', '#F08BA0'], 14); }
+        if (learn().lay && n.stage === 'step' && was.stage === 'step' && n.step === was.step && (n.dips || 0) > (was.dips || 0) && s.t - s.dipAt > 0.3) s.dipAt = s.t;   // the other one laid a topping on: it comes down here too
+        if (learn().lay && n.stage === 'step' && was.stage === 'step' && n.step === was.step) for (let d = was.dips || 0; d < (n.dips || 0); d++) s.laidAt[d % learn().dips.length] = s.t;   // when each saucer's topping was laid, by either
         if (n.stage !== 'step') { s.lastA = null; s.roll = null; }
         if (n.open && !was.open && n.stage === 'pick' && !s.over) { beep(660, 784); say(n.open === who ? 'Teď vidíš celou poličku!' : `${heroName(n.open)} nic nebere, tak teď vidíš celou poličku!`, 3.5); }
         cardState();
@@ -5794,8 +5832,13 @@
         if (k === 'crumb') {
           const all = dips(), next = nextDip(), i = all.findIndex((d) => Math.abs(d.x - x) < 14 && y > d.y - 18 && y < d.y + 14);
           if (i < 0) return;
+          if (learn().lay) {                                                         // a chlebíček (the same rule, kinder to a finger)
+            const m = s.myDip;
+            if (m && m.dish === live.dish && m.step === live.step && m.n > (live.dips || 0) && Date.now() - m.at < 800) return;   // my last topping is still on its way: one at a time, or a quick second one could reach the room first and be lost
+            if (i !== next && s.t - (s.laidAt[i] || -9) < 0.8) return;   // that one was laid a moment ago (by the other one, or a double tap; even two ago): no telling off
+          }
           if (i !== next) { beep(180); s.shake = { food: 'dip' + i, at: s.t }; return say(`Nejdřív ${BOOK.food[all[next].food].name}!`, 2); }
-          beep(660, 784); s.dipAt = s.t; crumbs(all[i].x, all[i].y - 4, BOOK.food[all[i].food].look[0], 5);
+          beep(660, 784); s.dipAt = s.laidAt[i] = s.t; crumbs(all[i].x, all[i].y - 4, BOOK.food[all[i].food].look[0], 5);
           s.myDip = { n: dipsDone() + 1, dish: live.dish, step: live.step, at: Date.now() }; work({ i });
           return;
         }
@@ -5908,6 +5951,20 @@
           const dw = Math.round(14 + f * 40); rect(TX - dw / 2 - 1, TY - 9, dw + 2, 5, INK); rect(TX - dw / 2, TY - 8, dw, 3, kTint(mainCol(), 0.3));
           const px = TX + s.pin; rect(px - 4, TY - 18, 8, 9, INK); rect(px - 3, TY - 17, 6, 7, '#D9A86A'); rect(px - 12, TY - 15, 24, 3, INK); rect(px - 11, TY - 14, 22, 1, '#B98850');
           if (f < 0.25 && s.t - s.idleAt > 2) bits(HAND, Math.round(TX + Math.sin(s.t * 4) * 22) - 2, TY - 22, '#FFF8E7');   // a finger showing how: back and forth
+        } else if (k === 'crumb' && L.lay) {                                         // a chlebíček: the toppings on saucers in a row, the next one lit; laid on the slice one by one
+          const all = dips(), next = nextDip(), done = dipsDone(), len = all.length, u = clamp((s.t - s.dipAt) / 0.25, 0, 1), end = done >= live.need;
+          all.forEach((d, i) => {
+            const sh = s.shake.food === 'dip' + i && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0, lit = i === next && !end && Math.sin(s.t * 8) > -0.2;
+            if (lit) rect(d.x - 14 + sh, d.y - 20, 28, 25, '#FFD43A');
+            rect(d.x - 12 + sh, d.y - 1, 24, 5, INK); rect(d.x - 11 + sh, d.y, 22, 3, '#FFF8E7');      // a saucer
+            kFood(d.food, d.x + sh, d.y - 9, 2);                                                     // the topping on it, as big as on the shelf
+          });
+          // a slice with its last topping on stays in the middle (with two it goes aside when the next slice gets its first
+          // topping), so the last tap, still on its way to the room, never shows an empty slice and one put aside too many
+          const set = done && done % len === 0 ? done / len - 1 : Math.floor(done / len), on = done - set * len;
+          for (let i = 0; i < set; i++) kSlice(L.dips, len, TX + 30 + i * 6, TY - 8 - i * 4, 1);       // with two: the slice already made, put aside on the counter
+          kSlice(L.dips, on, TX, TY - 14, 2, rect, on ? Math.round((1 - u) * 5) : 0);                    // the slice on the counter, the last topping coming down onto it
+          if (!end && s.t - s.idleAt > 2) bits(HAND, all[next].x - 4, all[next].y + 6 + Math.round(Math.abs(Math.sin(s.t * 5)) * 3), '#FFF8E7');   // nobody tapping here: a finger under the next saucer
         } else if (k === 'crumb') {                                                  // the bowls in a row, the next one lit; the piece gets its coat
           const all = dips(), next = nextDip();
           all.forEach((d, i) => {
@@ -5927,7 +5984,7 @@
           } else {
             rect(TX - 26, TY - 6, 52, 6, '#3B3A42');
             if (inside) for (let i = 0; i < 6; i++) rect(TX - 15 + i * 6, TY - 8 - (Math.floor(s.t * 10 + i) % 2), 2, 2, i % 2 ? '#7CC6F2' : '#E0862E');
-            if (k === 'pot') { rect(TX - 18, TY - 28, 36, 20, INK); rect(TX - 17, TY - 27, 34, 18, '#55545C'); rect(TX - 20, TY - 28, 40, 3, INK); rect(TX - 16, TY - 26, 32, 2, inside ? dishCol() : '#7CC6F2'); rect(TX - 22, TY - 24, 3, 3, INK); rect(TX + 19, TY - 24, 3, 3, INK); }
+            if (k === 'pot') { rect(TX - 18, TY - 28, 36, 20, INK); rect(TX - 17, TY - 27, 34, 18, '#55545C'); rect(TX - 20, TY - 28, 40, 3, INK); rect(TX - 16, TY - 26, 32, 2, inside && !L.lay ? dishCol() : '#7CC6F2'); rect(TX - 22, TY - 24, 3, 3, INK); rect(TX + 19, TY - 24, 3, 3, INK); }
             else { rect(TX - 18, TY - 14, 32, 6, INK); rect(TX - 17, TY - 13, 30, 4, '#3B3A42'); rect(TX + 14, TY - 13, 14, 3, INK); if (inside) kDish(cfg.dishes[live.dish], TX - 2, TY - 15); }
             if (inside) for (let i = 0; i < 4; i++) { const v = (s.t * 0.8 + i / 4) % 1; rect(TX - 8 + i * 5 + Math.round(Math.sin(s.t * 3 + i) * 2), TY - 32 - v * 22, 2, 2, `rgba(255,248,231,${0.8 * (1 - v)})`); }
           }
