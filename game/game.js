@@ -5463,13 +5463,13 @@
       off = j === n - 1 ? lift : 0;
       if (f === 'salat') { spread('#F0E2A0', true); r(-4, -1, 1, 1, '#E0862E'); r(2, 0, 1, 1, '#E0862E'); r(-1, -3, 1, 1, '#4E9A3A'); r(3, -1, 1, 1, '#4E9A3A'); }   // a heap, carrot and peas
       else if (f === 'pomazanka') spread('#F6DD7A', true);
-      else if (f === 'maslo') spread('#FFE58A');
+      else if (f === 'maslo') { spread('#FFF3CC'); for (const [dx, dy] of [[-4, -1], [0, 0], [3, -1], [-2, 1]]) r(dx, dy, 1, 1, '#FFE58A'); }   // pale butter, a few dabs: the cheese laid on it must stand out
       else if (f === 'sunka') { piece(-7, -5, 9, 4, '#F2A0A8', '#F8C8CC'); r(-3, -4, 1, 2, '#D9808A'); }                                // a folded slice of ham
       else if (f === 'vysocina') { piece(-7, -6, 5, 4, '#B8434A'); r(-5, -5, 1, 1, '#FFF1E0'); piece(-3, -5, 5, 4, '#B8434A'); r(-2, -4, 1, 1, '#FFF1E0'); }   // two rounds of salám, both in sight above the gherkin
-      else if (f === 'eidam') piece(-1, -6, 7, 4, '#FFD45A', '#FFE79A');                                                                // a slice of cheese
+      else if (f === 'eidam') { if (foods.includes('sunka')) piece(-1, -6, 7, 4, '#F2B62A', '#FFDF6A'); else piece(-7, -5, 11, 5, '#F2B62A', '#FFDF6A'); }   // a slice of cheese, a big one with no ham beside it
       else if (f === 'vejce') { piece(2, -5, 5, 4, '#FFFFFF'); r(4, -4, 1, 2, '#FFC52E'); }                                             // a round of egg
       else if (f === 'okurka') for (const dx of [-8, 3]) { piece(dx, -2, 5, 3, '#4E9A3A'); r(dx + 2, -1, 1, 1, '#A8D46A'); }           // two bits of gherkin
-      else if (f === 'rajce') { piece(-6, -5, 5, 4, '#E0412F'); r(-4, -4, 1, 1, '#F6D0A0'); }                                          // a round of tomato
+      else if (f === 'rajce') { piece(1, -6, 5, 4, '#E0412F'); r(3, -5, 1, 1, '#F6D0A0'); }                                            // a round of tomato, on the cheese's corner
       else if (f === 'pazitka') for (const [dx, dy] of [[-5, -2], [-2, -3], [1, -2], [4, -1], [-3, 0], [2, 0]]) r(dx, dy, 1, 1, '#2E8B4E');   // chives sprinkled
     });
   }
