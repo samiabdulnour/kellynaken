@@ -460,15 +460,15 @@
       // The kitchen. Serving: the orders open now (`orders`, at most `tickets`), what lies on each station (`st`) and in
       // each hand (`hand`), where each works (`at`), when each last did something (`last`, for fairness), what went
       // wrong (`no`: the refusal, for the phone that asked). Learning: which dish and which part of it (`stage`: its
-      // card, picking from the shelf, a step by hand, cooking, done), what is in the bowl, the work done on the step,
-      // when each last did something (`busy`).
+      // card, picking from the shelf, a step by hand, cooking, done), what is in the bowl, the work done on the step (and
+      // for crumbing, `dips`: how many dips so far, which says the next bowl), when each last did something (`busy`).
       if (sc.play === 'kitchen' && sc.kitchen.mode === 'serve') {
         const cfg = sc.kitchen, k = two ? 1 : 0;
         Object.assign(sn, { mode: 'serve', two, lives: cfg.lives[k], need: cfg.need[k], served: 0, burnt: 0, left: 0, trash: 0, tt: 0, next: 0, serial: 0, orders: [],
           st: cfg.stations.map(() => null), hand: { ken: null, kel: null }, at: { ken: null, kel: null }, hold: { ken: false, kel: false }, last: { ken: 0, kel: 0 }, no: null, fed: null });
       }
       if (sc.play === 'kitchen' && sc.kitchen.mode !== 'serve')
-        Object.assign(sn, { mode: 'learn', two, dish: 0, stage: 'card', step: 0, in: [], n: 0, need: 0, cookAt: 0, doneAt: 0, wrong: 0, burnt: 0, ok: {}, no: null, got: null, cooked: null,
+        Object.assign(sn, { mode: 'learn', two, dish: 0, stage: 'card', step: 0, in: [], n: 0, need: 0, dips: 0, cookAt: 0, doneAt: 0, wrong: 0, burnt: 0, ok: {}, no: null, got: null, cooked: null,
           by: { ken: 0, kel: 0 }, lastTug: null, lastTugAt: 0, tugAt: { ken: 0, kel: 0 }, turns: 0, combo: 0, comboAt: 0, made: [], busy: { ken: 0, kel: 0 }, pickAt: 0, open: null });
       if (sn.lives !== undefined) sn.maxLives = sn.lives;                                   // for the stars: how many they started with
     }
@@ -559,7 +559,7 @@
         if (sn.stage === 'done' && t >= sn.doneAt + 2.5) {
           sn.made.push(cfg.dishes[sn.dish]);
           if (sn.dish + 1 >= cfg.dishes.length) sn.phase = 'won';
-          else Object.assign(sn, { dish: sn.dish + 1, stage: 'card', step: 0, in: [], n: 0, need: 0, ok: {}, got: null, open: null });
+          else Object.assign(sn, { dish: sn.dish + 1, stage: 'card', step: 0, in: [], n: 0, need: 0, dips: 0, ok: {}, got: null, open: null });
           return true;
         }
         return false;
@@ -599,7 +599,7 @@
     function learnOn(sc, sn, t) {
       const learn = world.cookbook.dishes[sc.kitchen.dishes[sn.dish]].learn, steps = learn.do;
       sn.step = sn.stage === 'pick' ? 0 : sn.step + 1;
-      Object.assign(sn, { n: 0, turns: 0, lastTug: null, tugAt: { ken: now(), kel: now() } });
+      Object.assign(sn, { n: 0, dips: 0, turns: 0, lastTug: null, tugAt: { ken: now(), kel: now() } });
       if (sn.step >= steps.length) { sn.stage = 'done'; sn.doneAt = t; return; }
       const k = steps[sn.step];
       if (KITCHEN.COOK.includes(k)) { sn.stage = 'cook'; sn.cookAt = t + 1; }
@@ -716,8 +716,10 @@
     // dropped. 'ok': the card is read (with two, by both). 'put': a food from the shelf into the bowl (one that does
     // not go in comes back, and counts as wrong). 'work': n taps, turns or strokes on the step (with two, the one
     // working while the other has stopped gets more for each, so it is never harder than alone; taking turns, ty, já,
-    // ty, já, earns a bonus). 'out': out of the pot at `at` (seconds into the game, as that phone saw it): too soon is
-    // only refused, too late is burnt.
+    // ty, já, earns a bonus); crumbing, a dip into bowl `i`, counted only if it is the next bowl in order (two tapping
+    // at once cannot skip one, and the help for a missing partner goes to the work done, not to which bowl is next).
+    // 'out': out of the pot at `at` (seconds into the game, as that phone saw it): too soon is only refused, too late
+    // is burnt.
     function learnAct(sc, sn, who, m) {
       const learn = world.cookbook.dishes[sc.kitchen.dishes[sn.dish]].learn, t = (now() - sn.startAt) / 1000, other = who === 'ken' ? 'kel' : 'ken';
       if (m.d !== undefined && m.d !== sn.dish) return;
@@ -735,7 +737,8 @@
         if (sn.in.length >= learn.with.length) learnOn(sc, sn, t);
       }
       if (m.e === 'work' && sn.stage === 'step' && m.s === sn.step) {
-        const n = clamp(m.n | 0, 0, 12), k8 = learn.do[sn.step]; if (!n) return;
+        const n = clamp(m.n | 0, 0, 12), k8 = learn.do[sn.step], len = (learn.dips || ['mouka']).length; if (!n) return;
+        if (k8 === 'crumb') { if (m.i !== undefined && (m.i | 0) !== sn.dips % len) return; sn.dips++; }
         const ratio = KITCHEN.amount(k8, true, learn) / KITCHEN.amount(k8, false, learn), idle = (now() - sn.tugAt[other]) / 1000;
         sn.n += n * (sn.two ? 1 + (ratio - 1) * clamp((idle - 0.4) / 0.8, 0, 1) : 1); sn.by[who] += n;
         if (sn.two) {
@@ -744,7 +747,8 @@
           if (sn.turns >= 3 && now() - sn.comboAt >= 300) { sn.n++; sn.combo++; sn.comboAt = now(); }
         }
         sn.lastTug = who; sn.lastTugAt = now(); sn.tugAt[who] = now();
-        if (sn.n >= sn.need) learnOn(sc, sn, t);
+        // crumbing ends only with a piece through its last bowl: once the work is done, or the other has stopped
+        if (k8 === 'crumb' ? sn.dips % len === 0 && (sn.n >= sn.need || idle > 1.2) : sn.n >= sn.need) learnOn(sc, sn, t);
       }
       if (m.e === 'out' && sn.stage === 'cook' && m.s === sn.step) {
         const at = clamp(Number.isFinite(+m.at) ? +m.at : t, t - 2, t), f = (at - sn.cookAt) / KITCHEN.COOKLEN, [a, b] = KITCHEN.GREEN[who];
