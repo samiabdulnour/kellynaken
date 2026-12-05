@@ -5826,8 +5826,9 @@
         }
         // how far the work has got: a bar under the tool
         if (st === 'step') { rect(TX - 21, TY + 8, 42, 6, INK); rect(TX - 20, TY + 9, Math.max(1, Math.round(40 * f)), 4, '#FFD43A'); }
-        // the table at the front, with everything made so far
-        live.made.forEach((id, i) => kDish(id, 16 + i * 22, 266));
+        // the table at the front, with everything made so far: on its right, in rows of three from the front (the
+        // grown-up's words take its left)
+        for (let i = live.made.length - 1; i >= 0; i--) kDish(live.made[i], 144 + (i % 3) * 19, 278 - Math.floor(i / 3) * 13);
         for (const b of s.bits) rect(b.x, b.y, b.w, b.h || b.w, b.col);
         s.taps = s.taps.filter((p) => s.t - p.at < 0.3);
         for (const p of s.taps) { const u = (s.t - p.at) / 0.3, r = 2 + u * 7; for (let q = 0; q < 6; q++) { const a = (q / 6) * Math.PI * 2; rect(p.x + Math.cos(a) * r - 1, p.y + Math.sin(a) * r * 0.7 - 1, 2, 2, '#FFF8E7'); } }
