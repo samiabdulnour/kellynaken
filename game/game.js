@@ -6265,7 +6265,7 @@
     // the air, a piece flying back onto the pile (`yank`), when a cup was poured, refused, drunk; what the room had
     // last (so a phone opened in the middle replays nothing)
     if (CREW) Object.assign(s, { copsNow: [], mem: {}, cups: [], yank: null, pourAt: -9, shrugAt: -9, yankAt: -9, sitAt: -9, nobodyAt: -9, endT: null,
-      tookN: sn.took ? sn.took.n : 0, cops: (sn.cops || []).map((c) => ({ ...c })), takes: {}, bangs: {} });
+      tookN: sn.took ? sn.took.n : 0, cops: (sn.cops || []).map((c) => ({ ...c })), takes: {}, bangs: {}, knocks: {} });
     let live = sn;
     const view = stage('<span class="lives"></span><span class="count"></span><span class="meter flags"><i></i></span>', '');
     view.tip.classList.add('low');
@@ -6544,6 +6544,7 @@
         if (!w) { mem.gone = true; continue; }
         if (mem.gone) { mem.x = w.x; mem.y = w.y; mem.gone = false; } else { const e = Math.min(1, dt * 10); mem.x += (w.x - mem.x) * e; mem.y += (w.y - mem.y) * e; }
         const coming = c.ph === 'go' && ct >= c.at && s.endT === null, stuck = s.endT !== null && c.ph === 'go' && ct >= c.at;
+        if (coming && s.knocks[c.id]) { delete s.knocks[c.id]; beep(300, 300); say(role() === 'serve' ? T.come.serve : !two() ? T.come.solo : T.come.build(), 3); }   // a knock as he sets off up the steps (one after a lost game's flag: four seconds after the one before)
         list.push({ id: c.id, ph: c.ph, sub: r.sub, r, x: mem.x, y: mem.y, pose: stuck ? 'shrug' : w.pose, flip: w.flip, seated: !!w.seated, left: c.ph === 'go' ? Math.max(0, r.due - ct) : null, coming });
         if (coming && r.sub === 'take') {                                                  // he starts on it: hurry! and bang, bang, bang
           const key = c.id + ':' + c.at, b = Math.floor(r.u - 0.5);
@@ -6560,7 +6561,7 @@
       const prev = new Map(s.cops.map((c) => [c.id, c]));
       for (const c of n.cops || []) {
         const p = prev.get(c.id), mem = s.mem[c.id];
-        if (!p) { beep(300, 300); say(role() === 'serve' ? T.come.serve : !two() ? T.come.solo : T.come.build(), 3); continue; }
+        if (!p) { s.knocks[c.id] = true; continue; }                                 // (the knock comes once he sets off: see copsUpdate)
         if (p.ph === c.ph && p.at === c.at) continue;
         if (mem) mem.from = [mem.x, mem.y];
         if (c.ph === 'sit') { s.cups.push({ id: c.id, at: s.t }); s.sitAt = s.t; if (!serves()) s.pourAt = s.t; beep(660, 990); if (mem) plus('Mňam!', mem.x, mem.y - 64); }
@@ -6593,9 +6594,11 @@
       for (const c of seated) if (!c.pose.startsWith('sip')) { const x = SEATS[2] + [-5, 5, 0][c.id]; cup(x, TERR - 14, s.t + c.id); rect(x + (c.id === 1 ? -5 : 3), TERR - 16, 3, 2, '#D9A441'); }
     }
     // Those on their feet, each with a red "!" over him once he has come to a piece (blinking fast as he takes it).
-    function drawCops() {
+    // `low`: those down on the street or the steps (coming up, or going away), drawn in front of the grown-ups and the
+    // kids, who would hide them there; those on the terrace stand behind them.
+    function drawCops(low) {
       for (const c of s.copsNow) {
-        if (c.seated) continue;
+        if (c.seated || (c.y > TERR + 1) !== low) continue;
         official(c.x, c.y, c.pose, s.t, c.flip, c.id);
         if (c.coming && c.sub !== 'walk' && (c.sub !== 'take' || Math.floor(s.t * 8) % 2)) {
           const bx = Math.round(c.x) - 3, by = Math.round(c.y) - 74;
@@ -6791,7 +6794,7 @@
           if (nb) rect(STACK - 10, boardsTop(pileN), 20, 1, '#F4F8FC');
           if (nb && next <= P.length && (part(next)[0] === 'lights' || part(next)[0] === 'sign')) piece(part(next)[0], STACK, boardsTop(pileN), 0.5, s.t);
         } else for (let k = 0; k < pileN; k++) if (K.has('storeys', 'floor')) K.figure('storeys', STACK, pileY(k), POSES[(live.floors.length + k + 1) % 3], 0, false, 0.4);
-        if (CREW) drawCops();                                                       // the officials on their feet (behind the grown-ups and the kids)
+        if (CREW) drawCops(false);                                                  // the officials on the terrace (behind the grown-ups and the kids)
         // Sami and Žofia watch from the quay (at the bottom of the picture once it has gone down out of it), turning to
         // us and back now and then: Sami jumps for joy at a perfect storey, Žofia at a flag, and gasps at one that falls
         const gy = Math.min(sy(GY + 4), H - 2), party = s.over ? !s.lost : s.roof;
@@ -6812,7 +6815,7 @@
         });
         const hookX = holding() ? hook() : crane();                                              // they turn to look at it
         (two() ? ['kel', 'ken'] : [who]).map((w) => kid(w, hookX)).forEach((hands) => hands && hands());   // he is in front: his arm pointing her way stays seen
-        if (CREW) drawFlights();                                                                  // cups on their way, a piece taken flying back
+        if (CREW) { drawCops(true); drawFlights(); }                                              // those on the steps (in front), cups on their way, a piece taken flying back
         const wnd = wind();
         if (Math.abs(wnd) > 1) for (let k = 0; k < 7; k++) {                                      // the wind, as streaks blowing across the sky
           const dir = Math.sign(Math.cos(s.t * 0.35 + 1)) || 1, sp = 40 + Math.abs(wnd) * 6, y = 44 + ((k * 37) % 150);
