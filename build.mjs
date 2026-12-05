@@ -17,20 +17,27 @@ const BUILD = build.digest('hex').slice(0, 10);
 const gameCss = read('game/game.css').replace(/url\((assets\/[\w./-]+)\)/g, (m, f) => `url(${f}?v=${BUILD})`);
 if (!gameCss.includes(`.woff2?v=${BUILD})`)) throw new Error('could not put the version into the font links');
 const gamePage = (extra) => {
-  let page = read('game/index.html').replace(/(href|src)="((?:assets\/(?:fonts\/)?)?[\w.-]+\.(?:css|js|woff2))"/g, (m, a, f) => `${a}="${f}?v=${BUILD}"`);
+  let page = read('game/index.html').replace(/(href|src)="((?:assets\/(?:fonts\/|icons\/)?)?[\w.-]+\.(?:css|js|woff2|png|webmanifest))"/g, (m, a, f) => `${a}="${f}?v=${BUILD}"`);
   page = page.replace('<script src="assets/manifest.js', `<script>window.BUILD = '${BUILD}';${extra || ''}</script>\n<script src="assets/manifest.js`);
   if (!page.includes(`window.BUILD = '${BUILD}'`)) throw new Error('could not put the version into the game page');
   // The page preloads the bold font (the title needs it at once). It must ask for exactly what game.css asks for, or the font downloads twice.
   for (const [, f] of page.matchAll(/rel="preload" href="([^"]+)"/g)) if (!gameCss.includes(`url(${f})`)) throw new Error('the page preloads what game.css does not ask for: ' + f);
+  if (!page.includes(`app.webmanifest?v=${BUILD}"`)) throw new Error('could not put the version into the web app manifest link');
   return page;
 };
+// The web app manifest: what a phone needs to put the game on its home screen and open it full screen from there.
+// Its addresses are relative, so the front page and /v3/ each open as their own app; its icons carry the version too.
+const manifest = (extra) => JSON.stringify({ ...JSON.parse(read('game/app.webmanifest').replace(/"(assets\/icons\/[\w.-]+\.png)"/g, `"$1?v=${BUILD}"`)), ...extra }, null, 2) + '\n';
 fs.rmSync(here + 'docs', { recursive: true, force: true });       // docs/ is only ever what this build makes
 fs.cpSync(here + 'game', here + 'docs', { recursive: true });
 fs.writeFileSync(here + 'docs/index.html', gamePage());
 fs.writeFileSync(here + 'docs/game.css', gameCss);
+fs.writeFileSync(here + 'docs/app.webmanifest', manifest());
 fs.writeFileSync(here + 'docs/.nojekyll', '');                    // GitHub Pages: serve the files as they are
 fs.cpSync(here + 'game', here + 'docs/v3', { recursive: true });
-fs.writeFileSync(here + 'docs/v3/index.html', gamePage(' window.INSPECT = true;').replace('<title>Kellyn a Ken</title>', '<title>Kellyn a Ken · zkušební verze</title>'));
+fs.writeFileSync(here + 'docs/v3/index.html', gamePage(' window.INSPECT = true;').replace('<title>Kellyn a Ken</title>', '<title>Kellyn a Ken · zkušební verze</title>')
+  .replace('content="Kellyn a Ken">', 'content="K a K zkouška">'));
 fs.writeFileSync(here + 'docs/v3/game.css', gameCss);
+fs.writeFileSync(here + 'docs/v3/app.webmanifest', manifest({ name: 'Kellyn a Ken · zkušební verze', short_name: 'K a K zkouška' }));
 
 console.log(`Built docs/ and docs/v3/ (version ${BUILD})`);
