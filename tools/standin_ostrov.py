@@ -143,8 +143,9 @@ def sklep():
 
 
 def slope():
-    """Klínovec: sky and far hills in the top 60%, groomed snow from y 173 down, nothing on it; 432 wide and the
-    two edges match, because the run level repeats it side by side."""
+    """Klínovec: sky and far hills in the top 60%, groomed snow from y 173 down, nothing on it; 432 wide. The run
+    level slides it by once, left to right, over the whole run: the summit with its tower in the left third, where the
+    run starts, and Ostrov's roofs in a clearing at the right, where it ends. The key hangs in the near spruce at x 160."""
     W = 432; P = Pic(W, 288)
     sky(P, '#BFE0F7', '#E8F1F8', 173)
     def ridge(base, amp, col, seed, snow=None):
@@ -154,14 +155,25 @@ def slope():
             P.r(x, y, 1, 173 - y, col)
             if snow: P.p(x, y, snow)
     ridge(120, 14, '#C9D9E8', 1.0, '#FFFFFF')
-    # the summit with its round stone tower and the lift line
-    tx = 300; P.r(tx - 4, 84, 9, 20, '#9E978A'); P.r(tx - 5, 82, 11, 3, '#7A746A'); P.r(tx - 2, 88, 2, 3, '#4F4740')
-    P.tri([(tx - 40, 112), (tx + 40, 112), (tx, 100)], '#C9D9E8')
-    P.d.line([(tx - 10, 100), (210, 150)], fill=rgb('#7A746A'))
+    # the summit with its round stone tower, rising out of the ridge, and the chairlift going down to the right
+    tx = 110; P.r(tx - 4, 84, 9, 20, '#9E978A'); P.r(tx - 5, 82, 11, 3, '#7A746A'); P.r(tx - 2, 88, 2, 3, '#4F4740')
+    P.tri([(tx - 64, 136), (tx + 64, 136), (tx, 100)], '#C9D9E8')
+    for x in range(tx - 64, tx + 65):
+        if x != tx and abs(x - tx) > 4: P.p(x, round(100 + abs(x - tx) * 36 / 64), '#FFFFFF')   # snow along its edges
+    P.d.line([(tx + 8, 103), (tx + 100, 150)], fill=rgb('#7A746A'))
     ridge(140, 10, '#9FB8CC', 2.0)
     rnd = random.Random(23)
     for x in range(0, W, 9): spruce(P, x + rnd.randrange(-2, 3), 156 + rnd.randrange(0, 8), 10 + rnd.randrange(0, 4), '#3E6B5A', '#4A7A66', '#E8F1F8')
-    for x in range(4, W, 13): spruce(P, x, 170, 14 + (x // 13) % 3 * 2, '#2F5E4A', '#3B6E56')
+    for x in range(4, W, 13):
+        if not 326 <= x <= 412: spruce(P, x, 170, 14 + (x // 13) % 3 * 2, '#2F5E4A', '#3B6E56')
+    # Ostrov in a clearing at the foot of the hills: white houses with red roofs (snow on them) and its church
+    for i, x in enumerate(range(326, 408, 10)):
+        h = 9 + (i * 5) % 7; top = 173 - h
+        P.r(x, top, 9, h, '#F4EFE6'); P.r(x + 2, top + 3, 2, 2, '#5B6B7A'); P.r(x + 5, top + 3, 2, 2, '#5B6B7A')
+        P.tri([(x - 1, top), (x + 9, top), (x + 4, top - 6)], ('#B5523B', '#8E3B2E', '#C46A3A')[i % 3])
+        P.r(x + 2, top - 4, 5, 1, '#FFFFFF')
+    cx = 366; P.r(cx, 141, 7, 32, '#F4EFE6'); P.r(cx + 2, 150, 3, 4, '#5B6B7A')
+    P.tri([(cx - 1, 141), (cx + 7, 141), (cx + 3, 128)], '#4F6F5A'); P.r(cx + 3, 124, 1, 4, '#4F4740')
     P.r(0, 173, W, 115, '#F4F8FC')
     for y in range(176, 288, 5): P.r(0, y, W, 1, '#E3ECF4')
     for y, c in ((173, '#DCE8F2'), (174, '#E8F0F7')): P.r(0, y, W, 1, c)

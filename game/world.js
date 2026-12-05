@@ -456,8 +456,9 @@ window.WORLD = {
       look: { sky: '#BFD8EE', far: '#E8F0F8', far2: '#9DB6CF', ground: '#EEF3F9', line: '#B9C9DB' },
       scenes: [
         // The surf on skis (game.js: SLOPE): the piste falls to the right; rocks, snowmen and little spruces to jump, a crow
-        // to stay down under. The far picture (S23) goes by slowly, once across: the summit with its tower comes into view
-        // towards the end. The key hangs in a spruce of the near forest (measured on the stand-in: measure it again when S23 comes).
+        // to stay down under. The far picture (S23) goes by slowly, once across over the whole run: the summit with its tower
+        // (left) at the start, Ostrov's roofs (right) at the finish. The key hangs in a spruce of the near forest (measured on
+        // the stand-in: measure it again when S23 comes).
         // `say`: its own words; `art`: [sheet, pose] per kind, from the 'slope' sheet (P33; drawn in code until it comes).
         { id: 'babi-klinovec', name: 'Klínovec', at: [120, 68], label: 'right', bg: 'klinovec-slope', scroll: true, play: 'run', code: 'LYZE', thing: { id: 'klicsklep', at: [160, 158] }, ground: 196,
           run: { seconds: 45, speed: [66, 100], heart: 0.6, low: 'kámen', high: 'vrána', skin: 'ski',

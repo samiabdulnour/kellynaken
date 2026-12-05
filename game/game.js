@@ -902,8 +902,8 @@
 
   // ---- the ski run: a skin of the surf (world.js run.skin 'ski'), down Klínovec ----
   // The piste falls to the right, `tilt` px down per px across, crossing the run's ground line at x = `at` (where the
-  // front skier stands), so the jump and the hit rule stay the surf's. The picture goes by slowly (`far`), once across.
-  const SLOPE = { at: 50, tilt: 0.08, far: 0.06 };
+  // front skier stands), so the jump and the hit rule stay the surf's. The picture goes by slowly, once across (Runner).
+  const SLOPE = { at: 50, tilt: 0.08 };
   const slopeY = (ground, x) => ground + Math.round((x - SLOPE.at) * SLOPE.tilt);
   const SKI_HANDS = { ken: { surf: [[-20, -19], [16, -20]], jump: [[8, -18]] }, kel: { surf: [[-16, -20], [18, -20]], jump: [[10, -18]] } };   // measured on the pose sheets (engine HANDS has no surf)
   const SKIS = { ken: ['#3E7BD6', '#2E5EA8'], kel: ['#F07CA0', '#C96A80'] };
@@ -3007,8 +3007,8 @@
       },
       draw() {
         const t = Math.max(0, s.t), sx = t - s.shake < 0.25 ? (Math.floor(t * 30) % 2 ? 2 : -2) : 0, cam = Math.round(s.cam) + sx;   // a hit shakes the picture
-        const pic = SKI && K.picture(sc.bg), span = pic ? Math.max(0, pic.naturalWidth - W) : 0;   // the ski run: the far picture goes by slowly, only once across
-        K.background(sc.bg, SKI ? clamp((D(s.t) - cam) * SKI.far, 0, span) : D(s.t) - cam, place.look, sc.tile === 'repeat');   // already moving during 2, 1, Start!
+        const pic = SKI && K.picture(sc.bg), span = pic ? Math.max(0, pic.naturalWidth - W) : 0;   // the ski run: the far picture goes by slowly, once across: its left edge (the summit) at the start, its right edge (Ostrov) at the finish
+        K.background(sc.bg, SKI ? clamp((D(s.t) - cam) / D(T), 0, 1) * span : D(s.t) - cam, place.look, sc.tile === 'repeat');   // already moving during 2, 1, Start!
         if (SKI) skiSlope(GY, D(s.t) - cam);
         const at = (o) => Math.round(xOf(o)) + cam, signs = [], bounce = Math.round(Math.abs(Math.sin(t * 7)) * 3);
         // a parrot about to arrive: its shadow on the water grows, and a sign under it says stay down
