@@ -6838,9 +6838,11 @@
     // the switch pressed (by a tap on it, even with a second finger while carrying): on again here at once, the room
     // told; this phone's hero, if not carrying, runs over and presses it
     function press() {
-      s.myLight = Net.now() + (live.lightFor || LIGHT.one) * 1000; s.switchAt = s.t; s.quiet = 0; beep(660, 990);
+      s.myLight = Net.now() + (live.lightFor || LIGHT.one) * 1000; s.switchAt = s.t; s.quiet = 0; beep(660, 990); litTip();
       Net.send({ type: 'ev', e: 'light' }); if (!s.hold) acts('switch', {});
     }
+    // the light on again (pressed here or on the other phone): the word about the dark goes at once, not after its 3 s
+    function litTip() { if ([SAY.dark, ...(SAY.out || [])].includes(view.tip.textContent)) { view.tip.textContent = ''; s.tipAt = 0; } }
     const wave = (t) => { if (RESCUE && !s.finale) FLAT.wave(F, t, t - s.callAt < 2); };     // her hand in the door's window
 
     // ---- the silhouettes: a piece's shape, filled, and a dashed line round it, one game pixel each like the picture ----
@@ -7320,7 +7322,7 @@
         if (LIGHT && !s.over) {                                                                                         // the cellar's light goes out: a click, and (twice) a word
           const d = darkNow();
           if (d && !s.dark) { s.dark = true; beep(330, 220); if (++s.outs <= 2) say(SAY.out[mateHere() ? 0 : 1]); }
-          else if (!d && s.dark) s.dark = false;
+          else if (!d && s.dark) { s.dark = false; litTip(); }
         }
         if (s.finale) s.lit = clamp((s.t - s.finale) / 0.6, 0, 1);
         s.dust = s.dust.filter((d) => s.t - d.at < 0.6); for (const d of s.dust) { d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 60 * dt; d.vx *= 1 - dt * 3; }
