@@ -78,13 +78,23 @@ window.WORLD = {
     plany: { name: 'Plány domu', lock: 'Jak má ten dům vypadat? Chybí plány.' },
     seznam: { name: 'Seznam nábytku', lock: 'Co všechno do bytu potřebujete? Chybí seznam.' },
     klicbyt: { name: 'Klíč od bytu', lock: 'Byt je zamčený.' },
+    // Ostrov, a story of its own: these open only each other's levels.
+    receptar: { name: 'Dalalin sešit s recepty', lock: 'Co se tu vařilo? Bez sešitu s recepty to nevíte.' },
+    zastera: { name: 'Zástěra', lock: 'Do kuchyně se bez zástěry nechodí!' },
+    skipas: { name: 'Skipas na Klínovec', lock: 'Na vlek na Klínovci pustí jen se skipasem.' },
+    klicsklep: { name: 'Klíč od sklepa', lock: 'Dveře do sklepa jsou zamčené.' },
+    kucharka: { name: 'Kuchařka prababi Marušky', lock: 'Jak se dělají řízky a bramborový salát? Chybí kuchařka.' },
+    fotka: { name: 'Fotka z tábora', lock: 'Kde byl ten tábor? Bez staré fotky ho nenajdete.' },
+    stetec: { name: 'Pradědův štětec', lock: 'Bez štětce se malovat nedá.' },
   },
+  // People the story only remembers (they speak, or are spoken of, but are not rescued): their names for the lines.
+  people: { vaclav: 'Praděda Václav', dalal: 'Prababi Dalal', maruska: 'Prababi Maruška' },
   // Czechia, close up: Prague under the glass (tapping anywhere on the glass opens it), and Ostrov.
   map: {
     bg: 'czech-map', name: 'Česko',
     pins: [
       { region: 'praha', at: [96, 208], label: 'below', glass: [96, 202, 52] },
-      { later: 'ostrov', at: [29, 65], label: 'below' },
+      { region: 'ostrov', at: [29, 65], label: 'below' },
     ],
   },
   planet: {
@@ -102,18 +112,20 @@ window.WORLD = {
   regions: {
     praha: { name: 'Praha', bg: 'praha-map', up: 'map', later: [{ id: 'zimni', at: [156, 94], label: 'below' }] },
     australia: { name: 'Austrálie', bg: 'australia-map', up: 'planet' },
+    // Babi Monika's corner of Czechia, in winter (tools/maps.py: ostrov). It opens on Christmas Day at 8 in the
+    // morning, Prague time (7:00 UTC): until then the room keeps all its levels shut and its pin on the map of Czechia
+    // is a Christmas tree counting down; at that moment it opens on both phones, and its first level is new whatever
+    // has been played before. Its places are a story of their own (see `opens` below).
+    ostrov: { name: 'Ostrov', bg: 'ostrov-map', up: 'map', opens: '2026-12-25T07:00:00Z', xmas: true },
   },
   // Places that will open later. They show on the maps, locked, with their names. To open one, give it scenes
   // and move it into `places` (and on its pin from `later` to `place`, or `places` on the planet).
   // `opens` makes a place wait for its moment, on the room's clock: its pin counts down to it, and `xmas` makes the
   // pin a Christmas tree till Tři králové. Here, with no levels yet, it only counts down. Put on a region in `regions`
   // (or on a place), the room also keeps every level there shut until that moment, and then its first level is new
-  // whatever has been played before: so the region can go live early and open by itself on both phones.
+  // whatever has been played before: so the region can go live early and open by itself on both phones (Ostrov).
   later: [
     { id: 'zimni', name: 'Zimní stadion', area: 'Praha 7' },
-    // Ostrov opens on Christmas Day at 8 in the morning, Prague time (7:00 UTC). When its levels are built, it becomes
-    // a region with this same `opens` and `xmas`.
-    { id: 'ostrov', name: 'Ostrov', area: 'u Karlových Varů', opens: '2026-12-25T07:00:00Z', xmas: true },
     { id: 'kypr', name: 'Kypr' },
     { id: 'libanon', name: 'Libanon' },
     { id: 'thajsko', name: 'Thajsko' },
@@ -418,6 +430,53 @@ window.WORLD = {
             ['', ['Postel, gauč a knihovna jsou těžké. Chyťte je oba, každý z jedné strany, a neste spolu.', 'Postel, gauč a knihovna jsou těžké, ale ty je zvládneš.']]] },
       ],
       done: [['sami', 'Díky! Dům stojí a byt je zařízený. Sám bych to nikdy nezvládl.'], ['zofia', 'Juchůů! Zachránili jste nás, postavili mrakodrap a ještě nás nastěhovali!']],
+    },
+    // ---- Ostrov (region 'ostrov', opens on Christmas morning) ----
+    // Jáchymov: the family's small hotel, the blue house under the spruce hill, where prababi Dalal cooked Lebanese
+    // food and lived with prastrýc Fadi and prateta Kladis. Levels not built yet are stubs ('kitchen'): a card, and on.
+    {
+      id: 'jachymov', name: 'Hotel v Jáchymově', area: 'Jáchymov', region: 'ostrov',
+      saves: [{ id: 'fadi', name: 'Prastrýc Fadi' }, { id: 'kladis', name: 'Prateta Kladis' }],
+      look: { sky: '#BFD8EE', far: '#E8F0F8', far2: '#9DB6CF', ground: '#EEF3F9', line: '#B9C9DB' },
+      scenes: [
+        { id: 'jachymov-pergola', name: 'Pergola', at: [84, 102], label: 'right', bg: 'jachymov-hotel', play: 'stub', code: 'PERGOLA', thing: { id: 'receptar', win: true },
+          talk: [['', 'Před hotelem v Jáchymově leží hromada trámů a prken.'], ['', 'Někdo tu chce stavět. A docela rychle…']] },
+        { id: 'jachymov-dalal', name: 'Dalalina kuchyně', at: [62, 92], label: 'left', bg: 'jachymov-kitchen', play: 'kitchen', code: 'TABULE', thing: { id: 'zastera', win: true },
+          talk: [['', 'V hotelové kuchyni vařila prababi Dalal libanonská jídla.'], ['', 'Podle jejích receptů se naučíte tabule, hummus i kibbe.']] },
+        { id: 'jachymov-hoste', name: 'Hotel plný hostů', at: [70, 112], label: 'below', bg: 'jachymov-restaurant', play: 'kitchen', code: 'HUMMUS', thing: { id: 'skipas', win: true },
+          talk: [['', 'Hotel je plný hostů a všichni mají hlad!'], ['', 'Vařte a noste na stůl, co si objednají.']] },
+      ],
+      done: [['', 'Hotel je zachráněný!']],
+    },
+    // Babi Monika, the kids' grandmother, in Ostrov: down from Klínovec on skis, and into her cellar, full to the ceiling.
+    {
+      id: 'babi', name: 'Babi Monika', area: 'Ostrov', region: 'ostrov',
+      saves: [{ id: 'monika', name: 'Babi Monika' }],
+      look: { sky: '#BFD8EE', far: '#E8F0F8', far2: '#9DB6CF', ground: '#EEF3F9', line: '#B9C9DB' },
+      scenes: [
+        { id: 'babi-klinovec', name: 'Klínovec', at: [120, 68], label: 'right', bg: 'klinovec-slope', play: 'stub', code: 'LYZE', thing: { id: 'klicsklep', win: true },
+          talk: [['', 'Z Klínovce vede sjezdovka dolů k Ostrovu.'], ['', 'Někdo tam dole na vás čeká. Rychle na lyže!']] },
+        { id: 'babi-sklep', name: 'Sklep', at: [54, 176], label: 'left', bg: 'ostrov-sklep', play: 'stub', code: 'SKLEP', thing: { id: 'kucharka', win: true },
+          talk: [['', 'Ze sklepa se ozývá: „Haló! Je tu někdo?"'], ['', 'Sklep je plný věcí až ke stropu. Musíte je uklidit!']] },
+      ],
+      done: [['monika', 'Děkuju, děti! Tolik let jsem ten sklep chtěla uklidit.']],
+    },
+    // Praděda Václav, the same Václav as in Australia's film, came back and lived in Ostrov with prababi Maruška, who
+    // cooked Czech food, and for the kids' summer camp in Manětín too. He painted. Both are remembered, not met.
+    // The place ends with Christmas evening at Babi Monika's (its `done` lines).
+    {
+      id: 'vaclav', name: 'Praděda a prababi', area: 'Ostrov', region: 'ostrov',
+      saves: [],
+      look: { sky: '#BFD8EE', far: '#E8F0F8', far2: '#9DB6CF', ground: '#EEF3F9', line: '#B9C9DB' },
+      scenes: [
+        { id: 'vaclav-kuchyne', name: 'Maruščina kuchyně', at: [108, 180], label: 'left', bg: 'maruska-kitchen', play: 'kitchen', code: 'RIZEK', thing: { id: 'fotka', win: true },
+          talk: [['', 'Prababi Maruška vařila nejlepší řízky v Ostrově.'], ['', 'Podle její kuchařky se naučíte bramborový salát, knedlíky i bábovku.']] },
+        { id: 'vaclav-tabor', name: 'Tábor v Manětíně', at: [148, 252], label: 'left', bg: 'manetin-camp', play: 'kitchen', code: 'TABOR', thing: { id: 'stetec', win: true },
+          talk: [['', 'Na staré fotce je letní tábor v Manětíně.'], ['', 'Prababi Maruška tam vařila pro všechny děti. Teď pomůžete vy!']] },
+        { id: 'vaclav-malovani', name: 'Malování', at: [128, 180], label: 'right', bg: 'maruska-flat', play: 'paint', code: 'OBRAZ',
+          talk: [['', 'Praděda Václav rád maloval. Na stěně visí jeho obraz hor.'], ['', 'Namalujte spolu zimní krajinu, jako to dělal on.']] },
+      ],
+      done: [['', 'Vánoce u Babi Moniky: voní cukroví, svítí stromeček a na stěně visí váš obraz.'], ['monika', 'Veselé Vánoce, děti! Praděda by měl radost.']],
     },
   ],
 };

@@ -25,8 +25,11 @@ await import('./game/room.js');
 const BUILD = (() => { try { return (fs.readFileSync(path.join(SITE, 'index.html'), 'utf8').match(/window\.BUILD = '(\w+)'/) || [])[1] || ''; } catch (e) { return ''; } })();
 const seats = { ken: null, kel: null };              // who is connected: { res, id }
 const leaving = {};
+// CLOCK_SHIFT: only for trying things out locally, never set on the live server: moves the room's clock (and with it
+// both phones') by this many milliseconds or to this moment (e.g. CLOCK_SHIFT=2026-12-25T06:59:30Z), to see a place open.
+const SHIFT = (() => { const v = process.env.CLOCK_SHIFT || ''; return !v ? 0 : /^-?\d+$/.test(v) ? +v : (Date.parse(v) || Date.now()) - Date.now(); })();
 const game = globalThis.Room.create({
-  world: globalThis.WORLD, solo: false, now: () => Date.now(),
+  world: globalThis.WORLD, solo: false, now: () => Date.now() + SHIFT,
   emit: (to, msg) => { const line = `data: ${JSON.stringify(msg.type === 'state' && BUILD ? { ...msg, build: BUILD } : msg)}\n\n`; for (const w of WHO) if ((to === 'all' || to === w) && seats[w]) seats[w].res.write(line); },
 });
 setInterval(() => { for (const w of WHO) if (seats[w]) seats[w].res.write(': ping\n\n'); }, 15000);

@@ -233,6 +233,9 @@
     return c;
   };
   const thingName = (id) => (WORLD.things[id] || { name: id }).name;
+  // Who someone is, by the name the kids know them by: anyone saved anywhere (so Babi Monika can speak in a later place),
+  // or one of the people the story only remembers (`WORLD.people`: praděda Václav, the great-grandmothers).
+  const personName = (key) => (WORLD.people && WORLD.people[key]) || (WORLD.places.flatMap((p) => p.saves).find((s) => s.id === key) || { name: key }).name;
   // Where a thing is to be found: the level it hides in (its scene's `thing`).
   const thingHome = (id) => LEVELS.find((l) => l.sc.thing && l.sc.thing.id === id);
   // The bag, a button in the corner of the maps and the lock: a little backpack with how many things are in it.
@@ -655,7 +658,7 @@
       rect(x + 3, y - 7, 1, 4, INK); rect(x + 3, y - 8, 1, 1, Math.floor(t * 3) % 2 ? '#CC2233' : '#FFF8E7');
     };
     const post = (x, y) => { rect(x - 1, y - 14, 2, 14, '#7A6F6A'); rect(x, y - 14, 1, 14, '#5B524E'); rect(x - 4, y - 17, 8, 3, INK); rect(x - 3, y - 17, 6, 2, '#FFD43A'); };
-    const speaker = (key) => (key === 'hero' ? heroName() : key ? (place.saves.find((s) => s.id === key) || { name: key }).name : '');
+    const speaker = (key) => (key === 'hero' ? heroName() : key ? personName(key) : '');
     function paint() {
       if (sn.phase === 'talk' && (was !== 'talk' || line !== sn.line)) {
         if (box) box.remove();
@@ -7303,7 +7306,7 @@
     let t = 0;
     return {
       enter() {
-        const lines = (place.done || []).map(([key, text]) => (key ? `<p class="line">${face(key, 1)}<span><strong>${esc((place.saves.find((s) => s.id === key) || { name: key }).name)}:</strong> ${esc(text)}</span></p>` : `<p>${esc(text)}</p>`)).join('');
+        const lines = (place.done || []).map(([key, text]) => (key ? `<p class="line">${face(key, 1)}<span><strong>${esc(personName(key))}:</strong> ${esc(text)}</span></p>` : `<p>${esc(text)}</p>`)).join('');
         const card = add(`<div class="card top"><h2>${place.saves.length ? 'Zachráněno!' : 'Hotovo!'}</h2>${lines}<button class="btn">${place.saves.length ? 'Dál' : 'Na mapu'}</button></div>`);
         card.querySelector('button').addEventListener('click', () => { beep(520, 660); Net.send({ type: 'home' }); });
         beep(520, 660, 780, 1040);
