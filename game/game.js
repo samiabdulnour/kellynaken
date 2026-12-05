@@ -1647,7 +1647,8 @@
     // with all their hearts.
     // Doing something together stops the count only next to each other: one holding an end, or the hand out, far
     // away from the other is no help to them (each may be waiting for the other for ever). And even next to each
-    // other, after 20 s of it with nothing coming of it (a hand missed again and again), the count goes on.
+    // other, after 20 s of it with nothing coming of it (a hand missed again and again), the count goes on. Far
+    // apart, one at an end with nothing between them is only waiting for the other to come and take the other end.
     const RING = 6, WITH = ['reach', 'ride', 'boost', 'haul', 'haulrun', 'grip', 'pulled'];      // the partner's poses for doing something together
     function lonely(dt) {
       const m = s.me, b = s.mate, q = s.lone || (s.lone = { n: 0, still: 0, ref: null, box: null, ring: null, sent: -9, wait: false, with: 0 });
@@ -1660,16 +1661,19 @@
       if (mateHeard() >= 3) { q.ring = null; if (!q.wait) { q.wait = true; say(`Čekáme na ${ACC[mate()]}…`); } return; }
       q.wait = false;
       const near = !door && Math.abs(bx - mx) < 80 && Math.abs(by - my) <= 100;                 // within reach: at the foot of the wall the other is on
-      const both = near && (s.grab || endNear() || m.reach || WITH.includes(b.pose));
+      const mine = s.grab || endNear() || m.reach, span = barrier(Math.min(mx, bx), Math.max(mx, bx), my);
+      const both = near && (mine || WITH.includes(b.pose));
+      // at an end (or with the hand out), waiting for a partner who can walk over to take the other: not stuck
+      const waits = !near && mine && !door && !span;
       q.with = both ? q.with + dt : 0;
-      if (carrying() || s.pull || m.on || perched() || (both && q.with < 20)) return stop();
+      if (carrying() || s.pull || m.on || perched() || waits || (both && q.with < 20)) return stop();
       const d = door ? Math.abs(L.goal - mx) + Math.abs(L.top(L.goal, 2) - my) : Math.abs(bx - mx) + Math.abs(by - my);
       if (q.ref === null || d < q.ref - 24) { stop(); q.ref = d; }                               // nearer than ever since the count began: getting there by themselves
       const bx0 = q.box;
       if (!bx0 || Math.max(bx0.x1, mx) - Math.min(bx0.x0, mx) > 48 || Math.max(bx0.y1, my) - Math.min(bx0.y0, my) > 48) { q.box = { x0: mx, x1: mx, y0: my, y1: my }; q.still = 0; }
       else Object.assign(bx0, { x0: Math.min(bx0.x0, mx), x1: Math.max(bx0.x1, mx), y0: Math.min(bx0.y0, my), y1: Math.max(bx0.y1, my) });
       q.n += dt; q.still += dt;
-      const span = barrier(Math.min(mx, bx), Math.max(mx, bx), my), wall = !!span && (mx < span[0] ? span[0] - mx : mx > span[1] ? mx - span[1] : 0) <= 80;
+      const wall = !!span && (mx < span[0] ? span[0] - mx : mx > span[1] ? mx - span[1] : 0) <= 80;
       const far = Math.abs(bx - mx) > 160 || by - my > 40;
       // by a wall: however they move about at it; otherwise only standing about (one walking to and fro before the
       // door, looking for something, is not stuck)
