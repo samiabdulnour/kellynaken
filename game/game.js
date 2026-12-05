@@ -1021,6 +1021,7 @@
     s.me.gx = s.me.x; s.me.gy = 0;                                                               // the last spot stood on safely (see move)
     s.posOut = new Map();                                                                        // my positions on their way to the other phone (see update)
     s.owe = new Map();                                                                           // knocked out or picked up here, not yet in the room's state (see owe)
+    s.heardAny = Date.now();                                                                     // the partner is given a moment to be heard from (see mateHeard)
     // The page loaded afresh in the middle of the walk (a tab Safari dropped, a pull down): back where the hero was.
     try { const k = JSON.parse(sessionStorage.getItem('kk-walk') || 'null'); if (k && k.k === sn.key + ':' + sn.seed && clock(sn) > 0 && Number.isFinite(k.x) && Number.isFinite(k.y)) standAt(k.x, k.y); } catch (e) { /* no storage */ }
     const found = (it) => taken.has(it.id) || live.got.includes(it.id);
@@ -1632,21 +1633,29 @@
       return !h ? null : h.as === 'ramp' ? [h.lean.wall, h.lean.wall] : [h.over.x0, h.over.x1];
     }
     // With two, each phone counts how long its own hero has been left behind: the partner ahead (further on, up on top,
-    // or at the door), neither doing anything together with the other, and not getting any nearer. A wall between them
-    // that needs both, and this hero by it: 15 s; the partner at the door: 25 s; far apart and standing about: 30 s;
-    // otherwise never (looking for something, on open ground or back behind a wall, is not being stuck). For the last
-    // 6 s a ring of little bubbles closes round the hero (a tap floats at once); then they float to the partner in the
-    // bubble, with all their hearts.
+    // or at the door), the two not doing anything together, and not getting any nearer. A wall between them that needs
+    // both, and this hero by it: 15 s; far apart (or the partner at the door) and standing about: 30 s (25 s); otherwise
+    // never (looking for something, on open ground or back behind a wall, is not being stuck). For the last 6 s a ring
+    // of little bubbles closes round the hero (a tap floats at once); then they float to the partner in the bubble,
+    // with all their hearts.
+    // Doing something together stops the count only next to each other: one holding an end, or the hand out, far
+    // away from the other is no help to them (each may be waiting for the other for ever). And even next to each
+    // other, after 20 s of it with nothing coming of it (a hand missed again and again), the count goes on.
     const RING = 6, WITH = ['reach', 'ride', 'boost', 'haul', 'haulrun', 'grip', 'pulled'];      // the partner's poses for doing something together
     function lonely(dt) {
-      const m = s.me, b = s.mate, q = s.lone || (s.lone = { n: 0, still: 0, ref: null, box: null, ring: null, sent: -9, wait: false });
+      const m = s.me, b = s.mate, q = s.lone || (s.lone = { n: 0, still: 0, ref: null, box: null, ring: null, sent: -9, wait: false, with: 0 });
       const stop = () => { q.n = 0; q.still = 0; q.ref = null; q.box = null; q.ring = null; };
-      if (!mateHere() || !live.float || s.over || s.t <= 3 || out(who) || out(mate()) || m.done || (live.fin && live.fin[who])) return stop();
-      if (mateHeard() >= 3) { if (!q.wait) { q.wait = true; say(`Čekáme na ${ACC[mate()]}…`); } return; }   // not heard for a while (a tunnel): the count waits
-      q.wait = false;
+      if (!mateHere() || !live.float || s.over || s.t <= 3 || out(who) || out(mate()) || m.done || (live.fin && live.fin[who])) { q.wait = false; q.with = 0; return stop(); }
       const door = !!(live.fin && live.fin[mate()]), bx = b.tx === null ? b.x : b.tx, by = b.tx === null ? b.y : b.ty, mx = m.gx, my = m.gy;   // where I last stood, not where a jump has taken me
       const ahead = door || bx - mx > 24 || (Math.abs(bx - mx) <= 24 && by - my > 30);
-      if (!ahead || carrying() || s.grab || s.pull || m.reach || m.on || perched() || endNear() || WITH.includes(b.pose)) return stop();
+      if (!ahead) { q.wait = false; q.with = 0; return stop(); }
+      // not heard for a while (a tunnel): the count waits, and so does the ring
+      if (mateHeard() >= 3) { q.ring = null; if (!q.wait) { q.wait = true; say(`Čekáme na ${ACC[mate()]}…`); } return; }
+      q.wait = false;
+      const near = !door && Math.abs(bx - mx) < 80 && Math.abs(by - my) <= 100;                 // within reach: at the foot of the wall the other is on
+      const both = near && (s.grab || endNear() || m.reach || WITH.includes(b.pose));
+      q.with = both ? q.with + dt : 0;
+      if (carrying() || s.pull || m.on || perched() || (both && q.with < 20)) return stop();
       const d = door ? Math.abs(L.goal - mx) + Math.abs(L.top(L.goal, 2) - my) : Math.abs(bx - mx) + Math.abs(by - my);
       if (q.ref === null || d < q.ref - 24) { stop(); q.ref = d; }                               // nearer than ever since the count began: getting there by themselves
       const bx0 = q.box;
@@ -1655,7 +1664,9 @@
       q.n += dt; q.still += dt;
       const span = barrier(Math.min(mx, bx), Math.max(mx, bx), my), wall = !!span && (mx < span[0] ? span[0] - mx : mx > span[1] ? mx - span[1] : 0) <= 80;
       const far = Math.abs(bx - mx) > 160 || by - my > 40;
-      const due = wall ? 15 : door ? 25 : far ? 30 : Infinity, u = wall || door ? q.n : Math.min(q.n, q.still);
+      // by a wall: however they move about at it; otherwise only standing about (one walking to and fro before the
+      // door, looking for something, is not stuck)
+      const due = wall ? 15 : door ? 25 : far ? 30 : Infinity, u = wall ? q.n : Math.min(q.n, q.still);
       if (u < due - RING) { q.ring = null; return; }
       const dots = clamp(Math.floor((u - (due - RING)) / 0.15) + 1, 1, 40);
       if (!q.ring) { q.ring = { dots, beep: s.t }; beep(330, 440); say(`Bublina tě donese ke ${DAT[mate()]}.`); }
@@ -1663,7 +1674,9 @@
       if (u >= due) floatOff();
     }
     // Off in the bubble: the room hears it (and, if it has not taken it in 3 s, hears it again while it is still due).
-    function floatOff() { const q = s.lone; if (!q || s.t - q.sent < 3) return; q.sent = s.t; Net.send({ type: 'ev', e: 'float' }); }
+    // It says how many times this hero has floated, as far as this phone knows: a word that comes late, after the room
+    // has already taken it (or after they were let out again), is not taken twice.
+    function floatOff() { const q = s.lone; if (!q || s.t - q.sent < 3) return; q.sent = s.t; Net.send({ type: 'ev', e: 'float', k: (live.floats && live.floats[who]) | 0 }); }
     // The partner floating after me: once I stand still on my feet with the bubble just over my head for 1.5 s, they
     // are let out here, as if I had jumped into it.
     function popFloat(dt) {
@@ -1810,7 +1823,11 @@
       update(dt) {
         if (s.over) { if (s.me.done && !out(who)) settle(dt); if (NOTE) opening(dt); return; }   // one who won mid-jump comes down
         s.t = clock(live);
-        const m = s.me;
+        const m = s.me, now = Date.now();
+        // this page stood still for a while (paused, in the background, frozen): nothing was sent either way meanwhile,
+        // so the partner's silence is counted from now
+        if (s.updAt && now - s.updAt > 1000) s.heardAny = Math.max(s.heardAny || 0, now);
+        s.updAt = now;
         if (m.inv > 0) m.inv -= dt;
         if (m.cool > 0) m.cool -= dt;
         if (s.t >= 0 && !out(who)) { move(dt); touch(); lowBird(); }
