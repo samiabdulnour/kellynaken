@@ -936,6 +936,14 @@
     }
   }
 
+  // A level won without picking up its thing (hidden on its picture or lying on its way) while the next level waits for
+  // it at its lock: a word on the card, so nobody worries. It is fetched from the lock (Look), not by playing again.
+  function leftBehind() {
+    const s = st(), p = s && places.find((x) => x.id === s.where.place), sn = s && s.scene, sc = p && sn && p.scenes[sn.index], th = sc && sc.thing;
+    if (!th || !(th.at || th.path) || haveThing(th.id)) return '';
+    const next = Room.nextOf(WORLD, LEVELS, levelOf(p, sn.index).g);
+    return next && states()[next.g] === 'gate' ? `Zůstalo tu ležet: ${thingName(th.id)}. Nevadí, ${mateHere() ? 'dojdete' : 'dojdeš'} si pro to.` : '';
+  }
   // What every game shares: its own bar in place of the scene's, a line of advice, and the card at the end.
   function stage(barHtml, advice) {
     const hud = add(`<div class="bar hud">${barHtml}</div>`);
@@ -949,8 +957,8 @@
       hud, tip,
       end(won, title, text) {
         tip.remove(); quit.remove(); K.ui.querySelectorAll('.pad, .card.pause').forEach((p) => p.remove());
-        const stars = won && st() && st().scene && st().scene.stars;                       // how well it went, from the room
-        const card = add(`<div class="card"><h2>${esc(title)}</h2>${stars ? `<p class="stars" aria-label="${stars} ${stars === 1 ? 'hvězda' : 'hvězdy'} ze 3">${starText(stars)}</p>` : ''}<p>${esc(text)}</p>${won ? '<p class="saved">✓ Uloženo</p>' : ''}<div class="two"><button class="btn" data-a="${won ? 'cont' : 'retry'}">${won ? 'Dál' : 'Znovu'}</button><button class="btn" data-a="map">Mapa</button></div></div>`);   // Dál: straight on to the next level (or its lock)
+        const stars = won && st() && st().scene && st().scene.stars, left = won ? leftBehind() : '';   // how well it went, from the room; a thing left behind
+        const card = add(`<div class="card"><h2>${esc(title)}</h2>${stars ? `<p class="stars" aria-label="${stars} ${stars === 1 ? 'hvězda' : 'hvězdy'} ze 3">${starText(stars)}</p>` : ''}<p>${esc(text)}</p>${left ? `<p class="left">${esc(left)}</p>` : ''}${won ? '<p class="saved">✓ Uloženo</p>' : ''}<div class="two"><button class="btn" data-a="${won ? 'cont' : 'retry'}">${won ? 'Dál' : 'Znovu'}</button><button class="btn" data-a="map">Mapa</button></div></div>`);   // Dál: straight on to the next level (or its lock)
         const shownAt = Date.now();                                                         // a finger still tapping away at the game does not press Dál by accident
         card.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || Date.now() - shownAt < 700) return; beep(520, 660); Net.send({ type: b.dataset.a === 'map' ? 'back' : b.dataset.a }); });
         beep(...(won ? [520, 660, 780, 1040] : [220, 160]));

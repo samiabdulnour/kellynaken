@@ -9,8 +9,8 @@
   color-scheme:dark;
 }
 /* The font is Pixelify Sans with C, c and Z drawn again so they cannot be read as O, o and 2 (tools/font.py), under its own name. */
-@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Regular.woff2?v=7465a16421) format('woff2');font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Bold.woff2?v=7465a16421) format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Regular.woff2?v=5b39993842) format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Bold.woff2?v=5b39993842) format('woff2');font-weight:700;font-style:normal;font-display:swap}
 *{box-sizing:border-box}
 /* The page never scrolls or bounces, not even on an iPhone: it is pinned to the window, and nothing in it reaches past. */
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
@@ -330,7 +330,7 @@ button{font:inherit;color:inherit}
 .flying.thing{transform-origin:50% 50%;transform:translate(-50%,-50%);z-index:4}
 .flying.thing canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 /* The lock of the new level: what is shut and what it waits for, the things in the bag to choose from (the one chosen
-   lifted, yellow), and the way back to the level where the thing hides when it is not in the bag. */
+   lifted, yellow), and, when it is not in the bag, the way to the place where it was left behind (its picture on the button). */
 .gate{position:absolute;inset:auto 4.4em 4.4em .75em;display:grid;gap:.5em;justify-items:center;text-align:center;padding:.6em .75em;
   color:var(--ink);background:var(--paper);border:.25em solid var(--ink);box-shadow:.25em .25em 0 var(--dim);font-weight:700}
 .gate p{margin:0}
@@ -339,3 +339,6 @@ button{font:inherit;color:inherit}
 .gate .slot{padding:.25em;background:#F2E4BE;border:.2em solid var(--ink);cursor:pointer}
 .gate .slot canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 .gate .slot.held{background:var(--yellow);transform:translateY(-.4em);box-shadow:0 .4em 0 var(--dim)}
+.gate [data-find] canvas{display:inline-block;vertical-align:middle;margin:-.25em .45em -.15em 0;image-rendering:pixelated;image-rendering:crisp-edges}
+/* The card after a level won without its thing: a quiet word that it can be fetched. */
+.card p.left{font-size:.85em;color:var(--ink-soft)}

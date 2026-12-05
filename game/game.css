@@ -340,3 +340,5 @@ button{font:inherit;color:inherit}
 .gate .slot canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 .gate .slot.held{background:var(--yellow);transform:translateY(-.4em);box-shadow:0 .4em 0 var(--dim)}
 .gate [data-find] canvas{display:inline-block;vertical-align:middle;margin:-.25em .45em -.15em 0;image-rendering:pixelated;image-rendering:crisp-edges}
+/* The card after a level won without its thing: a quiet word that it can be fetched. */
+.card p.left{font-size:.85em;color:var(--ink-soft)}
