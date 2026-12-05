@@ -34,7 +34,8 @@
 //   tower   build a house storey by storey: drive the crane to the stack, pick a storey up, bring it over the house and
 //           let it go; with two, one drives the crane and the other works the hook. A crane standing still calms the swing.
 //           With `parts` every piece has a place of its own (a pergola); with `officers`, officials from the building
-//           office come to take the newest piece off: one keeps them busy with coffee (with two, Kellyn), the other builds alone
+//           office come from the start to take the newest piece off: one keeps them busy with káva and then baklava (with two,
+//           Kellyn), the other builds alone
 //   shoot   padlocks appear on the `spots` of the picture and slip away: tap one to shoot at it (with two, each has their own colour). Kendrick fires a puck with his hockey stick,
 //           Kellyn throws her white bunny. One that blinks may be saved by either. The first waits until it is shot; then they
 //           come from `every` to `fast` seconds apart; after `need` a big golden padlock comes down at `gold` [x, y], to be hit by both at once
@@ -536,25 +537,34 @@ window.WORLD = {
       look: { sky: '#BFD8EE', far: '#E8F0F8', far2: '#9DB6CF', ground: '#EEF3F9', line: '#B9C9DB' },
       scenes: [
         // Fadi's "hotel upgrade": a pergola over the terrace, without a permit (play 'tower' with `parts` and `officers`).
-        // Kendrick drives the crane and lets each piece go; Kellyn keeps the officials from the building office busy with
-        // Lebanese coffee and baklava (alone: one does both, and Kladis hands out the cup). `parts`: [piece, x, where its
-        // feet stand] in the order they go up; a piece that lands within `slack` of its x clicks into place. `officers`
-        // (room.js course.cop): one comes once `come` pieces stand (with two `comeTwo`), up the steps to the newest piece,
-        // looks at it, reaches up and unscrews it (`go`, seconds); coffee keeps him at the table `sit` seconds (alone, with
-        // two); having taken a piece he is away `away` seconds; after `most` pieces he goes home for good. They never cost
-        // a heart, so the level always ends. `say.won`: the card for the win. Dalal's recipes lie on the kitchen window sill.
+        // Kendrick drives the crane and lets each piece go; Kellyn keeps the officials from the building office busy
+        // (alone: one does both, and Kladis hands things out). `parts`: [piece, x, where its feet stand] in the order they
+        // go up; a piece that lands within `slack` of its x clicks into place. `officers` (room.js course.cop), every
+        // number per mode (ken, kel: alone as Kendrick or as Kellyn; two: on two phones): official i sets off up the steps
+        // at `at[i]` seconds, climbs to the newest piece, glances at it, reaches up and unscrews it (`go`: walk, look,
+        // reach, unscrew; from his chair half the walk; with nothing built yet he waits with his clipboard). A tap on him
+        // on his round gives him káva: he sits `sit` s (the walk to his chair included); a tap on him at the table gives
+        // him baklava: he stays `eat` s longer. Having taken a piece he is away `away` s; after `most` pieces he goes home,
+        // and once `cap` pieces are taken in all every official does, at least `gap` s apart. With two, Kendrick may serve
+        // too once Kellyn has served nothing for `idle` s. They never cost a heart, so the level always ends. `say.won`:
+        // the card for the win. Dalal's recipes lie on the kitchen window sill.
         { id: 'jachymov-pergola', name: 'Pergola', at: [84, 102], label: 'right', bg: 'jachymov-hotel', play: 'tower', music: 'crane', code: 'PERGOLA', thing: { id: 'receptar', at: [62, 104] },
           cast: ['fadi', 'kladis'], ground: 246,
           tower: { need: 10, slack: 16, stack: 24, check: 5,
             parts: [['post', 104, 206], ['post', 164, 206], ['beam', 134, 160], ['slat', 106, 154], ['slat', 125, 154], ['slat', 144, 154], ['slat', 163, 154], ['lights', 134, 148], ['sign', 134, 144]],
-            officers: { come: [3, 6], comeTwo: [2, 4, 6], go: [6, 4, 2, 3], sit: [16, 12], away: 12, most: 3 },
+            officers: { at: { ken: [0.5, 5], kel: [1, 20], two: [0.5, 4, 8] },
+              go: { ken: [2.5, 0.5, 0.5, 3], kel: [4, 1.5, 0.5, 3.5], two: [3, 0.5, 0.5, 3] },
+              sit: { ken: 5, kel: 8, two: 6 }, eat: { ken: 6, kel: 12, two: 7 }, away: { ken: 5, kel: 8, two: 5 },
+              most: 2, cap: { ken: 3, kel: 3, two: 4 }, gap: 3, idle: 15 },
             say: { won: ['Pergola stojí!', 'Fadi: „Hotovo! A papíry? Ty se nějak udělají…“'] } },
           talk: [['', 'Jáchymov v horách. Všude je sníh a před modrým hotelem stojí jeřáb.'],
             ['fadi', 'Hotel potřebuje vylepšit! Nad terasu postavíme pergolu.'],
             ['kladis', 'Fadi, a máš na to povolení?'],
-            ['fadi', 'Povolení… to počká. Hlavně rychle, než přijdou úředníci ze stavebního úřadu!'],
+            ['fadi', 'Povolení… to počká. Hlavně rychle! Úředníci ze stavebního úřadu už jdou!'],
             ['fadi', ['Kendrick bude řídit jeřáb a pouštět díly. Kellyn, ty hlídej úředníky!', 'Ty budeš řídit jeřáb a pouštět díly. A hlídej úředníky!']],
-            ['kladis', 'Když přijde úředník, klepni na něj. Dostane kávu a baklavu a chvíli si posedí.'],
+            ['kladis', ['Kellyn, klepni na úředníka a dostane kávu. Až si sedne, klepni na něj znovu: dostane baklavu a chvíli si posedí.',
+              'Klepni na úředníka a dostane kávu. Až si sedne, klepni na něj znovu: dostane baklavu a chvíli si posedí.']],
+            ['fadi', 'Káva ho zastaví, baklava ho usadí!'],
             ['hero', 'Jdeme stavět!']] },
         // Prababi Dalal's recipes, one dish after another (play 'kitchen', mode 'learn'), with prateta Kladis reading from
         // her notebook. It opens with a short film of Dalal in her kitchen, in old-photo colours ('dalal', game.js).
