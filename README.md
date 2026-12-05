@@ -7,7 +7,9 @@ It is always played by the two of them together, each on their own device: one i
 Nothing starts until both are there; they travel, read the story and play every scene together, and share the lives,
 the hits and the items. What they share lives in one room on the server (`server.mjs`, under `/api/`), so the
 game has to be opened from the server's address. Each device also remembers the progress, so a restarted server is
-told how far they had got. Adding `?solo` to the address plays it alone on one device, for trying things out.
+told how far they had got. The server also says which version of the game it serves: a page left open from before an
+update loads the new one by itself (not in the middle of a level) and comes back as the same hero. Adding `?solo` to
+the address plays it alone on one device, for trying things out.
 
 Levels are picked on maps, and each level is a pin at the spot where it happens. The game starts on the map of
 Czechia; Prague, under a magnifying glass, opens the map of Prague with all its levels. "Svět" zooms out to a spinning
@@ -41,7 +43,9 @@ sofa and the bookshelf need both kids too: one takes an end and waits until the 
 
 A place can wait for a set moment (`opens` on a region in `game/world.js`, `xmas` for Christmas): the room keeps its
 levels shut until then, on its own clock, and its pin on the map counts down; at that moment the map shows it open on
-both phones, and its first level is new whatever has been played before it. So it can go live days early.
+both phones, and its first level is new whatever has been played before it. So it can go live days early. Such a place
+is a story of its own: its levels lead only to each other, and the save code carries it as four more digits
+(`KOALA-9691-9903`) once some of it is won; older codes still work.
 
 | Path | What it is |
 |---|---|
