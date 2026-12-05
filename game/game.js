@@ -5831,16 +5831,18 @@
           const px = TX + s.pin; rect(px - 4, TY - 18, 8, 9, INK); rect(px - 3, TY - 17, 6, 7, '#D9A86A'); rect(px - 12, TY - 15, 24, 3, INK); rect(px - 11, TY - 14, 22, 1, '#B98850');
           if (f < 0.25 && s.t - s.idleAt > 2) bits(HAND, Math.round(TX + Math.sin(s.t * 4) * 22) - 2, TY - 22, '#FFF8E7');   // a finger showing how: back and forth
         } else if (k === 'crumb' && L.lay) {                                         // a chlebíček: the toppings on saucers in a row, the next one lit; laid on the slice one by one
-          const all = dips(), next = nextDip(), done = dipsDone(), len = all.length, u = clamp((s.t - s.dipAt) / 0.25, 0, 1);
+          const all = dips(), next = nextDip(), done = dipsDone(), len = all.length, u = clamp((s.t - s.dipAt) / 0.25, 0, 1), end = done >= live.need;
           all.forEach((d, i) => {
-            const sh = s.shake.food === 'dip' + i && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0, lit = i === next && Math.sin(s.t * 8) > -0.2;
+            const sh = s.shake.food === 'dip' + i && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0, lit = i === next && !end && Math.sin(s.t * 8) > -0.2;
             if (lit) rect(d.x - 14 + sh, d.y - 20, 28, 25, '#FFD43A');
             rect(d.x - 12 + sh, d.y - 1, 24, 5, INK); rect(d.x - 11 + sh, d.y, 22, 3, '#FFF8E7');      // a saucer
             kFood(d.food, d.x + sh, d.y - 9, 2);                                                     // the topping on it, as big as on the shelf
           });
-          for (let i = 0; i < Math.floor(done / len); i++) kSlice(L.dips, len, TX + 30 + i * 6, TY - 8 - i * 4, 1);   // with two: the slice already made, put aside on the counter
-          const on = done % len;
-          kSlice(L.dips, on, TX, TY - 14, 2, rect, on ? Math.round((1 - u) * 5) : 0);                                  // the slice on the counter, the last topping coming down onto it
+          // a slice with its last topping on stays in the middle (with two it goes aside when the next slice gets its first
+          // topping), so the last tap, still on its way to the room, never shows an empty slice and one put aside too many
+          const set = done && done % len === 0 ? done / len - 1 : Math.floor(done / len), on = done - set * len;
+          for (let i = 0; i < set; i++) kSlice(L.dips, len, TX + 30 + i * 6, TY - 8 - i * 4, 1);       // with two: the slice already made, put aside on the counter
+          kSlice(L.dips, on, TX, TY - 14, 2, rect, on ? Math.round((1 - u) * 5) : 0);                    // the slice on the counter, the last topping coming down onto it
         } else if (k === 'crumb') {                                                  // the bowls in a row, the next one lit; the piece gets its coat
           const all = dips(), next = nextDip();
           all.forEach((d, i) => {
