@@ -8,7 +8,8 @@ Nothing starts until both are there; they travel, read the story and play every 
 the hits and the items. What they share lives in one room on the server (`server.mjs`, under `/api/`), so the
 game has to be opened from the server's address. Each device also remembers the progress, so a restarted server is
 told how far they had got. The server also says which version of the game it serves: a page left open from before an
-update loads the new one by itself (not in the middle of a level) and comes back as the same hero. Adding `?solo` to
+update loads the new one by itself (not in the middle of a level) and comes back as the same hero; a page played alone
+asks the server for it when it comes back into view and every two minutes. Adding `?solo` to
 the address plays it alone on one device, for trying things out.
 
 Levels are picked on maps, and each level is a pin at the spot where it happens. The game starts on the map of

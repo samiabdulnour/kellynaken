@@ -12,11 +12,17 @@
 //   next                the next line of the story               done             leave a scene that has no game yet
 //   ev {e, ...}         something that counts: hurt, hit, miss, pick, finish, pad, find, flip, grab, pull, crane, drop (a storey, a salon customer let go,
 //                       or a piece of the message a seagull lets fall), beat (an enemy), got (a coin, a clue, a piece on the list or of the message),
-//                       revive (a partner out of their bubble), place (a piece of furniture put in), wave (the first wave on the beach), steal (a seagull's)
+//                       revive (a partner out of their bubble), place (a piece of furniture put in), wave (the first wave on the beach), steal (a seagull's),
+//                       light (the cellar's switch pressed: its light is on again for a while),
+//                       coffee {id} (a cup for an official from the building office, Pergola)
 //   fx {...}            something only to show on the other device (a jump, a shot, a drum tap)
 //   cont / retry        after a scene is won / lost              home             back to the map after a rescue
 //   back                up one level: from a level to its map, from a region's map to the map around it
 //   pause / resume      stop a game for both of them, and carry on from exactly where it stopped
+//   gate {place, index} the lock of the new level              use {id}         a thing from the bag, used on the lock
+//   thing {id}          a thing picked up (on a level's picture, on its way, or at the old level's place)
+//   look                from a lock whose thing was left behind in the level before: to that level's place, where it
+//                       still lies, to pick it up (thing, from: 'look'); then back to the lock (back, from: 'look')
 // The room answers everyone with its whole state after every change.
 (function (root) {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -208,6 +214,18 @@
     sway(t, n, amp = 1) { const g = course.swing(n); return amp * g.a * Math.sin(t * g.w) + course.wind(t, n); },
     wind(t, n) { return n >= 8 ? (n - 7) * 1.6 * Math.sin(t * 0.35 + 1) : 0; },
     slack(base, n) { return Math.max(9, base - n * 0.4); },
+    // Pergola (world.js tower.officers): where an official from the building office is in his round at t (seconds into
+    // the game), the same in the room and on both phones. 'go': walking to the newest piece (from the street, or half as
+    // far from his seat), a look at it with his clipboard, reaching up, unscrewing it; at `due` he takes it off.
+    // 'sit': coffee and baklava at the table till `due`. 'away': gone, back at `due`. 'done': gone home for good.
+    cop(cfg, c, t, two) {
+      const u = t - c.at;
+      if (c.ph === 'sit') return { sub: u < 1.2 ? 'tosit' : 'sit', u, len: 1.2, due: c.at + cfg.sit[two ? 1 : 0] };
+      if (c.ph === 'away' || c.ph === 'done') return { sub: u < 3 ? 'leave' : 'gone', u, len: 3, due: c.ph === 'done' ? Infinity : c.at + cfg.away };
+      const [walk, look, reach, take] = cfg.go, w = c.from >= 0 ? walk / 2 : walk, ends = [w, w + look, w + look + reach, w + look + reach + take];
+      let i = ends.findIndex((e) => u < e); if (i < 0) i = 3;
+      return { sub: ['walk', 'look', 'reach', 'take'][i], u: u - (i ? ends[i - 1] : 0), len: i ? ends[i] - ends[i - 1] : w, due: c.at + ends[3] };
+    },
     // The shark at the reef, the same on both phones. During the throws it circles and now and then dashes at the jetty
     // (`lunges`, seconds into the game; a buoy thrown just then is knocked away): only once a buoy has been caught,
     // and more often for the last one (`late`). During the pull it bites the raft and drags it back (`surges`,
@@ -248,15 +266,124 @@
     },
     // Moving into the flat: each piece with its place (world.js) and the piece that must be down before it (`after`,
     // an index, or -1); which way round it waits in the heap (the bed always the wrong way, so turning is learnt on
-    // it; the others as it falls); and the order the heap lies in, left to right.
+    // it; the others as it falls; `wrong` names another piece for that); and the order the heap lies in, left to right.
     flat(seed, sc) {
-      const r = rng(seed), list = sc.flat.places;
-      const pieces = list.map(([k, x, y, size, face, after], id) => ({ id, k, x, y, size, face: face || 0, after: after ? list.findIndex((q) => q[0] === after) : -1 }));
-      for (const p of pieces) p.f = p.face ? (p.k === 'bed' || r() < 0.5 ? -p.face : p.face) : r() < 0.5 ? 1 : -1;
+      const r = rng(seed), list = sc.flat.places, wrong = sc.flat.wrong || 'bed';         // the one always the wrong way (Sklep: the sledge)
+      const pieces = list.map(([k, x, y, size, face, after, z], id) => ({ id, k, x, y, size, face: face || 0, after: after ? list.findIndex((q) => q[0] === after) : -1, ...(z ? { z } : {}) }));   // z: drawn in front of what it stands on
+      for (const p of pieces) p.f = p.face ? (p.k === wrong || r() < 0.5 ? -p.face : p.face) : r() < 0.5 ? 1 : -1;
       const order = pieces.map((p) => [p.id, r()]).sort((a, b) => a[1] - b[1]).map((o) => o[0]);
       return { pieces, order };
     },
+    // The kitchen's orders (serve): which dish each guest wants and when they come. The first ones (`first`) are the
+    // easy dish, to learn on; then any dish already on the menu at that moment (`menu`: a dish and from which second;
+    // alone a quarter later), never two dishes of two parts in a row. They come `every` seconds apart (quicker with
+    // two), a little quicker towards the end.
+    kitchen(seed, sc, two, book) {
+      const cfg = sc.kitchen, r = rng(seed), list = [];
+      let at = 2, twoParts = false;
+      for (let id = 0; id < 40; id++) {
+        let dish = cfg.first[id];
+        if (!dish) {
+          const all = cfg.menu.filter(([, from]) => at >= from * (two ? 1 : 1.25)).map(([d]) => d), ok = all.filter((d) => !(twoParts && book.dishes[d].parts.length > 1));
+          const pool = ok.length ? ok : all; dish = pool[Math.floor(r() * pool.length)];
+        }
+        twoParts = book.dishes[dish].parts.length > 1;
+        list.push({ id, dish, arrive: at });
+        at += (cfg.every[0] + r() * (cfg.every[1] - cfg.every[0])) / (two ? 1.45 : 1) * (1 - 0.2 * Math.min(1, at / cfg.seconds));
+      }
+      return list;
+    },
+    // Malování (world.js: the scene's `paint`). The picture's shapes as tests on a point of the canvas, and for each
+    // layer the cells the room counts (4 x 4 pixels; a cell counts by its middle) and whose they are with two. The
+    // sky leaves out what the mountains will cover, so nobody has to paint what is hidden later. The phones make the
+    // picture pixel by pixel with the same tests (game.js: PAINT), so the room and both phones always agree.
+    paint(sc) {
+      const cfg = sc.paint; if (PAINTED.has(cfg)) return PAINTED.get(cfg);
+      const S = cfg.canvas[2], C = cfg.cell, N = Math.floor(S / C), HOR = cfg.horizon;
+      const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [x1, y1] = P[i], [x2, y2] = P[j]; if ((y1 > y) !== (y2 > y) && x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1) c = !c; } return c; };
+      const inRect = (x, y, R) => x >= R[0] && x < R[0] + R[2] && y >= R[1] && y < R[1] + R[3];
+      const ridgeX = (R, y) => { if (y <= R[0][1]) return R[0][0]; for (let k = 1; k < R.length; k++) { const [x1, y1] = R[k - 1], [x2, y2] = R[k]; if (y <= y2) return x1 + ((x2 - x1) * (y - y1)) / (y2 - y1); } return R[R.length - 1][0]; };
+      const mountain = (x, y) => { let m = -1; cfg.mountains.forEach((M, i) => { if (inPoly(x, y, M.poly)) m = i; }); return m; };   // the one in front
+      const lit = (x, y, m) => x > ridgeX(cfg.mountains[m].ridge, y) + Math.sin(y * 0.8 + m * 2) * 1.3;
+      const cap = (x, y) => cfg.caps.some((P) => inPoly(x, y, P));
+      const [lx, ly, lw, lh] = cfg.lake, lake = (x, y) => ((x - lx) / lw) ** 2 + ((y - ly) / lh) ** 2 <= 1;
+      const cb = cfg.cabin, cabin = (x, y) => inRect(x, y, cb.walls) || inPoly(x, y, cb.roof) || inRect(x, y, cb.chimney);
+      const steps = cfg.steps.map((st) => ({ k: st.k, cells: [], who: [] }));
+      const put = (k, c, w) => { const s = steps.find((q) => q.k === k); if (s) { s.cells.push(c); s.who.push(w); } };
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const x = i * C + C / 2, y = j * C + C / 2, m = mountain(x, y), c = j * N + i;
+        if (y < HOR - 2 && m < 0) put('sky', c, y < cfg.split ? 'kel' : 'ken');
+        if (m >= 0 && !cap(x, y) && y < HOR - 8) put('hills', c, m === 1 ? 'kel' : 'ken');
+        if (cap(x, y)) put('peaks', c, 'ken'); else if (m >= 0 && y >= HOR - 10) put('peaks', c, 'kel');   // the snow caps; the mist at the mountains' feet
+        if (y >= HOR && !cabin(x, y)) put('snow', c, lake(x, y) ? 'ken' : 'kel');
+        if (cabin(x, y)) put('cabin', c, 'ken');
+      }
+      for (const s of steps) s.at = new Map(s.cells.map((c, n) => [c, n]));
+      // where a tree may stand (its foot): on the snow in the band, off the ice, off the cabin and out of its way, `gap` from every other
+      const T = cfg.trees, near = (x, y, R, d) => x >= R[0] - d && x < R[0] + R[2] + d && y >= R[1] - d && y < R[1] + R[3] + d;
+      const treeOk = (x, y, trees) => Number.isFinite(x) && Number.isFinite(y) && x >= 4 && x <= S - 4 && y >= T.band[0] && y <= T.band[1]
+        && ((x - lx) / (lw + 4)) ** 2 + ((y - ly) / (lh + 3)) ** 2 > 1 && !near(x, y, [cb.roof[0][0], cb.roof[1][1], cb.roof[2][0] - cb.roof[0][0], S], 6)
+        && !(trees || []).some((t) => Math.hypot(t.x - x, t.y - y) < T.gap);
+      const out = { S, C, N, HOR, steps, mountain, lit, cap, lake, cabin, inPoly, inRect, treeOk };
+      PAINTED.set(cfg, out);
+      return out;
+    },
+    // How far the layer being painted is (the room's `paint` state): `pct` for the bar, `enough` to be called done
+    // (Hotovo), `auto` to close by itself, `gold` for its dot. Trees: enough grown (`need`), gold when every one planted
+    // has grown. The cabin: painted, and the window lit; gold with smoke from the chimney too.
+    paintStep(sc, sn) {
+      const cfg = sc.paint, st = cfg.steps[sn.step]; if (!st) return { pct: 1, enough: false, auto: false, gold: false };
+      if (st.k === 'trees') {
+        const need = cfg.trees.need[sn.two ? 1 : 0], grown = sn.trees.filter((t) => t.n >= 4).length, all = grown === sn.trees.length;
+        return { pct: Math.min(1, grown / need), enough: grown >= need, auto: sn.trees.length >= cfg.trees.most && all, gold: grown >= need && all, grown, need };
+      }
+      const total = course.paint(sc).steps[sn.step].cells.length, pct = total ? sn.n / total : 1;
+      if (st.k === 'cabin') return { pct, enough: pct >= cfg.enough && sn.lit, auto: pct >= cfg.auto && sn.lit && sn.smoke, gold: pct >= cfg.gold && sn.lit && sn.smoke };
+      return { pct, enough: pct >= cfg.enough, auto: pct >= cfg.auto, gold: pct >= cfg.gold };
+    },
+    // Cells as a string: one hexadecimal digit for every four of a layer's counted cells, in their order.
+    hex(bits) { let s = ''; for (let i = 0; i < bits.length; i += 4) s += ((bits[i] ? 8 : 0) | (bits[i + 1] ? 4 : 0) | (bits[i + 2] ? 2 : 0) | (bits[i + 3] ? 1 : 0)).toString(16); return s; },
+    unhex(s, n) { const bits = new Uint8Array(n), t = String(s || ''); for (let i = 0; i < n; i++) { const d = parseInt(t[i >> 2] || '0', 16) || 0; bits[i] = (d >> (3 - (i & 3))) & 1; } return bits; },
   };
+
+  // ---- the kitchen (play 'kitchen'), the rules the room and both phones share ----
+  // Stations worked by hand (someone stands there with empty hands; Pracuj held is half as quick again, two at one
+  // station twice as quick) and stations that cook by themselves (and burn what is left in them too long: good for
+  // KEEP seconds, then smoking for WARN, then burnt). WORK is how long each takes. In the learn mode: how many taps
+  // (board, pound), turns of the spoon (bowl) or strokes of the rolling pin (roll) a step takes, alone and with two;
+  // and the cook bar, COOKLEN seconds long, with its green part (Kellyn's a little wider: she is six).
+  const KITCHEN = {
+    HAND: ['board', 'bowl', 'pound', 'roll', 'crumb'], COOK: ['pot', 'pan', 'oven'],
+    WORK: { board: 3, bowl: 2.5, pound: 3, roll: 3, crumb: 2.5, pot: 7, pan: 6, oven: 9 }, KEEP: 8, WARN: 6,
+    LEARN: { board: [12, 16], pound: [14, 20], bowl: [4, 6], roll: [6, 8] }, COOKLEN: 6, GREEN: { ken: [0.6, 0.9], kel: [0.55, 0.93] }, IDLE: 15,
+    work: (sc, k) => (sc.kitchen.work && sc.kitchen.work[k]) || KITCHEN.WORK[k],
+    // where something being cooked goes next: a station kind, or 'pass' once all its steps are done
+    next: (book, it) => { const steps = book.parts[it.part].steps; return it.step < steps.length ? steps[it.step] : 'pass'; },
+    // the part on the menu that is made from what a crate holds
+    partFrom(book, sc, food) { for (const [d] of sc.kitchen.menu) for (const p of book.dishes[d].parts) if (book.parts[p].from === food) return p; return null; },
+    // how much a step of a dish being learnt takes (crumb: every piece through every bowl; with two, a piece each)
+    amount: (k, two, learn) => (k === 'crumb' ? ((learn && learn.dips) || ['mouka']).length * (two ? 2 : 1) : KITCHEN.LEARN[k][two ? 1 : 0]),
+    // The shelf of a dish being learnt: what goes in and what does not, shuffled by the seed (the same on both phones).
+    // With two each sees only half of it (`who`), and each half has at least one thing that goes in. One who has done
+    // nothing for IDLE seconds while their half still holds something that goes in: the room opens the whole shelf
+    // to both (`open`, whose half it was), so the other one is never stuck waiting. In the same way the recipe card
+    // goes on without one who has not tapped Dál for twice as long while the other has (they may be reading); from
+    // then on (`gone`) the next cards wait for them only a moment, until they do something again.
+    shelf(seed, d, learn, two) {
+      const r = rng((seed + d * 7919) >>> 0), foods = [...learn.with, ...learn.not].map((f) => [f, r()]).sort((a, b) => a[1] - b[1]).map((q) => q[0]);
+      const who = foods.map((f, i) => (!two ? null : i % 2 ? 'kel' : 'ken'));
+      if (two) for (const w of ['ken', 'kel']) if (!foods.some((f, i) => who[i] === w && learn.with.includes(f))) who[foods.findIndex((f, i) => who[i] !== w && learn.with.includes(f))] = w;
+      return foods.map((food, i) => ({ food, who: who[i] }));
+    },
+    // Is the level put together right? Every step on the menu has a station, and no two parts come from one crate.
+    check(book, sc) {
+      const kinds = new Set(sc.kitchen.stations.map((s) => s.k)), parts = [...new Set(sc.kitchen.menu.flatMap(([d]) => book.dishes[d].parts))], out = [];
+      for (const p of parts) { for (const k of book.parts[p].steps) if (!kinds.has(k)) out.push(`${p}: no ${k}`); if (!sc.kitchen.stations.some((s) => s.k === 'crate' && s.of === book.parts[p].from)) out.push(`${p}: no crate of ${book.parts[p].from}`); }
+      const froms = parts.map((p) => book.parts[p].from); froms.forEach((f, i) => { if (froms.indexOf(f) !== i) out.push(`two parts from ${f}`); });
+      return out;
+    },
+  };
+  const PAINTED = new WeakMap();                                                  // each painting's shapes, worked out once
 
   // The levels in the order they are played, one after another through every place: { p, i, sc, g }.
   function chain(world) { const out = []; for (const p of world.places) p.scenes.forEach((sc, i) => out.push({ p, i, sc, g: out.length })); return out; }
@@ -297,7 +424,8 @@
 
   // `open`: every level may be played in any order (the version for trying levels out).
   function create({ world, solo, now, emit, open }) {
-    const places = world.places, GAMES = ['run', 'platform', 'drums', 'shoot', 'echo', 'find', 'salon', 'memory', 'rescue', 'tower', 'flat'];
+    const places = world.places, GAMES = ['run', 'platform', 'drums', 'shoot', 'echo', 'find', 'salon', 'memory', 'rescue', 'tower', 'flat', 'kitchen'];
+    GAMES.push('paint');                                                              // Malování (see paintAct)
     const owner = (pad) => (pad < 2 ? 'ken' : 'kel');                                 // in the echo game each of them has two of the four drums
     const S = { online: { ken: false, kel: false }, save: fresh(0), where: { screen: 'map' }, scene: null };
     let serial = 0;
@@ -311,7 +439,8 @@
     const place = () => places.find((p) => p.id === S.where.place);
     const regionOf = (p) => ({ screen: 'region', region: p.region });                       // the map a place's levels are on
     const SCREENS = ['planet', 'map', ...Object.keys(world.regions || {})];
-    const push = () => record() || emit('all', { type: 'state', now: now(), ready: ready(), solo: !!solo, online: S.online, save: S.save, where: S.where, scene: S.scene, opened: S.opened || null });
+    const push = () => { settle(); record(); emit('all', { type: 'state', now: now(), ready: ready(), solo: !!solo, online: S.online, save: S.save, where: S.where, scene: S.scene, opened: S.opened || null }); };
+    const gateOf = (l) => ({ screen: 'gate', place: l.p.id, index: l.i, region: l.p.region });   // the lock of level l, as the screen both are on
 
     // Praha 5 used to be one place of four scenes (pexeso, street, padlocks, salon). It is now two on the map of
     // Czechia: Domov (padlocks, street) and Kadeřnictví (pexeso, salon). Carry what was played over.
@@ -343,6 +472,8 @@
       S.save.used = [...new Set([...list(S.save.used), ...list(save.used)])];
       S.save.things = [...new Set([...list(S.save.things), ...list(save.things)])].filter((id) => !S.save.used.includes(id));
       if (!Array.isArray(save.used)) legacy(save.places);
+      const painted = cleanPainting(save.paint);                                       // the newest painting either of them has
+      if (painted && (!S.save.paint || painted.at > (S.save.paint.at || 0))) S.save.paint = painted;
       S.save.stars = S.save.stars || {};                                                 // the best stars each level has been won with
       for (const [key, n] of Object.entries((save.stars && typeof save.stars === 'object') ? save.stars : {}))
         if (/^[a-z0-9]+:\d+$/.test(key) && (n | 0) >= 1 && (n | 0) <= 3) S.save.stars[key] = Math.max(S.save.stars[key] || 0, n | 0);
@@ -379,6 +510,8 @@
       if (sc.play === 'memory') { const first = two ? (Math.random() < 0.5 ? 'ken' : 'kel') : null; Object.assign(sn, { deck: course.memory(sn.seed, sc), open: [], done: [], misses: 0, maxMiss: sc.memory.miss + (two ? 2 : 0), first, turn: first, hideAt: 0 }); }
       // the tower: two build a little higher (`two`), and a flag every `check` storeys is where a lost game goes on from (see 'retry')
       if (sc.play === 'tower') Object.assign(sn, { floors: [96], crane: 96, need: two ? sc.tower.two || sc.tower.need : sc.tower.need, lives: two ? 5 : 4, n: 0, last: null, busyUntil: 0, endAt: 0, endPhase: null, holding: false, lifts: 0, check: 0, from: 0 });
+      // Pergola: the officials who have come so far (course.cop), the pieces they took, the cups given out
+      if (sc.play === 'tower' && sc.tower.officers) Object.assign(sn, { two, cops: [], taken: 0, served: 0, took: null });
       // the reef: each has lifebuoys of their own to lose (`left`), so one who runs out leaves the throwing to the other;
       // `lives` is all of them together. The pull: `tugs` counts each one's taps, `pull` how far the raft has come by `pullT`.
       if (sc.play === 'rescue') { const n = sc.rescue.lives[two ? 1 : 0]; Object.assign(sn, { two, stage: 'throw', hits: 0, needHits: Math.round(sc.rescue.hits * (two ? 1.5 : 1)), left: { ken: n, kel: n }, lives: two ? 2 * n : n, misses: 0,
@@ -387,6 +520,8 @@
       // the flat: every piece in the heap, nobody holding anything; two get a fifth more time before night
       if (sc.play === 'flat') Object.assign(sn, { seconds: Math.round(sc.flat.seconds * (two ? 1.2 : 1)), no: null, wonAt: 0,
         pieces: course.flat(sn.seed, sc).pieces.map((p) => ({ f: p.f, by: null, with: null, till: 0, till2: 0, rest: null, done: false, who: null })) });
+      // the cellar (flat.light): the light is on a timer switch; it goes out lightFor seconds after the last press
+      if (sc.play === 'flat' && sc.flat.light) { const lf = two ? sc.flat.light.two : sc.flat.light.one; Object.assign(sn, { lightFor: lf, lightTill: sn.startAt + lf * 1000, lights: 0 }); }
       if (sc.play === 'echo') { Object.assign(sn, { two, lives: two ? 4 : 3, round: 0, rounds: sc.echo.rounds, n: 0, last: null, tune: tune(sc.echo.first + sc.echo.rounds - 1, two), attempt: 0, slips: 0, misses: 0, hints: 0 }); teach(sc.echo.first, 2200); }
       // the heavy things: who holds which end (`hold`: { id, side }), what is up in the air (`carry`: { id, side:
       // { who: -1 | 1 | 0 } }, 0 alone), where each was put down (`heavyAt`) and which are in their place (`set`)
@@ -406,7 +541,40 @@
         const song = course.drums(sn.seed, sc, two, sn.lead), all = song.notes.length, hers = song.notes.filter((q) => q.who === 'kel').length, need = Math.ceil((all - hers * 2 / 3) * ((sn.lead === 'kel' && sc.drums.passKel) || sc.drums.pass || 0.6));   // Kellyn alone (she is six) may need a little less
         Object.assign(sn, { two, hits: 0, by: { ken: 0, kel: 0 }, notes: all, need, marks: [need, Math.max(need + 1, Math.ceil(all * 0.68)), Math.max(need + 2, Math.ceil(all * 0.8))] });
       }
+      // The kitchen. Serving: the orders open now (`orders`, at most `tickets`), what lies on each station (`st`) and in
+      // each hand (`hand`), where each works (`at`), when each last did something (`last`, for fairness), what went
+      // wrong (`no`: the refusal, for the phone that asked). Learning: which dish and which part of it (`stage`: its
+      // card, picking from the shelf, a step by hand, cooking, done), what is in the bowl, the work done on the step (and
+      // for crumbing, `dips`: how many dips so far, which says the next bowl), when each last did something (`busy`),
+      // when the card came up (`cardAt`).
+      if (sc.play === 'kitchen' && sc.kitchen.mode === 'serve') {
+        const cfg = sc.kitchen, k = two ? 1 : 0;
+        Object.assign(sn, { mode: 'serve', two, lives: cfg.lives[k], need: cfg.need[k], served: 0, burnt: 0, left: 0, trash: 0, tt: 0, next: 0, serial: 0, orders: [],
+          st: cfg.stations.map(() => null), hand: { ken: null, kel: null }, at: { ken: null, kel: null }, hold: { ken: false, kel: false }, last: { ken: 0, kel: 0 }, no: null, fed: null });
+      }
+      if (sc.play === 'kitchen' && sc.kitchen.mode !== 'serve')
+        Object.assign(sn, { mode: 'learn', two, dish: 0, stage: 'card', step: 0, in: [], n: 0, need: 0, dips: 0, cookAt: 0, doneAt: 0, wrong: 0, burnt: 0, ok: {}, no: null, got: null, cooked: null,
+          by: { ken: 0, kel: 0 }, lastTug: null, lastTugAt: 0, tugAt: { ken: 0, kel: 0 }, turns: 0, combo: 0, comboAt: 0, made: [], busy: { ken: 0, kel: 0 }, cardAt: 0, pickAt: 0, open: null, gone: null });
       if (sn.lives !== undefined) sn.maxLives = sn.lives;                                   // for the stars: how many they started with
+      if (sc.play === 'paint') paintBegin(sn, two);
+    }
+    // Malování: calm, so no countdown (it starts at once) and nothing to lose. `step` is the layer being painted, `cov`
+    // its cells painted so far (Room.course.hex) and `n` how many; `done`, `gold` and `pct` are the finished layers;
+    // `ok` who has said Hotovo; `stepAt` when the last layer has dried (the next one waits till then); the trees, the
+    // window, the smoke and the snowflakes are the last two layers'. A painting left half done (one of them dropped
+    // out, or they went back to the map) is kept in the room's memory and picked up again (`resumed`).
+    function paintBegin(sn, two) {
+      const key = place().id + ':' + sn.index, d = draftOf(key);
+      Object.assign(sn, { startAt: now(), two, step: 0, cov: '', n: 0, done: [], gold: [], pct: [], ok: {}, trees: [], lit: false, smoke: false, flakes: [], stepAt: 0, treeAt: 0, by: { ken: 0, kel: 0 } });
+      if (d) Object.assign(sn, JSON.parse(JSON.stringify(d.sn)), { resumed: true, ok: {}, stepAt: 0, treeAt: now() });   // the trees: a while to add more before the layer closes by itself
+      delete drafts[key];
+    }
+    const drafts = {}, draftOf = (key) => { const d = drafts[key]; return d && now() - d.at < 4 * 3600e3 ? d : null; };   // kept for four hours
+    function keepDraft() {
+      const sn = S.scene, p = place(), sc = sn && p && p.scenes[sn.index];
+      if (!sc || sc.play !== 'paint' || sn.phase !== 'play') return;
+      const sn2 = {}; for (const k of ['step', 'cov', 'n', 'done', 'gold', 'pct', 'trees', 'lit', 'smoke', 'flakes', 'by']) sn2[k] = sn[k];
+      drafts[p.id + ':' + sn.index] = { at: now(), sn: JSON.parse(JSON.stringify(sn2)) };
     }
     // The echo game: a rhythm to repeat, Simon-style. `tune` makes the whole rhythm once; each round plays one stroke
     // more of it, so a round only ever asks for one new stroke. Never three of a kind in a row and the first two
@@ -474,6 +642,77 @@
       else if (sn.lives <= 0 || t >= cfg.seconds) sn.phase = 'lost';
       return true;
     }
+    // The kitchen runs on its own between messages. Serving: guests order (at most `tickets` at a time), the work gets
+    // done where someone stands with empty hands, the pot, pan and oven cook (and burn what is left in them), patience
+    // runs out (half as fast once some of the food is on the plate: the guest sees it coming). With two, while one of
+    // them has done nothing for 20 s, patience runs out slower and each dish served brings the goal one nearer, down to
+    // what one alone needs: one who wanders off is never the only reason they lose. Learning: the food in the pot
+    // comes out by itself at the end of its bar (burnt), and after a dish is done the next one's card comes up.
+    function kitchenTick() {
+      const sn = S.scene; if (!sn || sn.phase !== 'play') return false;
+      const sc = place().scenes[sn.index]; if (sc.play !== 'kitchen') return false;
+      const t = (now() - sn.startAt) / 1000; if (t < 0) return false;
+      const cfg = sc.kitchen, book = world.cookbook, K8 = KITCHEN;
+      if (sn.mode === 'learn') {
+        if (sn.stage === 'card' && sn.two) {                                                   // one has read the card, the other has gone quiet
+          const late = ['ken', 'kel'].find((w) => !sn.ok[w] && sn.ok[w === 'ken' ? 'kel' : 'ken'] && t - Math.max(sn.cardAt, sn.busy[w]) > (sn.gone === w ? 4 : K8.IDLE * 2));
+          if (late) { Object.assign(sn, { stage: 'pick', ok: {}, pickAt: t, open: late, gone: late }); return true; }
+        }
+        if (sn.stage === 'pick' && sn.two && !sn.open) {                                       // one has gone quiet with their half still full
+          const learn = book.dishes[cfg.dishes[sn.dish]].learn, half = K8.shelf(sn.seed, sn.dish, learn, true);
+          const gone = ['ken', 'kel'].find((w) => t - Math.max(sn.pickAt, sn.busy[w]) > K8.IDLE && half.some((q) => q.who === w && learn.with.includes(q.food) && !sn.in.includes(q.food)));
+          if (gone) { sn.open = gone; return true; }
+        }
+        if (sn.stage === 'cook' && t >= sn.cookAt + K8.COOKLEN) { sn.burnt++; sn.cooked = { ok: false, late: true, n: (sn.cooked ? sn.cooked.n : 0) + 1 }; learnOn(sc, sn, t); return true; }
+        if (sn.stage === 'done' && t >= sn.doneAt + 2.5) {
+          sn.made.push(cfg.dishes[sn.dish]);
+          if (sn.dish + 1 >= cfg.dishes.length) sn.phase = 'won';
+          else Object.assign(sn, { dish: sn.dish + 1, stage: 'card', step: 0, in: [], n: 0, need: 0, dips: 0, ok: {}, got: null, open: null, cardAt: t });
+          return true;
+        }
+        return false;
+      }
+      const dt = Math.min(0.5, t - sn.tt); sn.tt = t;
+      const plan = course.kitchen(sn.seed, sc, sn.two, book), lazy = sn.two && ['ken', 'kel'].some((w) => t - sn.last[w] > 20);
+      while (plan[sn.next] && plan[sn.next].arrive <= t && sn.orders.length < cfg.tickets[sn.two ? 1 : 0]) {
+        const p = plan[sn.next++], parts = book.dishes[p.dish].parts, max = cfg.patience + 8 * parts.reduce((a, q) => a + book.parts[q].steps.length + 1, 0);
+        sn.orders.push({ id: p.id, dish: p.dish, plate: parts.map(() => false), pat: max, max });
+      }
+      cfg.stations.forEach((st, i) => {
+        const it = sn.st[i]; if (!it || it.burnt) return;
+        if (K8.HAND.includes(st.k)) {
+          const hands = ['ken', 'kel'].filter((w) => sn.at[w] === i && !sn.hand[w]);
+          if (K8.next(book, it) !== st.k || !hands.length) return;
+          it.work += dt * hands.reduce((a, w) => a + (sn.hold[w] ? 1.5 : 1), 0);
+          if (it.work < K8.work(sc, st.k)) return;
+          it.step++; it.work = 0;
+          const w = [it.led, 'ken', 'kel'].find((q) => q && sn.at[q] === i && !sn.hand[q]);         // done: into the hands of whoever brought it (or works there)
+          if (w) { sn.hand[w] = it; sn.st[i] = null; sn.at[w] = null; }
+        } else if (K8.COOK.includes(st.k)) {
+          if (it.ready === null || it.ready === undefined) {
+            if (K8.next(book, it) !== st.k) return;
+            it.work += dt;
+            if (it.work >= K8.work(sc, st.k)) { it.step++; it.work = 0; it.ready = t; }
+          } else if (t - it.ready > K8.KEEP + K8.WARN) { it.burnt = true; sn.burnt++; }
+        }
+      });
+      for (const o of sn.orders) if ((o.pat -= dt * (o.plate.some(Boolean) ? 0.5 : 1) * (lazy ? 0.7 : 1)) <= 0) { o.gone = true; sn.lives--; sn.left++; }
+      sn.orders = sn.orders.filter((o) => !o.gone);
+      if (sn.served >= sn.need) sn.phase = 'won';
+      else if (sn.lives <= 0 || t >= cfg.seconds) sn.phase = 'lost';
+      return true;
+    }
+    // Learning: on to the dish's next step (after the shelf, its first): by hand, or into the pot, pan or oven (the food
+    // goes in by itself a second later), or done.
+    function learnOn(sc, sn, t) {
+      const learn = world.cookbook.dishes[sc.kitchen.dishes[sn.dish]].learn, steps = learn.do;
+      sn.step = sn.stage === 'pick' ? 0 : sn.step + 1;
+      Object.assign(sn, { n: 0, dips: 0, turns: 0, lastTug: null, tugAt: { ken: now(), kel: now() } });
+      if (sn.step >= steps.length) { sn.stage = 'done'; sn.doneAt = t; return; }
+      const k = steps[sn.step];
+      if (KITCHEN.COOK.includes(k)) { sn.stage = 'cook'; sn.cookAt = t + 1; }
+      else { sn.stage = 'step'; sn.need = KITCHEN.amount(k, sn.two, learn); }
+    }
     // Games that move on by themselves between messages: pexeso cards turning back over, the shark closing in.
     function clockTick() {
       const sn = S.scene; if (!sn || sn.phase !== 'play') return false;
@@ -484,7 +723,13 @@
         return true;
       }
       if (sc.play === 'rescue' && sn.stage === 'pull' && now() > sn.pullAt + sc.rescue.seconds * 1000) { sn.phase = 'lost'; return true; }
+      if (sc.play === 'tower' && sc.tower.officers && !sn.endAt && copsTick(sc, sn)) return true;   // Pergola: the officials come and go by the clock
       if (sc.play === 'tower' && sn.endAt && now() >= sn.endAt) { sn.phase = sn.endPhase; return true; }   // once the last storey has landed (or fallen)
+      if (sc.play === 'paint') {                                                      // enough trees, all grown, and a while with no new one: on to the cabin
+        const st = sc.paint.steps[sn.step], q = st && st.k === 'trees' && course.paintStep(sc, sn);
+        if (q && q.gold && now() >= sn.stepAt && now() - sn.treeAt > 12000) { paintClose(sc, sn); return true; }
+        return false;
+      }
       if (sc.play === 'flat') {
         if (now() >= sn.startAt + sn.seconds * 1000) { sn.phase = 'lost'; return true; }   // night fell first
         let freed = false;
@@ -495,6 +740,38 @@
         return freed;
       }
       return false;
+    }
+    // An official at the end of his round, about to take the newest piece: the hook waits for him (no pick-up till he has it).
+    function copWaits(sc, sn) {
+      const t = (now() - sn.startAt) / 1000;
+      return sn.cops.some((c) => c.ph === 'go' && t >= course.cop(sc.tower.officers, c, t, sn.two).due);
+    }
+    // Pergola: the officials come and go by the clock. One comes the first time enough pieces stand (four seconds apart
+    // when several are due at once, as after a lost game goes on from its flag). At the end of his round he takes the
+    // newest piece off, back onto the pile, and goes away; never while a piece hangs on the hook or is falling (he
+    // waits for it), so the piece let go always lands where it was aimed; and one piece at a time (two due together
+    // take theirs nearly a second apart, so both phones show each one fly back). After `most` pieces he goes home for
+    // good. From the table, or back from away, he starts a new round. A flag whose piece he took is gone too.
+    function copsTick(sc, sn) {
+      const cfg = sc.tower.officers, t = (now() - sn.startAt) / 1000; if (t < 0) return false;
+      const list = (sn.two && cfg.comeTwo) || cfg.come;
+      let changed = false, k = 0;
+      while (sn.cops.length < list.length && sn.floors.length - 1 >= list[sn.cops.length]) { sn.cops.push({ id: sn.cops.length, ph: 'go', at: t + 4 * k++, from: -1, got: 0 }); changed = true; }
+      for (const c of sn.cops) {
+        if (c.ph === 'done' || t < course.cop(cfg, c, t, sn.two).due) continue;
+        if (c.ph === 'go') {
+          if (now() < sn.busyUntil || sn.holding || (sn.took && t < sn.took.t + 0.9)) continue;
+          const built = sn.floors.length - 1;
+          if (built > 0) {
+            sn.floors.pop(); sn.taken++; c.got++;
+            sn.took = { n: (sn.took ? sn.took.n : 0) + 1, i: built, by: c.id, t };       // for both phones: it flies back onto the pile
+            const every = sc.tower.check || 5; if (sn.check > built - 1) sn.check = Math.floor((built - 1) / every) * every;
+          }
+          Object.assign(c, { ph: c.got >= cfg.most ? 'done' : 'away', at: t, from: -1 });
+        } else Object.assign(c, { ph: 'go', at: t, from: c.ph === 'sit' ? c.id : -1 });
+        changed = true;
+      }
+      return changed;
     }
     // A heavy thing on a walk (course.platform: heavy). Each phone says when its hero takes hold of an end ('grab',
     // with the side: -1 the left end, 1 the right), lets go ('let'), puts it down ('drop', where) or has carried it to
@@ -523,6 +800,157 @@
         if (it && !sn.got.includes(it.id)) sn.got.push(it.id);
       }
     }
+    // The kitchen, serving. Each phone says where its hero stands and works ('at', a station or -1 while walking),
+    // holds Pracuj ('hold'), takes something from a station ('take': from a crate a new raw one; from the pot, pan or
+    // oven only once it is cooked, and something burnt is thrown away), puts what it holds on one ('put': only on a
+    // free station that is next for it, or a counter, or the pass, which puts it on the plate of the oldest order
+    // still missing it), or lets go of it ('drop': back to its crate if untouched, otherwise onto the nearest free
+    // counter, or into the bin). A refusal says why, for the phone that asked: wrong (not next for it), full,
+    // hands (full), empty, cooking, busy (the other works on it), nobody (no order wants it).
+    function serveAct(sc, sn, who, m) {
+      const cfg = sc.kitchen, book = world.cookbook, ST = cfg.stations, K8 = KITCHEN, other = who === 'ken' ? 'kel' : 'ken', t = (now() - sn.startAt) / 1000;
+      const i = Number.isInteger(m.st) ? m.st : -1, st = ST[i], mine = sn.hand[who];
+      const no = (why) => { sn.no = { who, why, st: i, n: (sn.no ? sn.no.n : 0) + 1 }; };
+      if (['at', 'take', 'put', 'drop'].includes(m.e)) sn.last[who] = Math.max(0, t);
+      if (m.e === 'at') { sn.at[who] = st && K8.HAND.includes(st.k) ? i : null; return; }
+      if (m.e === 'hold') { sn.hold[who] = !!m.on; return; }
+      if (m.e === 'take') {
+        if (!st) return;
+        if (mine) return no('hands');
+        if (st.k === 'crate') { const part = K8.partFrom(book, sc, st.of); if (!part) return no('nobody'); sn.hand[who] = { id: ++sn.serial, part, step: 0, work: 0 }; return; }
+        const it = sn.st[i]; if (!it) return no('empty');
+        if (K8.COOK.includes(st.k)) {
+          if (it.burnt) { sn.st[i] = null; sn.trash++; return; }                                  // burnt: into the bin
+          if (it.ready === null || it.ready === undefined) return no('cooking');
+          it.ready = null;
+        } else if (K8.HAND.includes(st.k) && sn.at[other] === i && K8.next(book, it) === st.k) return no('busy');
+        sn.hand[who] = it; sn.st[i] = null; if (sn.at[who] === i) sn.at[who] = null;
+        return;
+      }
+      if (m.e === 'put') {
+        if (!st) return; if (!mine) return no('empty');
+        const next = K8.next(book, mine);
+        if (st.k === 'crate') { if (mine.step === 0 && !mine.work && book.parts[mine.part].from === st.of) sn.hand[who] = null; else no('wrong'); return; }
+        if (st.k === 'pass') {
+          if (next !== 'pass') return no('wrong');
+          const o = sn.orders.filter((q) => book.dishes[q.dish].parts.some((p, k) => p === mine.part && !q.plate[k])).sort((a, b) => a.id - b.id)[0];
+          if (!o) return no('nobody');
+          o.plate[book.dishes[o.dish].parts.findIndex((p, k) => p === mine.part && !o.plate[k])] = true; sn.hand[who] = null;
+          if (o.plate.every(Boolean)) {
+            sn.orders = sn.orders.filter((q) => q !== o); sn.served++; sn.fed = { id: o.id, dish: o.dish, who, n: (sn.fed ? sn.fed.n : 0) + 1 };
+            const solo = cfg.need[0];                                                            // the other wandered off: the goal one nearer
+            if (sn.two && sn.need > solo && sn.need > sn.served && t - sn.last[other] > 20) sn.need--;
+          }
+          return;
+        }
+        if (sn.st[i]) return no('full');
+        if (st.k !== 'counter' && next !== st.k) return no('wrong');
+        sn.st[i] = mine; sn.hand[who] = null;
+        if (K8.HAND.includes(st.k)) { mine.led = who; sn.at[who] = i; }                           // and straight to work on it
+        if (K8.COOK.includes(st.k)) { mine.work = 0; mine.ready = null; }
+        return;
+      }
+      if (m.e === 'drop' && mine) {
+        sn.hand[who] = null;
+        if (mine.step === 0 && !mine.work) return;                                               // back into its crate
+        const x = Number.isFinite(+m.x) ? +m.x : 96, y = Number.isFinite(+m.y) ? +m.y : 200;
+        const free = ST.map((s, k) => ({ s, k })).filter(({ s, k }) => s.k === 'counter' && !sn.st[k]).sort((a, b) => Math.hypot(a.s.x - x, a.s.y - y) - Math.hypot(b.s.x - x, b.s.y - y))[0];
+        if (free) sn.st[free.k] = mine; else sn.trash++;
+      }
+    }
+    // The kitchen, learning. Messages name the dish (`d`) and the step (`s`) they are meant for, so a late one is
+    // dropped. 'ok': the card is read (with two, by both). 'put': a food from the shelf into the bowl (one that does
+    // not go in comes back, and counts as wrong). 'work': n taps, turns or strokes on the step (with two, the one
+    // working while the other has stopped gets more for each, so it is never harder than alone; taking turns, ty, já,
+    // ty, já, earns a bonus); crumbing, a dip into bowl `i`, counted only if it is the next bowl in order (two tapping
+    // at once cannot skip one, and the help for a missing partner goes to the work done, not to which bowl is next).
+    // 'out': out of the pot at `at` (seconds into the game, as that phone saw it): too soon is only refused, too late
+    // is burnt.
+    function learnAct(sc, sn, who, m) {
+      const learn = world.cookbook.dishes[sc.kitchen.dishes[sn.dish]].learn, t = (now() - sn.startAt) / 1000, other = who === 'ken' ? 'kel' : 'ken';
+      if (m.d !== undefined && m.d !== sn.dish) return;
+      const no = (why, food) => { sn.no = { who, why, food: food || null, n: (sn.no ? sn.no.n : 0) + 1 }; };
+      if (['ok', 'put', 'work', 'out'].includes(m.e)) { sn.busy[who] = Math.max(0, t); if (sn.gone === who) sn.gone = null; }
+      if (m.e === 'ok' && sn.stage === 'card') {
+        sn.ok = { ...sn.ok, [who]: true };
+        if (solo || !sn.two || !both() || (sn.ok.ken && sn.ok.kel)) { sn.stage = 'pick'; sn.ok = {}; sn.pickAt = Math.max(0, t); sn.open = null; }
+      }
+      if (m.e === 'put' && sn.stage === 'pick') {
+        const food = String(m.food);
+        if (!learn.with.includes(food)) { sn.wrong++; return no('wrong', food); }
+        if (sn.in.includes(food)) return;
+        sn.in.push(food); sn.got = { who, food, n: (sn.got ? sn.got.n : 0) + 1 };
+        if (sn.in.length >= learn.with.length) learnOn(sc, sn, t);
+      }
+      if (m.e === 'work' && sn.stage === 'step' && m.s === sn.step) {
+        const n = clamp(m.n | 0, 0, 12), k8 = learn.do[sn.step], len = (learn.dips || ['mouka']).length; if (!n) return;
+        if (k8 === 'crumb') { if (m.i !== undefined && (m.i | 0) !== sn.dips % len) return; sn.dips++; }
+        const ratio = KITCHEN.amount(k8, true, learn) / KITCHEN.amount(k8, false, learn), idle = (now() - sn.tugAt[other]) / 1000;
+        sn.n += n * (sn.two ? 1 + (ratio - 1) * clamp((idle - 0.4) / 0.8, 0, 1) : 1); sn.by[who] += n;
+        if (sn.two) {
+          const gap = now() - sn.lastTugAt;
+          sn.turns = n === 1 && sn.lastTug === other && gap >= 180 && gap < 1000 ? sn.turns + 1 : 0;
+          if (sn.turns >= 3 && now() - sn.comboAt >= 300) { sn.n++; sn.combo++; sn.comboAt = now(); }
+        }
+        sn.lastTug = who; sn.lastTugAt = now(); sn.tugAt[who] = now();
+        // crumbing ends only with a piece through its last bowl: once the work is done, or the other has stopped
+        if (k8 === 'crumb' ? sn.dips % len === 0 && (sn.n >= sn.need || idle > 1.2) : sn.n >= sn.need) learnOn(sc, sn, t);
+      }
+      if (m.e === 'out' && sn.stage === 'cook' && m.s === sn.step) {
+        const at = clamp(Number.isFinite(+m.at) ? +m.at : t, t - 2, t), f = (at - sn.cookAt) / KITCHEN.COOKLEN, [a, b] = KITCHEN.GREEN[who];
+        if (f < a) return no('early');
+        const ok = f <= b; if (!ok) sn.burnt++;
+        sn.cooked = { ok, who, n: (sn.cooked ? sn.cooked.n : 0) + 1 };
+        learnOn(sc, sn, t);
+      }
+    }
+    // Malování: what a phone says. `cells`: cells of the layer now being painted that its own strokes have covered
+    // (`l`: which layer it meant; a message for a layer already done is dropped). Trees are planted and grown, the
+    // window lit, the chimney set smoking and snowflakes put in the sky. `next` is Hotovo: alone it closes the layer
+    // (once enough of it is done), with two it waits for both. A layer also closes by itself (course.paintStep: auto).
+    function paintAct(sc, sn, m, who) {
+      const cfg = sc.paint, st = cfg.steps[sn.step], P = course.paint(sc), ps = P.steps[sn.step];
+      if (!st || (m.l | 0) !== sn.step || now() < sn.stepAt - 300) return;
+      if (m.e === 'cells' && Array.isArray(m.c) && ps.cells.length) {
+        const bits = course.unhex(sn.cov, ps.cells.length); let n = 0;
+        for (const c of m.c.slice(0, 200)) { const k = ps.at.get(c | 0); if (k !== undefined && !bits[k]) { bits[k] = 1; n++; } }
+        if (n) { sn.cov = course.hex(bits); sn.n += n; sn.by[who] = (sn.by[who] || 0) + n; }
+      }
+      if (st.k === 'trees') {
+        if (m.e === 'plant' && sn.trees.length < cfg.trees.most && P.treeOk(+m.x, +m.y, sn.trees)) { sn.trees.push({ id: sn.trees.length, x: Math.round(+m.x), y: Math.round(+m.y), n: 1, by: who }); sn.treeAt = now(); }
+        const t = m.e === 'grow' && sn.trees[m.id | 0];
+        if (t && t.n < 4) { t.n++; sn.treeAt = now(); }
+      }
+      if (st.k === 'cabin') {
+        if (m.e === 'lit') sn.lit = true;
+        if (m.e === 'smoke') sn.smoke = true;
+        const x = Math.round(+m.x), y = Math.round(+m.y);
+        if (m.e === 'flake' && sn.flakes.length < 16 && x >= 2 && x < P.S - 2 && y >= 2 && y < P.HOR - 6 && !sn.flakes.some((f) => Math.abs(f[0] - x) < 4 && Math.abs(f[1] - y) < 4)) sn.flakes.push([x, y]);
+      }
+      const q = course.paintStep(sc, sn);
+      if (m.e === 'next' && q.enough) { sn.ok[who] = true; if (!sn.two || (sn.ok.ken && sn.ok.kel)) return paintClose(sc, sn); }
+      if (q.auto) paintClose(sc, sn);
+    }
+    // A layer is done: kept as it is (its cells, whether its dot is gold, how much of it was painted), and after a
+    // moment to dry the next one starts. After the last one the picture is finished.
+    function paintClose(sc, sn) {
+      const q = course.paintStep(sc, sn);
+      sn.done.push(sn.cov); sn.gold.push(!!q.gold); sn.pct.push(Math.round(q.pct * 100) / 100);
+      Object.assign(sn, { step: sn.step + 1, cov: '', n: 0, ok: {}, stepAt: now() + 1200 });
+      if (sn.step >= sc.paint.steps.length) sn.phase = 'won';
+    }
+    // The finished painting, for the save (to hang it up later): the cells of every layer, the trees, the window, the
+    // smoke and the snowflakes. Only the newest one is kept.
+    function keepPainting(sn) {
+      S.save.paint = { at: now(), done: sn.done.slice(), trees: sn.trees.map((t) => [t.x, t.y, t.n]), lit: sn.lit ? 1 : 0, smoke: sn.smoke ? 1 : 0, flakes: sn.flakes.map((f) => f.slice()) };
+    }
+    // A painting brought along by a device: only in its proper shape.
+    function cleanPainting(p) {
+      if (!p || typeof p !== 'object' || !Array.isArray(p.done) || p.done.length > 8 || !p.done.every((h) => typeof h === 'string' && /^[0-9a-f]{0,400}$/.test(h))) return null;
+      const num = (v, a, b) => clamp(Math.round(+v) || 0, a, b), list = (a, n) => (Array.isArray(a) ? a.slice(0, n).filter(Array.isArray) : []);
+      return { at: +p.at || 0, done: p.done.slice(), trees: list(p.trees, 12).map((t) => [num(t[0], 0, 176), num(t[1], 0, 176), num(t[2], 1, 4)]), lit: p.lit ? 1 : 0, smoke: p.smoke ? 1 : 0,
+        flakes: list(p.flakes, 16).map((f) => [num(f[0], 0, 176), num(f[1], 0, 176)]) };
+    }
     // A level counts the moment it is won (not when they tap on), so closing the game on the card loses nothing.
     function record() {
       const sn = S.scene;
@@ -533,6 +961,7 @@
       S.save.stars = S.save.stars || {}; S.save.stars[key] = Math.max(S.save.stars[key] || 0, sn.stars);
       if (!pr.done && sn.index >= pr.scene) pr.scene = sn.index + 1;
       const sc = p.scenes[sn.index];
+      if (sc.play === 'paint' && sn.phase === 'won') keepPainting(sn);
       if (sc.thing && sc.thing.win) found(sc.thing.id, level(p, sn.index));             // a thing that comes with the win (the key under the last pair)
       if (pr.scene >= p.scenes.length && !pr.done) {
         pr.done = true; sn.rescued = true;                                          // the last level of the place: they are saved
@@ -549,19 +978,31 @@
       if (k === 'memory') return Math.min(by(sn.misses - Math.floor(sn.maxMiss * 0.4), Math.floor(sn.maxMiss * 0.3)), sn.before ? 2 : 3);   // after a lost go (its pairs kept) two at most
       if (k === 'find') { const u = (now() - sn.startAt) / 1000 / sc.find.seconds; return u <= 0.6 ? 3 : u <= 0.85 ? 2 : 1; }
       if (k === 'drums') return sn.hits >= sn.marks[2] ? 3 : sn.hits >= sn.marks[1] ? 2 : 1;   // how much of the whole song they played, the two of them
+      if (k === 'paint') { const g = (sn.gold || []).filter(Boolean).length; return g >= sc.paint.steps.length ? 3 : g >= sc.paint.steps.length - 2 ? 2 : 1; }   // gold dots: all six, or four
       if (k === 'flat') { const u = ((sn.wonAt || now()) - sn.startAt) / 1000 / sn.seconds; return u <= 0.5 ? 3 : u <= 0.8 ? 2 : 1; }   // how much daylight was left
       if (k === 'echo') return by(sn.misses + sn.hints, sn.two ? 4 : 3);                // slips, and strokes played only once the drum was shown
       if (k === 'rescue') return by(sn.misses, Math.floor(sn.maxLives / 2));               // buoys handed back do not undo a miss
+      if (k === 'kitchen' && sn.mode === 'serve') return by(sn.maxLives - sn.lives + Math.floor(sn.burnt / 2), Math.floor(sn.maxLives / 2));   // guests who left hungry, and burnt food
+      if (k === 'kitchen') return by(sn.wrong + sn.burnt - 1, sn.two ? 4 : 3);              // learning: wrong picks from the shelf, and burnt food (one is free)
+      if (k === 'tower' && sc.tower.officers) return Math.min(sn.from ? 2 : 3, by(sn.maxLives - sn.lives + sn.taken, Math.floor(sn.maxLives / 2)));   // Pergola: a piece the officials took counts like a heart lost
       if (k === 'tower' && sn.from) return Math.min(2, by(sn.maxLives - sn.lives, Math.floor(sn.maxLives / 2)));   // built on from a flag: not all of it cleanly
       if (sn.maxLives) return by(sn.maxLives - sn.lives, Math.floor(sn.maxLives / 2));
       return 3;
     }
     function complete() {
       record();
-      const p = place(), sn = S.scene, rescued = sn.rescued;
+      const p = place(), sn = S.scene, rescued = sn.rescued || (p.finale && sn.phase === 'won' && sn.index === p.scenes.length - 1);   // a finale (see finaleFirst) also after its level is won again
       S.scene = null;
       if (rescued) S.where = { screen: 'rescued', place: p.id, region: p.region };          // a place finished: the people are free (then on, from 'home')
       else onFrom(level(p, sn.index));
+    }
+    // A place with a finale of its own (Ostrov: Christmas at Babi Monika's), just finished: it ends there even when
+    // the card is left by the map button or a phone drops out on it, since only Dál leads on to it otherwise and the
+    // place already counts as done. Places without one go back to the map as they always have.
+    function finaleFirst() {
+      const sn = S.scene, p = place();
+      if (!sn || !sn.rescued || !p || !p.finale) return false;
+      S.scene = null; S.where = { screen: 'rescued', place: p.id, region: p.region }; return true;
     }
     // On to the level after l, the way the story goes: it starts at once if it is open (won before, or the new one,
     // opened), or its lock comes up if it waits for a thing from the bag. After the last level: the map.
@@ -569,12 +1010,12 @@
       const next = l && nextOf(world, L, l.g);                                          // the next level of the same story
       if (!next) { S.where = l ? regionOf(l.p) : { screen: 'map' }; return; }
       if (stateOf(next) === 'soon' || stateOf(next) === 'locked') { S.where = regionOf(l.p); return; }   // not open yet (a place that opens on its day)
-      if (stateOf(next) === 'gate') { S.where = { screen: 'gate', place: next.p.id, index: next.i, region: next.p.region }; return; }
+      if (stateOf(next) === 'gate') { S.where = gateOf(next); return; }
       if (!ready()) { S.where = regionOf(next.p); return; }
       S.where = { screen: 'scene', place: next.p.id, region: next.p.region }; start(next.i);
     }
-    // A thing found (on the picture, on the way, or for a win): into the bag, or straight into the collection when the
-    // level it opens is open already (found again, or found after that level was played).
+    // A thing found (on the picture, on the way, for a win, or picked up at the old level's place): into the bag, or
+    // straight into the collection when the level it opens is open already (found again, or found after that level was played).
     function found(id, l) {
       if (!l || !l.sc.thing || l.sc.thing.id !== id) return false;
       const sv = S.save; sv.things = sv.things || []; sv.used = sv.used || [];
@@ -582,6 +1023,28 @@
       const next = nextOf(world, L, l.g), s8 = next && stateOf(next);
       (next && s8 !== 'gate' && s8 !== 'locked' && s8 !== 'soon' ? sv.used : sv.things).push(id);
       return true;
+    }
+    // The thing a lock waits for, left behind: the level before it, where the thing still lies (it is neither in the bag
+    // nor used). null when the lock does not wait (any more), or its thing is not lying anywhere to be picked up.
+    function leftAt(l) {
+      const need = l && stateOf(l) === 'gate' && needOf(L, l.g, world), from = need && prevOf(world, L, l.g), sv = S.save;
+      if (!from || !from.sc.thing || from.sc.thing.id !== need || (sv.things || []).includes(need) || (sv.used || []).includes(need)) return null;
+      return from;
+    }
+    // The lock the old level's place was opened from (`gate` on that screen).
+    function lockOf(w) { const p = w.gate && places.find((x) => x.id === w.gate.place); return p && p.scenes[w.gate.index | 0] ? level(p, w.gate.index | 0) : null; }
+    // Back from the old level's place: to its lock, or to the map if that lock has gone (opened some other way).
+    function toLock() { const l = lockOf(S.where); S.where = l && stateOf(l) === 'gate' ? gateOf(l) : regionOf(l ? l.p : place()); }
+    // The old level's place stays up only while its thing still lies there for the lock it was opened from. Picked up
+    // (`got`), it flies into the bag on both phones and a moment later the room takes both back to the lock (from tick(),
+    // or with the next message). Come into the bag some other way (a phone joining with it, a save code), or with the
+    // lock gone, they go back at once. True when it moved them.
+    const LOOK_BACK = 1600;
+    function settle() {
+      const w = S.where; if (w.screen !== 'look') return false;
+      const from = leftAt(lockOf(w));
+      if (w.got ? now() - w.got.at < LOOK_BACK : from && from.p.id === w.place && from.i === w.index) return false;
+      toLock(); return true;
     }
 
     // A spot on a walk as a phone reports it (x along it, y the height stood on), or null if it says none.
@@ -721,18 +1184,22 @@
         if (sn.first) { sn.first = other(sn.first); sn.turn = sn.first; }                     // and the roles swap
       }
       // The tower: Kendrick moves the crane, Kellyn lets each storey go. It lands if it is over the top of the house.
+      // At the pergola (`parts`) every piece has a slot of its own; with `officers`, Kendrick works the hook too and
+      // Kellyn keeps the officials busy with coffee.
       if (kind === 'tower') {
-        const two = !solo && both();
+        const two = !solo && both(), hk = !two ? who : sc.tower.officers ? 'ken' : 'kel';   // who works the hook: Kellyn in Sydney, Kendrick at the pergola (alone: whoever plays)
         if (m.e === 'crane' && (!two || who === 'ken')) sn.crane = clamp(+m.x || 96, 12, 168);
         // the hook picks up a storey from the stack on the ground, if the crane is right above it (as her phone saw it)
-        if (m.e === 'pick' && (!two || who === 'kel') && !sn.holding && now() >= sn.busyUntil && !sn.endAt) {
+        if (m.e === 'pick' && who === hk && !sn.holding && now() >= sn.busyUntil && !sn.endAt) {
           const x = Number.isFinite(+m.x) ? +m.x : sn.crane;
-          if (Math.abs(x - (sc.tower.stack || 24)) <= 12) { sn.holding = true; sn.lifts++; sn.busyUntil = now() + 1000; }
+          if (Math.abs(x - (sc.tower.stack || 24)) <= 12 && !(sc.tower.officers && copWaits(sc, sn))) { sn.holding = true; sn.lifts++; sn.busyUntil = now() + 1000; }   // (not while an official takes a piece)
         }
-        if (m.e === 'drop' && (!two || who === 'kel') && sn.holding && now() >= sn.busyUntil && !sn.endAt) {
+        if (m.e === 'drop' && who === hk && sn.holding && now() >= sn.busyUntil && !sn.endAt) {
           sn.holding = false;
-          // where the storey hung when she let it go, as her phone saw it (the room hears the crane only now and then)
-          const t = (now() - sn.startAt) / 1000, seen = +m.x, hook = Number.isFinite(seen) ? clamp(seen, 0, 192) : sn.crane + course.sway(t, sn.floors.length - 1), off = hook - sn.floors[sn.floors.length - 1];
+          // where the storey hung when she let it go, as her phone saw it (the room hears the crane only now and then);
+          // it has to land on the top of the house, or at the pergola in its piece's own slot
+          const P = sc.tower.parts, n = sn.floors.length;
+          const t = (now() - sn.startAt) / 1000, seen = +m.x, hook = Number.isFinite(seen) ? clamp(seen, 0, 192) : sn.crane + course.sway(t, sn.floors.length - 1), off = hook - (P ? P[Math.min(n, P.length) - 1][1] : sn.floors[n - 1]);
           const ok = Math.abs(off) <= course.slack(sc.tower.slack, sn.floors.length - 1);
           sn.last = { n: ++sn.n, x: hook, x0: Number.isFinite(+m.x0) ? clamp(+m.x0, 0, 192) : hook, ok, perfect: ok && Math.abs(off) <= 2.5 };   // x0: where it hung when let go
           if (ok) sn.floors.push(hook); else sn.lives--;
@@ -742,6 +1209,12 @@
           sn.busyUntil = now() + 700;                                                    // while it falls
           if (sn.floors.length >= sn.need) { sn.endAt = now() + 1000; sn.endPhase = 'won'; }
           else if (sn.lives <= 0) { sn.endAt = now() + 1000; sn.endPhase = 'lost'; }
+        }
+        // Pergola: coffee and baklava for an official on his round, once he has come (with two, Kellyn's job): he goes
+        // and sits at the table
+        if (m.e === 'coffee' && sc.tower.officers && (!two || who === 'kel') && !sn.endAt) {
+          const c = sn.cops.find((q) => q.id === (m.id | 0)), t = (now() - sn.startAt) / 1000;
+          if (c && c.ph === 'go' && t >= 0 && t >= c.at) { Object.assign(c, { ph: 'sit', at: t, from: -1 }); sn.served++; }
         }
       }
       // The reef. A caught buoy counts for both; a lost one (in the sea, or knocked away by the shark) is the thrower's
@@ -778,14 +1251,18 @@
       // anyone to turn) or put in. The room checks the place, the facing and the order; a refusal says why, for the
       // phone that asked. What the other one holds is theirs: taking or putting it in is refused as 'taken'. With two,
       // the heavy pieces (`heavy`) are taken by both, one end each (`by` and `with`): put in only while both hold it
-      // (else refused as 'heavy'); one letting go lets it fall back.
+      // (else refused as 'heavy'); one letting go lets it fall back. In the cellar (`light`) the light is on a timer
+      // switch ('light' presses it): while it is out, nothing new is taken up (refused as 'dark'); what is held may go in.
       if (kind === 'flat') {
+        if (m.e === 'light') { if (sn.lightFor) { sn.lightTill = Math.max(sn.lightTill, now() + sn.lightFor * 1000); sn.lights++; } return; }   // the cellar's switch: on again for a while
         const id = m.id | 0, p = sn.pieces[id], spec = course.flat(sn.seed, sc).pieces[id];
         if (!p || p.done) return;
         const f = m.f === -1 ? -1 : 1, near = Math.abs(m.x - spec.x) <= 30 && Math.abs(m.y - spec.y) <= 30;      // no x at all is never near
         const no = (why) => { sn.no = { id, why, who, n: (sn.no ? sn.no.n : 0) + 1 }; };
         const heavy = !solo && both() && (sc.flat.heavy || []).includes(spec.k), holds = p.by === who || p.with === who;
         if (p.by && !holds && !(heavy && m.e === 'grab' && !p.with)) return m.e === 'drop' ? undefined : no('taken');
+        // the light is out: nothing new is taken up, nor put in by a phone that never held it (its grab came too late)
+        if ((m.e === 'grab' || m.e === 'place') && sn.lightFor && now() > sn.lightTill && !holds) return no('dark');
         if (m.e === 'grab') {
           for (const q of sn.pieces) if (q !== p) { if (q.by === who) { q.by = q.with; q.till = q.till2; q.with = null; } else if (q.with === who) q.with = null; }
           if (p.with === who) p.till2 = now() + 4000;
@@ -824,6 +1301,8 @@
         while (sn.got.includes(sn.step)) sn.step++;
         if (sn.step >= sn.pattern.length) { sn.slips = 0; if (++sn.round >= sn.rounds) sn.phase = 'won'; else teach(sn.pattern.length + 1, 1700); }
       }
+      if (kind === 'kitchen') { if (sn.mode === 'serve') serveAct(sc, sn, who, m); else learnAct(sc, sn, who, m); }
+      if (kind === 'paint') paintAct(sc, sn, m, who);
       if (kind === 'drums') {
         const by = sn.by || (sn.by = { ken: 0, kel: 0 }), n = m.n === 2 ? 2 : 1;
         if (m.e === 'hit') { sn.hits += n; by[who] += n; }
@@ -844,26 +1323,46 @@
       // A pause stops the game's clock: on carrying on, every moment the game keeps is moved on by the pause.
       if (m.type === 'pause') { if (sn && sn.phase === 'play' && !sn.paused) { sn.paused = now(); sn.pausedBy = who; } }
       else if (m.type === 'resume') {
-        if (sn && sn.paused) { const d = now() - sn.paused; for (const k of ['startAt', 'busyUntil', 'hideAt', 'pullAt', 'pullT', 'power', 'caughtAt', 'showAt', 'listenAt', 'endAt', 'finAt']) if (sn[k]) sn[k] += d; sn.paused = 0; }
+        if (sn && sn.paused) { const d = now() - sn.paused; for (const k of ['startAt', 'busyUntil', 'hideAt', 'pullAt', 'pullT', 'power', 'caughtAt', 'showAt', 'listenAt', 'endAt', 'finAt', 'stepAt', 'treeAt', 'lightTill']) if (sn[k]) sn[k] += d; sn.paused = 0; }
       }
       // A save code typed in (see game.js): how far they had got, added to what is here.
       else if (m.type === 'load' && m.places && typeof m.places === 'object') merge({ places: m.places, round: S.save.round });
       // A new game: everything played is forgotten, on both phones.
-      else if (m.type === 'restart' && S.where.screen !== 'scene') { S.save = fresh((S.save.round | 0) + 1); S.scene = null; S.where = { screen: 'map' }; }
+      else if (m.type === 'restart' && S.where.screen !== 'scene') { S.save = fresh((S.save.round | 0) + 1); S.scene = null; S.where = { screen: 'map' }; for (const k of Object.keys(drafts)) delete drafts[k]; }
       else if (m.type === 'back') {
-        if (S.where.screen === 'scene' || S.where.screen === 'rescued' || S.where.screen === 'gate') { S.scene = null; S.where = regionOf(place()); }
+        // A back that says where it was tapped (the old level's place says so) counts only there: a double tap, or a tap
+        // just as the room takes them back by itself, must not carry on from the lock to the map.
+        if (m.from && m.from !== S.where.screen) { /* tapped on a screen already gone */ }
+        else if (S.where.screen === 'look') toLock();                                  // from the old level's place: back to the lock
+        else if (S.where.screen === 'scene' && finaleFirst()) { /* on to the finale */ }
+        else if (S.where.screen === 'scene' || S.where.screen === 'rescued' || S.where.screen === 'gate') { keepDraft(); S.scene = null; S.where = regionOf(place()); }
         else if (S.where.screen === 'region') S.where = { screen: world.regions[S.where.region].up };
       } else if (m.type === 'home') {
         const p = place();
         if (S.where.screen === 'rescued' && p) onFrom(level(p, p.scenes.length - 1));   // the people saved: on with the story
-        else S.where = p ? regionOf(p) : { screen: 'map' };
+        else if (S.where.screen !== 'look') S.where = p ? regionOf(p) : { screen: 'map' };   // (a late one, from the card, never takes them off the old level's place)
       }
       // A thing found: picked up on the level's picture or on its way (a level of theirs is on, the room checks it is its thing).
-      else if (m.type === 'thing') { if (sn && S.where.screen === 'scene') found(String(m.id), level(place(), sn.index)); }
+      // At the old level's place, by either of them: the first one to tap it has it (the room checks it is that level's
+      // thing; another tap, a late one, or a wrong one changes nothing), and both go back to the lock (see settle).
+      // Tapped there just as the other one went back to the lock (their back came first): it still counts, but only the
+      // thing this lock waits for, and only while it still lies there, so a repeated or stray one changes nothing.
+      else if (m.type === 'thing') {
+        if (sn && S.where.screen === 'scene') found(String(m.id), level(place(), sn.index));
+        else if (S.where.screen === 'look') { if (!S.where.got && found(String(m.id), level(place(), S.where.index | 0))) S.where.got = { id: String(m.id), by: who, at: now() }; }
+        else if (S.where.screen === 'gate' && m.from === 'look') { const p = place(), l = p && level(p, S.where.index | 0), from = l && leftAt(l); if (from) found(String(m.id), from); }
+      }
       // The lock of the new level, from its pin on a map.
       else if (m.type === 'gate') {
         const p = places.find((x) => x.id === m.place), l = p && p.scenes[m.index | 0] && level(p, m.index | 0);
-        if (l && S.where.screen !== 'scene' && stateOf(l) === 'gate') S.where = { screen: 'gate', place: p.id, index: l.i, region: p.region };
+        if (l && S.where.screen !== 'scene' && stateOf(l) === 'gate') S.where = gateOf(l);
+      }
+      // The thing for the lock left behind: from the lock to the place in the old level where it still lies. No story,
+      // no game, no clock; it needs no partner, like the lock itself (both phones follow), and the room remembers which
+      // lock to come back to. Playing that level again from its pin on the map still finds the thing as well.
+      else if (m.type === 'look') {
+        const p = place(), l = S.where.screen === 'gate' && p && level(p, S.where.index | 0), from = l && leftAt(l);
+        if (from) S.where = { screen: 'look', place: from.p.id, index: from.i, region: from.p.region, gate: { place: l.p.id, index: l.i }, got: null };
       }
       // A thing from the bag used on the lock: the right one opens it, and the level starts (with both of them there).
       else if (m.type === 'use') {
@@ -882,7 +1381,7 @@
       else if (m.type === 'play' && (S.where.screen === 'region' || S.where.screen === 'gate')) {   // from a map, or from a lock just opened
         const p = places.find((x) => x.id === m.place), i = m.index | 0;
         const l = p && p.scenes[i] && level(p, i);
-        if (l && (p.region === S.where.region || S.where.screen === 'gate') && playable(l)) { S.where = { screen: 'scene', place: p.id, region: p.region }; start(i); }   // from a lock: also back to find its thing
+        if (l && (p.region === S.where.region || S.where.screen === 'gate') && playable(l)) { S.where = { screen: 'scene', place: p.id, region: p.region }; start(i, !!draftOf(p.id + ':' + i)); }   // from a lock: also back to find its thing; a painting left half done: straight back to it
       }
       else if (m.type === 'next' && sn && sn.phase === 'talk' && (m.line === undefined || m.line === sn.line)) {
         sn.read = { ...(sn.read || {}), [who]: true };                                // with two playing, a line stays until both have read it
@@ -901,16 +1400,16 @@
 
     return {
       state: S,
-      tick() { if (S.scene && S.scene.paused) return; const a = salonTick(), b = clockTick(); if (a || b) push(); },
+      tick() { if (S.scene && S.scene.paused) return; const a = salonTick(), b = clockTick(), c = kitchenTick(), d = settle(); if (a || b || c || d) push(); },
       join(who, save) { S.online[who] = true; merge(save); push(); },
       leave(who) {
         S.online[who] = false;
-        if (!solo && S.scene) { S.scene = null; S.where = regionOf(place()); }      // a scene cannot go on with one of them gone
+        if (!solo && S.scene && !finaleFirst()) { keepDraft(); S.scene = null; S.where = regionOf(place()); }      // a scene cannot go on with one of them gone (a painting is kept for later)
         push();
       },
       act,
     };
   }
 
-  root.Room = { rng, course, create, chain, status, needOf, prevOf, nextOf, opensOf, branchOf };
+  root.Room = { rng, course, create, chain, status, needOf, prevOf, nextOf, opensOf, branchOf, kitchen: KITCHEN };
 })(typeof window !== 'undefined' ? window : globalThis);

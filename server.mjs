@@ -4,7 +4,7 @@
 // per hero: Kendrick ("ken") and Kellyn ("kel"). The page listens on a server-sent event stream and posts its moves back.
 //   /api/stream   the room's state, as it changes (one seat per hero; the same device can take its seat again)
 //   /api/act      a move from one hero
-//   /api/ping     a knock that keeps the free server awake
+//   /api/ping     a knock that keeps the free server awake; says which build it serves (a page played alone asks)
 // The game used to live at /v2/: that address, and the room's old paths there, still work for phones that kept it.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -25,8 +25,11 @@ await import('./game/room.js');
 const BUILD = (() => { try { return (fs.readFileSync(path.join(SITE, 'index.html'), 'utf8').match(/window\.BUILD = '(\w+)'/) || [])[1] || ''; } catch (e) { return ''; } })();
 const seats = { ken: null, kel: null };              // who is connected: { res, id }
 const leaving = {}, last = {};                       // a seat just left (its timer), and the device that last held each seat
+// CLOCK_SHIFT: only for trying things out locally, never set on the live server: moves the room's clock (and with it
+// both phones') by this many milliseconds or to this moment (e.g. CLOCK_SHIFT=2026-12-25T06:59:30Z), to see a place open.
+const SHIFT = (() => { const v = process.env.CLOCK_SHIFT || ''; return !v ? 0 : /^-?\d+$/.test(v) ? +v : (Date.parse(v) || Date.now()) - Date.now(); })();
 const game = globalThis.Room.create({
-  world: globalThis.WORLD, solo: false, now: () => Date.now(),
+  world: globalThis.WORLD, solo: false, now: () => Date.now() + SHIFT,
   emit: (to, msg) => { const line = `data: ${JSON.stringify(msg.type === 'state' && BUILD ? { ...msg, build: BUILD } : msg)}\n\n`; for (const w of WHO) if ((to === 'all' || to === w) && seats[w]) seats[w].res.write(line); },
 });
 // Something on every stream at least every 10 s: a phone whose stream has gone quiet for 20 s opens it afresh. A named
@@ -84,7 +87,7 @@ const API = { '/api/stream': 'stream', '/api/act': 'act', '/api/ping': 'ping', '
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   const api = API[url.pathname];
-  if (api === 'ping') return json(res, 200, { ok: true });
+  if (api === 'ping') return json(res, 200, { ok: true, build: BUILD });
   if (api === 'stream' && req.method === 'GET') {
     const who = url.searchParams.get('who'), id = url.searchParams.get('id') || '';
     if (!WHO.includes(who) || !id) return json(res, 400, { error: 'who must be ken or kel, with an id' });
