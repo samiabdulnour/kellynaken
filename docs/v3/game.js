@@ -684,13 +684,17 @@
       if (act) act.sync(sn);
       if (act && (sn.phase === 'won' || sn.phase === 'lost') && was !== sn.phase) act.over(sn.phase === 'won');
       if (sn.phase === 'won' && was !== 'won' && was !== null && sc.thing && sc.thing.win) {          // a thing that comes with the win: off into the bag
-        const id = sc.thing.id; setTimeout(() => { if (K.scene && K.scene.act === act) { beep(784, 988, 1319); intoBag(id, W / 2, 150); } }, 1400);
+        const id = sc.thing.id, at = sc.thing.from || [W / 2, 150];                                 // `from`, `after`: out of someone's hands (Sklep)
+        setTimeout(() => { if (K.scene && K.scene.act === act) { beep(784, 988, 1319); intoBag(id, at[0], at[1]); } }, sc.thing.after || 1400);
       }
       const held = K.ui.querySelector('.card.pause');
       if (sn.paused && sn.phase === 'play' && !held) {                                    // paused, by either of them: both see it
         const by = sn.pausedBy && sn.pausedBy !== who && mateHere() ? `${heroName(sn.pausedBy)} dal${sn.pausedBy === 'kel' ? 'a' : ''} pauzu.` : 'Hra stojí.';
-        const card = add(`<div class="card pause"><h2>Pauza</h2><p>${esc(by)}</p><div class="two"><button class="btn" data-a="resume">Hrát dál</button><button class="btn red" data-a="back">Zpět na mapu</button></div></div>`);
-        card.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) { beep(520); Net.send({ type: b.dataset.a }); } });
+        // Up at the top, clear of the middle where the other one may still be tapping away at the game (to jump), with
+        // Zpět na mapu small under Hrát dál; and, like the card at the end, deaf for a moment after it appears.
+        const card = add(`<div class="card pause top"><h2>Pauza</h2><p>${esc(by)}</p><button class="btn" data-a="resume">Hrát dál</button><button class="btn red" data-a="back">Zpět na mapu</button></div>`);
+        const shownAt = Date.now();
+        card.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || Date.now() - shownAt < 700) return; beep(520); Net.send({ type: b.dataset.a }); });
       } else if (held && (!sn.paused || sn.phase !== 'play')) held.remove();
       was = sn.phase; line = sn.line;
     }
@@ -750,6 +754,9 @@
         if (act) return act.draw();
         K.background(sc.bg, 0, place.look);
         if (sc.play === 'paint') PAINT.easel(12, 134, 46, 226, PAINT.sketch(sc, 46));          // Malování: the easel waiting, the picture in pencil on it
+        if (sc.play === 'flat' && sc.flat.pile) FLAT.pile(sc, sn.seed, t);                   // the cellar: the heap already there, and the hand in the door
+        const ski = sc.run && sc.run.skin === 'ski';                            // the ski run: its piste here too, where the two stand (a little further back)
+        if (ski) skiSlope((sc.ground || GROUND) - 10, 0);
         if (hid && gotAt === 0) { thingAt(hid.id, hid.at[0], hid.at[1], hid.px || 12); glint(hid.at[0] + 4, hid.at[1] - 5, t + 0.7, t > 10 ? 1.4 : 2.6); }   // the longer they look, the more it twinkles
         for (const r of rings) { const u = (t - r.at) / 0.4; if (u < 1) { const k = Math.round(4 + u * 8); ctx.strokeStyle = `rgba(255,248,231,${1 - u})`; ctx.lineWidth = 1; ctx.strokeRect(Math.round(r.x - k) + 0.5, Math.round(r.y - k) + 0.5, 2 * k, 2 * k); } }
         const gy = (sc.ground || GROUND) - 10;                                // a little further back, clear of the speech box
@@ -770,19 +777,21 @@
         const e = Math.min(1, t / 1.2), came = 1 - (1 - e) * (1 - e), on = e < 1, landed = t - 1.2, joy = t - Math.max(saidAt, 1.26);    // walking in from the left as the scene opens
         const at = (x) => Math.round(-26 + (x + 26) * came), jobs = crane >= 0 && said && sn.line >= crane;
         const kid = (w, x, lag) => {
-          let pose = K.pose(w, gear ? 'idle' : 'stand', 'stand'), f = K.loop(t + lag, 1.5), y = gy, squash = !on && landed < 0.06;
+          let pose = K.pose(w, gear ? 'idle' : 'stand', 'stand'), f = K.loop(t + lag, 1.5), y = ski ? slopeY(gy, x) : gy, squash = !on && landed < 0.06;
           const n = t - nods[w];
-          if (on) { pose = board ? 'surf' : gear ? K.pose(w, 'carry', 'run') : 'run'; f = (x + 26) / 90; }   // a step every 10 px: no running on the spot as they slow down
+          if (on) { pose = board || ski ? 'surf' : gear ? K.pose(w, 'carry', 'run') : 'run'; f = (x + 26) / 90; }   // a step every 10 px: no running on the spot as they slow down
           else if (key === 'hero' && joy >= 0 && joy < 0.5) { pose = 'cheer'; f = 0; y -= Math.round(Math.sin((joy / 0.5) * Math.PI) * 3); }
           else if (n < 0.05) squash = true;                                                                // the nod (read it, on we go): a dip,
           else if (n < 0.3) y -= Math.round(Math.sin(((n - 0.05) / 0.25) * Math.PI) * 4);                    // then a hop
           if (board) K.figure('aussie', x - 2, gy + 4, 'surfboard', 0, true, 0.48);
+          if (ski) { const fy = slopeY(gy, x); skiGear(w, x - 2, fy, false, 26); if (pose === 'surf') skiPoles(w, x, fy, 'surf', 1, 1); }
           if (gear && pose === 'cheer') gearAtFeet(w, x, gy, false);
           if (squash) { ctx.save(); ctx.translate(x, y); ctx.scale(1.08, 0.92); K.hero(w, 0, 0, pose, f); ctx.restore(); }   // the landing squash, the nod's dip
           else K.hero(w, x, y, pose, f);
           if (!jobs) return;
           const up = pose === 'cheer', p = K.hand(w, up ? 'cheer' : 'stand', 1), sx = squash ? 1.08 : 1, sy = squash ? 0.92 : 1;
           if (w === (mateHere() ? 'ken' : who)) remote(x + p.x * sx + (up ? 5 : 0), y + p.y * sy - (up ? 3 : 0));   // waved up high: held by its corner, clear of the face
+          else if (sc.tower && sc.tower.officers) tray(x + p.x * sx, y + p.y * sy);   // at the pergola: Kellyn's tray of coffee and baklava
           else post(x + 13, gy);
         };
         if (mateHere()) kid(mate(), at(98), 0.3);
@@ -894,6 +903,68 @@
     if (art && K.has(art[0], art[1])) { const sp = K.sprites[art[0]]; return K.figure(art[0], x, y + 7, art[1], 0, false, 14 / Math.max(sp.w, sp.h) * 1.15); }
     if (kind === 'drumstick') { for (let i = 0; i < 8; i++) rect(x - 5 + i, y + 3 - i, 2, 2, '#B98850'); rect(x + 2, y - 6, 4, 4, '#8A5A2B'); }
     else { rect(x - 5, y - 4, 10, 3, '#D2A064'); rect(x - 5, y - 4, 3, 9, '#D2A064'); rect(x + 2, y - 4, 3, 3, '#CC2233'); rect(x - 5, y + 2, 3, 3, '#CC2233'); }
+  }
+
+  // ---- the ski run: a skin of the surf (world.js run.skin 'ski'), down Klínovec ----
+  // The piste falls to the right, `tilt` px down per px across, crossing the run's ground line at x = `at` (where the
+  // front skier stands), so the jump and the hit rule stay the surf's. The picture goes by slowly, once across (Runner).
+  const SLOPE = { at: 50, tilt: 0.08 };
+  const slopeY = (ground, x) => ground + Math.round((x - SLOPE.at) * SLOPE.tilt);
+  const SKI_HANDS = { ken: { surf: [[-20, -19], [16, -20]], jump: [[8, -18]] }, kel: { surf: [[-16, -20], [18, -20]], jump: [[10, -18]] } };   // measured on the pose sheets (engine HANDS has no surf)
+  const SKIS = { ken: ['#3E7BD6', '#2E5EA8'], kel: ['#F07CA0', '#C96A80'] };
+  // The piste over the bottom of the picture: groomed snow with a white lip, corduroy going by (`off`: how far the run
+  // has gone, may be negative in the countdown), orange poles along its edge.
+  function skiSlope(ground, off) {
+    for (let x = 0; x < W; x += 2) { const y = slopeY(ground, x); rect(x, y - 1, 2, 1, '#FFFFFF'); rect(x, y, 2, H - y, '#F4F8FC'); }
+    for (let k = 1; k <= 12; k++) {
+      const P = 24, o = (((off * (1 + k * 0.04) + k * 11) % P) + P) % P;        // the nearer lines go by a little faster
+      for (let x = -Math.round(o); x < W; x += P) for (let j = 0; j < 12; j += 6) rect(x + j, slopeY(ground, x + j) + k * 7, 6, 1, '#E3ECF6');
+    }
+    for (let x = 30 - Math.round(((off % 64) + 64) % 64); x < W + 4; x += 64) {
+      const y = slopeY(ground, x) - 3;
+      for (let r = 0; r < 10; r += 2) rect(x, y - 10 + r, 1, 2, (r >> 1) % 2 ? INK : '#E8742A');
+    }
+  }
+  // Skis `len` long, centred on x (whole px) under feet at `foot`: along the slope, level in the air.
+  function skiGear(w, x, foot, air, len) {
+    const [c1, c2] = SKIS[w] || SKIS.ken;
+    for (const [dx, dy, c] of [[2, -1, c2], [0, 0, c1]]) {                      // the far ski a little ahead and higher, then the near one
+      const xa = x - (len >> 1) + dx, at = (xx) => foot + dy + (air ? 0 : Math.round((xx - x) * SLOPE.tilt));
+      for (let xx = xa; xx < xa + len; xx += 2) { rect(xx, at(xx), 2, 1, c); rect(xx, at(xx) + 1, 2, 1, INK); }
+      const xe = xa + len; rect(xe, at(xe) - 1, 1, 1, c); rect(xe + 1, at(xe) - 2, 1, 1, INK);   // the tip curls up
+    }
+  }
+  // The poles from the hands: planted behind the boots while skiing, tucked back under the arm in the air.
+  function skiPoles(w, x, foot, pose, sx, sy) {
+    for (const [hx0, hy0] of ((SKI_HANDS[w] || SKI_HANDS.ken)[pose] || [])) {
+      const hx = x + Math.round(hx0 * sx), hy = foot + Math.round(hy0 * sy);
+      const tx = hx - (pose === 'surf' ? 8 : 16), ty = pose === 'surf' ? foot - 2 : hy + 14, n = Math.max(Math.abs(tx - hx), Math.abs(ty - hy), 1);
+      for (let k = 0; k <= n; k++) rect(Math.round(hx + (tx - hx) * k / n), Math.round(hy + (ty - hy) * k / n), 1, 1, '#5B524E');
+      rect(tx - 1, ty - 1, 3, 1, INK);                                            // the basket
+    }
+  }
+  // What stands on the slope until its art comes (the 'slope' sheet, P33): x its middle, y the snow under it (crow: its body).
+  function skiThing(kind, x, y, t) {
+    x = Math.round(x); y = Math.round(y);
+    if (kind === 'shadow') return rect(x - 7, y, 14, 2, '#C9D8E8');
+    if (kind === 'rock') { rect(x - 7, y - 6, 14, 6, INK); rect(x - 6, y - 7, 11, 1, INK); rect(x - 6, y - 6, 12, 5, '#8A8F9C'); rect(x - 5, y - 6, 6, 2, '#B8BEC6'); rect(x - 4, y - 7, 7, 2, '#FFFFFF'); rect(x + 2, y - 3, 3, 2, '#6E737F'); return; }
+    if (kind === 'snowman') {
+      rect(x - 6, y - 8, 12, 8, INK); rect(x - 5, y - 7, 10, 7, '#FFFFFF'); rect(x - 4, y - 7, 2, 6, '#E3ECF6');
+      rect(x - 4, y - 14, 8, 7, INK); rect(x - 3, y - 13, 6, 5, '#FFFFFF');
+      rect(x - 4, y - 17, 8, 3, '#8C5A2B'); rect(x - 3, y - 18, 6, 1, '#8C5A2B');                // a pot for a hat
+      rect(x - 2, y - 12, 1, 1, INK); rect(x - 6, y - 11, 3, 1, '#E8742A'); rect(x, y - 5, 1, 1, INK); rect(x, y - 3, 1, 1, INK);   // eye, carrot towards them, buttons
+      return;
+    }
+    if (kind === 'spruce') {
+      rect(x - 1, y - 3, 2, 3, '#6E4420');
+      for (let i = 0; i < 3; i++) { const wd = 13 - i * 4, ty = y - 7 - i * 4; rect(x - (wd >> 1), ty, wd, 4, '#2F6B3A'); rect(x - (wd >> 1) + 1, ty, wd - 2, 1, '#FFFFFF'); }
+      rect(x - 1, y - 17, 2, 2, '#2F6B3A'); rect(x - 1, y - 18, 2, 1, '#FFFFFF');
+      return;
+    }
+    if (kind === 'crow') {                                                      // flies left, flapping
+      rect(x - 5, y - 2, 10, 4, '#2B2F38'); rect(x - 8, y - 3, 4, 4, '#2B2F38'); rect(x - 10, y - 2, 2, 1, '#4A4F5C'); rect(x - 7, y - 2, 1, 1, '#FFF8E7'); rect(x + 5, y - 1, 4, 2, '#2B2F38');
+      if (Math.floor(t * 6) % 2) rect(x - 3, y - 7, 6, 5, '#3A3F4C'); else rect(x - 3, y + 2, 6, 4, '#3A3F4C');
+    }
   }
 
   // The walk: a street (or a hill) to get along on foot, like the stories' trails. ◀ ▶ walk, Skok jumps (hold it to
@@ -2706,10 +2777,17 @@
   // The boomerang, picked up by jumping into it, knocks out the next thing for both of them.
   function Runner(sc, place, sn) {
     const cfg = sc.run, G = 560, JUMP = 200, X = 50, BEHIND = 30, GY = sc.ground || GROUND, who = me(), T = cfg.seconds;
+    const SKI = cfg.skin === 'ski' ? SLOPE : null, SAY = cfg.say || {};          // the ski skin: the same run down a snowy slope, in its own words
+    const gy = SKI ? (x) => slopeY(GY, x) : () => GY;                            // where the snow (or the water) is at screen x
     const V = cfg.speed || [86, 86], vAt = (t) => V[0] + (V[1] - V[0]) * clamp(t / T, 0, 1);
     const D = (t) => (t <= 0 ? V[0] * t : t <= T ? V[0] * t + (V[1] - V[0]) * t * t / (2 * T) : D(T) + V[1] * (t - T));   // how far the sea has gone by
     const { obs, pickAt, heartAt, finale } = Room.course.run(sn.seed, sc);
     obs.forEach((o, i) => { o.i = i; o.d = D(o.at); });
+    if (SKI) {                                                                   // what each thing to jump is: a rock first, never the same twice running
+      const r = Room.rng(sn.seed + 7), KINDS = ['rock', 'snowman', 'spruce'];
+      let last = '';
+      for (const o of obs) if (!o.high) { const can = last ? KINDS.filter((k) => k !== last) : ['rock']; o.kind = last = can[Math.floor(r() * can.length)]; }
+    }
     const how = sc.pickup && WORLD.items[sc.pickup].use;                    // 'hit' (the drumstick) or 'throw' (the boomerang)
     const s = { t: 0, y: 0, vy: 0, inv: 0, over: false, lost: false, obs, pickAt, asked: false, told: false, sent: 0, how, mateOutAt: -9,
       mate: { y: 0, vy: 0, hurt: -9, hop: -9, up: -9, land: -9, press: -9, trick: -9, gotAt: -9, throwAt: -9, caught: -9, nope: -9, throws: 0 },
@@ -2813,7 +2891,7 @@
       if (out(who) || o.ko || o.smashed !== undefined || s.inv > 0) return;
       s.learnt[o.high ? 'parrot' : 'fin'] = true; s.streak++;
       beep(1175);
-      const praise = { 5: 'Super!', 10: 'Paráda!', 15: 'Skvělá jízda!', 20: 'Mistr vln!' }[s.streak]; if (praise) cheer(praise);
+      const praise = { 5: 'Super!', 10: 'Paráda!', 15: 'Skvělá jízda!', 20: SAY.best || 'Mistr vln!' }[s.streak]; if (praise) cheer(praise);
     }
     // Where a surfer stands (x on the screen before the camera, y above the water): on their own board, or riding at
     // the back of the partner's. A change of board is a hop across.
@@ -2841,8 +2919,8 @@
       if (pickAt !== null && !live.picked && !s.asked && xOf({ d: D(pickAt) }) < W && xOf({ d: D(pickAt) }) > X - 10) return 'Skoč pro bumerang!';
       if (s.throws && !s.threw && live.picked && WORLD.items[sc.pickup].dash && s.t - s.gotAt < 3) return WORLD.items[sc.pickup].dash;   // then the blinking Hoď says it
       if (wantHeart() && xOf({ d: D(heartAt) }) < W && xOf({ d: D(heartAt) }) > X - 10) return 'Skoč pro srdíčko!';
-      if (next && !next.high && !s.learnt.fin && xOf(next) < W) return 'Skoč přes žraloka!';
-      if (next && next.high && !s.learnt.parrot && next.at - s.t < 1.4) return 'Papoušek! Zůstaň dole.';
+      if (next && !next.high && !s.learnt.fin && xOf(next) < W) return (SAY.fin && SAY.fin[next.kind]) || 'Skoč přes žraloka!';
+      if (next && next.high && !s.learnt.parrot && next.at - s.t < 1.4) return SAY.high || 'Papoušek! Zůstaň dole.';
       return '';
     }
     return {
@@ -2853,7 +2931,7 @@
         live = n;
         for (const i of live.ko || []) { const o = obs[i]; if (o && !o.ko) { o.ko = true; o.koAt = s.t; } }   // knocked out by the partner
         if (!was.me && out(who)) { swap(who, from.me); s.outAt = s.t; note(mateHere() ? 'Došla srdíčka. Svezeš se!' : 'Došla srdíčka.', 3); }
-        if (was.me && !out(who)) { swap(who, from.me); s.inv = 1.5; s.y = 0; s.vy = 0; note('Zase na prkně!', 2); beep(523, 784, 1047); }
+        if (was.me && !out(who)) { swap(who, from.me); s.inv = 1.5; s.y = 0; s.vy = 0; note(SAY.back || 'Zase na prkně!', 2); beep(523, 784, 1047); }
         if (mateHere() && !was.mate && out(mate())) {
           const o = live.outAt && obs[live.outAt[mate()]];                       // what knocked them out has yet to reach them here
           s.mateOutAt = Math.max(s.t, o ? o.at + BEHIND / vAt(o.at) : s.t);
@@ -2876,7 +2954,7 @@
       over(won) {
         s.over = true; s.lost = !won; paint();
         const two = mateHere();
-        view.end(won, won ? 'Zvládnuto!' : 'Au!', won ? (two ? 'Jste na místě.' : 'Jsi na místě.') : (two ? 'Zkuste to ještě jednou.' : 'Zkus to ještě jednou.'));
+        view.end(won, won ? 'Zvládnuto!' : SAY.oops || 'Au!', won ? (SAY.won ? SAY.won[two ? 0 : 1] : two ? 'Jste na místě.' : 'Jsi na místě.') : (two ? 'Zkuste to ještě jednou.' : 'Zkus to ještě jednou.'));
       },
       down() { jump(); },
       update(dt) {
@@ -2920,9 +2998,9 @@
           if (powered() && d > 0 && d < 16) { smash(o); s.whack = t; continue; }   // the drumstick: whack it before it reaches you
           if (d < -10) { passed(o); continue; }
           if (Math.abs(d) <= 8 && s.inv <= 0 && (o.high ? s.y > 12 : s.y < 9)) hurt(o);
-          else if (o.high && !o.chirped && o.at - t < 1.25) { o.chirped = true; beep(1568, 1318); }   // a parrot is coming: it squawks
+          else if (o.high && !o.chirped && o.at - t < 1.25) { o.chirped = true; if (SKI) beep(330, 262); else beep(1568, 1318); }   // a parrot is coming: it squawks
         }
-        if (!s.cheered && t > finale - 1.6) { s.cheered = true; cheer('Poslední vlny!'); }
+        if (!s.cheered && t > finale - 1.6) { s.cheered = true; cheer(SAY.last || 'Poslední vlny!'); }
         if (t >= T && Net.now() - s.sent > 1000) { s.sent = Net.now(); Net.send({ type: 'ev', e: 'finish' }); }
         s.cam += ((riding() ? BEHIND : 0) - s.cam) * Math.min(1, dt * 4);          // riding: the camera moves to the board I am on
         const next = obs.find((o) => !o.passed && !o.hit && !o.ko && o.smashed === undefined), soon = (o) => o && o.at - t > 0.15 && o.at - t < 0.6;
@@ -2934,15 +3012,17 @@
       },
       draw() {
         const t = Math.max(0, s.t), sx = t - s.shake < 0.25 ? (Math.floor(t * 30) % 2 ? 2 : -2) : 0, cam = Math.round(s.cam) + sx;   // a hit shakes the picture
-        K.background(sc.bg, D(s.t) - cam, place.look, sc.tile === 'repeat');                // already moving during 2, 1, Start!
+        const pic = SKI && K.picture(sc.bg), span = pic ? Math.max(0, pic.naturalWidth - W) : 0;   // the ski run: the far picture goes by slowly, once across: its left edge (the summit) at the start, its right edge (Ostrov) at the finish
+        K.background(sc.bg, SKI ? clamp((D(s.t) - cam) / D(T), 0, 1) * span : D(s.t) - cam, place.look, sc.tile === 'repeat');   // already moving during 2, 1, Start!
+        if (SKI) skiSlope(GY, D(s.t) - cam);
         const at = (o) => Math.round(xOf(o)) + cam, signs = [], bounce = Math.round(Math.abs(Math.sin(t * 7)) * 3);
         // a parrot about to arrive: its shadow on the water grows, and a sign under it says stay down
         for (const o of obs) {
           const u = o.at - t;
           if (!o.high || o.hit || o.ko || o.smashed !== undefined || u > 1.25 || u < -0.2) continue;
           const x = at(o), w = 8 + Math.round(clamp(1 - u / 1.25, 0, 1) * 12);
-          rect(x - (w >> 1), GY + 2, w, 3, 'rgba(18,48,92,.45)'); rect(x - (w >> 1) + 2, GY + 1, w - 4, 5, 'rgba(18,48,92,.3)');
-          if (u > 0.12 && !out(who)) signs.push([x, GY - 42 + bounce, true]);   // riding along, there is nothing to do
+          rect(x - (w >> 1), gy(x) + 2, w, 3, 'rgba(18,48,92,.45)'); rect(x - (w >> 1) + 2, gy(x) + 1, w - 4, 5, 'rgba(18,48,92,.3)');
+          if (u > 0.12 && !out(who)) signs.push([x, gy(x) - 42 + bounce, true]);   // riding along, there is nothing to do
         }
         goal(Math.round(xOf({ d: D(T) })) + cam, t);
         for (const o of obs) {
@@ -2955,6 +3035,27 @@
           }
           const look = cfg.art && cfg.art[o.high ? 'high' : 'low'];
           let dx = 0, dy = 0;
+          if (SKI) {                                                            // the ski run: things stand on the slope; a rock stays put when bumped
+            const y = gy(x), u = o.knock === undefined ? -1 : t - o.knock;
+            if (o.high) {
+              if (u > 0.7) continue;
+              if (u >= 0) { dy = -Math.round(u * 70); dx = Math.round(u * 40); }
+              const k = clamp((W + 12 - x) / (W - X - 38), 0, 1);
+              dy += Math.round(Math.sin(t * 8 + o.at) * 2) - Math.round((1 - k) * (1 - k) * 22) - (x < X - 14 ? Math.round((X - 14 - x) * 0.6) : 0);   // the parrot's swoop
+              const art = cfg.art && cfg.art.high;
+              if (art && K.has(art[0], art[1])) K.figure(art[0], x + dx, y - 54 + dy, art.length > 2 && Math.floor(t * 6) % 2 ? art[2] : art[1], t, false, 0.36);
+              else skiThing('crow', x + dx, y - 60 + dy, t);
+            } else {
+              if (o.kind !== 'rock' && u > 0.7) continue;                       // a snowman or a spruce knocked over flies off
+              if (u >= 0) { if (o.kind === 'rock') dx = u < 0.3 ? (Math.floor(u * 20) % 2 ? 1 : -1) : 0; else { dy = -Math.round(u * 70); dx = Math.round(u * 40); } }
+              const art = cfg.art && cfg.art[o.kind];
+              skiThing('shadow', x, y, t);
+              if (art && K.has(art[0], art[1])) K.figure(art[0], x + dx, y + 1 + dy, art[1], t, false, 0.36);
+              else skiThing(o.kind, x + dx, y + dy, t);
+              if (!s.learnt.fin && !out(who) && o === obs.find((q) => !q.high && !q.passed && !q.hit && !q.ko)) signs.push([x, y - 30 - bounce, false]);
+            }
+            continue;
+          }
           if (o.knock !== undefined) { const u = t - o.knock; if (u > 0.7) continue; dy = -Math.round(u * 70); dx = Math.round(u * 40); }   // bumped into: knocked away
           if (o.high) {
             const k = clamp((W + 12 - x) / (W - X - 38), 0, 1);
@@ -2976,19 +3077,27 @@
           if (x > -12 && x < W + 12) { item(sc.pickup, x, GY - 50 + Math.round(Math.sin(t * 5) * 2), t); if (!out(who) && !live.picked) signs.push([x, GY - 30 - bounce, false]); }
         }
         if (heartHere()) {
-          const x = Math.round(xOf({ d: D(heartAt) })) + cam, y = GY - 50 + Math.round(Math.sin(t * 5) * 2), sz = K.has('street', 'heart') && (K.sprites.street.sizes || {}).heart;
+          const x = Math.round(xOf({ d: D(heartAt) })) + cam, y = gy(x) - 50 + Math.round(Math.sin(t * 5) * 2), sz = K.has('street', 'heart') && (K.sprites.street.sizes || {}).heart;
           if (x > -12 && x < W + 12) {
             if (sz) K.figure('street', x, y + 6, 'heart', 0, false, 12 / sz[1] * (1 + Math.sin(t * 6) * 0.08));   // beating
             else { rect(x - 5, y - 4, 4, 4, '#CC2233'); rect(x + 1, y - 4, 4, 4, '#CC2233'); rect(x - 4, y, 8, 3, '#CC2233'); }
-            if (wantHeart()) signs.push([x, GY - 30 - bounce, false]);
+            if (wantHeart()) signs.push([x, gy(x) - 30 - bounce, false]);
           }
         }
         // the surfers: the partner's board behind, mine in front; one out of hearts rides at the back of the other's
         const joy = (k) => (s.over && !s.lost ? Math.round(Math.abs(Math.sin(s.end * 6 + k)) * 4) : 0);   // won: hopping for joy
-        const wave = (k) => Math.round(Math.sin(t * 3 + k));                    // the boards rock on the swell
+        const wave = (k) => (SKI ? 0 : Math.round(Math.sin(t * 3 + k)));        // the boards rock on the swell (skis do not)
         const height = (p, k) => Math.round(p.y) + (p.y > 0 ? 0 : wave(k)) + joy(k);
         function surfer(w, back) {
           const mine = w === who, k = mine ? 0 : 2, own = spot(w), p = placed(w), bx = Math.round(own.x) + cam, by = height(own, k);
+          if (SKI) {                                                            // the ski run: skis along the slope (level in the air), snow kicked up behind
+            const foot = gy(bx) - Math.max(0, by) - 1;
+            if (by <= 0) for (let j = 0; j < 3; j++) if ((Math.floor(t * 12) + j) % 3) { const qx = bx - 16 - j * 4 - (back ? 6 : 0); rect(qx, gy(qx) - 2 - (j % 2), 2, 1, '#C9D8E8'); }
+            skiGear(w, bx - 2 - (back ? 6 : 0), foot, by > 0, back ? 34 : 26);   // with a passenger: longer skis, like the longer board
+            if (back) rider(back, true);
+            rider(w, false);
+            return;
+          }
           if (by <= 0) for (let j = 0; j < 3; j++) if ((Math.floor(t * 12) + j) % 3) rect(bx - 16 - j * 4 - (back ? 6 : 0), GY + 3 + (j % 2), 3, 1, '#FFFFFF');   // the wake
           const sz = back ? 0.66 : 0.48, len = Math.round(62 * sz), bfx = bx - 2 - (back ? 6 : 0), bfy = GY - Math.max(0, by) + 4;
           if (K.has('aussie', 'surfboard') && (mine ? s : s.mate).vy > 0) {       // rising: the nose up a pixel
@@ -3002,14 +3111,14 @@
           const mine = w === who, p = placed(w), x = Math.round(p.x) + cam, hurtAt = mine ? s.hurt : s.mate.hurt;
           if (behind) {                                                       // sitting at first, then surfing along; a tap is a hop
             const hop = t - (mine ? s.hop : s.mate.hop) < 0.35, y = height(p, mine ? 3 : 1) + (hop ? 4 : 0);
-            act(w, x, GY - y - 1, s.over ? (s.lost ? 'dizzy' : 'cheer') : hop ? 'cheer' : t - (mine ? s.outAt : s.mateOutAt) < 0.9 ? 'dizzy' : 'surf', false, mine ? 3 : 1);
-            if (!s.over && !(s.swap && s.swap.w === w && s.t - s.swap.at < 0.45)) dots(x, GY - y - 58, (live.ride && live.ride[w]) || 0);
+            act(w, x, gy(x) - y - 1, s.over ? (s.lost ? 'dizzy' : 'cheer') : hop ? 'cheer' : t - (mine ? s.outAt : s.mateOutAt) < 0.9 ? 'dizzy' : 'surf', false, mine ? 3 : 1);
+            if (!s.over && !(s.swap && s.swap.w === w && s.t - s.swap.at < 0.45)) dots(x, gy(x) - y - 58, (live.ride && live.ride[w]) || 0);
             return;
           }
           const safe = mine ? s.inv > 0 : t - hurtAt < 1.1 || t - (s.mate.back || -9) < 1.5;            // can't be hurt for a moment (after a stumble, or back on the board): blinks
           const y = height(p, mine ? 0 : 2), blink = !s.over && safe && Math.floor(t * 14) % 2;
           const pose = s.over ? (s.lost ? 'dizzy' : 'cheer') : t - hurtAt < 0.45 ? 'dizzy' : mine && powered() && t - s.whack < 0.25 ? 'drum' : p.y > 0 ? 'jump' : 'surf';
-          if (!blink) act(w, x, GY - y - 1, pose, p.y > 0, mine ? 0 : 2);
+          if (!blink) act(w, x, gy(x) - y - 1, pose, p.y > 0, mine ? 0 : 2, !!SKI);
         }
         // One surfer acting it out, feet at (x, foot). `pose` is what the board says; while it is free (surf, or jump in
         // the air) the latest press still going takes over: the boomerang just got or caught (held up in the fist), a throw
@@ -3017,7 +3126,7 @@
         // the one still flying, or a shrug); stunned, only a press after the knock does. A take-off, a landing and the
         // partner's press squash the surf for a moment; at the top of each swell the knees give a little (the feet stay on
         // the board). A boomerang still to throw rides on the back.
-        function act(w, x, foot, pose, air, wk) {
+        function act(w, x, foot, pose, air, wk, poles) {
           const b = w === who ? s : s.mate, now = s.t, on = (at, d) => now - at >= 0 && now - at < d;
           let k = t, dx = 0, dy = 0, sx = 1, sy = 1, hd = null, a = null;
           if (pose === 'surf' || pose === 'jump' || (pose === 'dizzy' && !s.over)) {
@@ -3041,6 +3150,7 @@
           const fx = x + dx, fy = foot + dy, bk = BACK[w] && BACK[w][pose], up = hd && a[0] !== 'throw';   // held up: behind the fist that grips it
           if (bk && b.throws > 0 && now >= b.gotAt && !hd && !(w === who ? s.fly : s.mateFly)) boom(fx + Math.round(bk[0] * sx), fy + Math.round(bk[1] * sy), 0.22, 'boomerang', 0.35);
           if (up) boom(fx + Math.round(hd.x), fy + Math.round(hd.y), 0.3, 'boomerang');
+          if (poles && (pose === 'surf' || pose === 'jump')) skiPoles(w, fx, fy, pose, sx, sy);   // the ski run: poles behind the skier
           if (sx === 1 && sy === 1) K.hero(w, fx, fy, pose, k);
           else { ctx.save(); ctx.translate(fx, fy); ctx.scale(sx, sy); K.hero(w, 0, 0, pose, k); ctx.restore(); }
           if (hd && !up) boom(fx + Math.round(hd.x), fy + Math.round(hd.y), 0.3, 'boomerang');
@@ -3051,7 +3161,7 @@
         for (const [x, y, down] of signs) arrow(x, y, down);                    // the signs go over everything
         for (const p of s.parts) rect(Math.round(p.x) + cam, Math.round(p.y), p.c === '#FFFFFF' || p.c === '#BFE8FF' ? 1 : 2, p.c === '#FFFFFF' || p.c === '#BFE8FF' ? 1 : 2, p.c);
         const stumble = t - s.hurt < 0.45;
-        if (stumble && !out(who)) { const u = (t - s.hurt) / 0.45, hy = Math.round(GY - s.y - 62 - u * 14); rect(X + cam - 4, hy, 3, 3, '#CC2233'); rect(X + cam + 1, hy, 3, 3, '#CC2233'); rect(X + cam - 3, hy + 2, 6, 3, '#CC2233'); rect(X + cam - 1, hy + 5, 2, 2, '#CC2233'); }   // a heart flies off
+        if (stumble && !out(who)) { const u = (t - s.hurt) / 0.45, hy = Math.round(gy(X + cam) - s.y - 62 - u * 14); rect(X + cam - 4, hy, 3, 3, '#CC2233'); rect(X + cam + 1, hy, 3, 3, '#CC2233'); rect(X + cam - 3, hy + 2, 6, 3, '#CC2233'); rect(X + cam - 1, hy + 5, 2, 2, '#CC2233'); }   // a heart flies off
         const left = (live.power - Net.now()) / 1000;
         if (powered() && t - s.whack >= 0.25 && (left > 1.5 || Math.floor(t * 8) % 2)) item(sc.pickup, X + cam + 8, GY - s.y - 60);   // held up; blinks when nearly spent
         for (const f of [s.fly, s.mateFly]) {                                    // the boomerang spinning through the air (once let go)
@@ -3088,6 +3198,11 @@
     // The finish: a buoy with a chequered flag, waving.
     function goal(x, tt) {
       if (x < -24 || x > W + 24) return;
+      if (SKI) {                                                                // the finish: two poles and a chequered banner between them
+        rect(x, gy(x) - 40, 2, 40, INK); rect(x + 26, gy(x + 26) - 40, 2, 40, INK);
+        for (let c = 0; c < 12; c++) { const wv = Math.round(Math.sin(tt * 6 - c * 0.7)), yc = gy(x + 2 + c * 2) - 40; for (let r = 0; r < 3; r++) rect(x + 2 + c * 2, yc + r * 2 + wv, 2, 2, (r + c) % 2 ? INK : '#FFF8E7'); }
+        return;
+      }
       rect(x - 5, GY - 3, 11, 6, '#CC2233'); rect(x - 4, GY - 4, 9, 1, '#CC2233'); rect(x - 5, GY - 1, 11, 2, '#FFF8E7');
       rect(x, GY - 42, 1, 38, INK);
       for (let c = 0; c < 6; c++) { const wv = Math.round(Math.sin(tt * 6 - c * 0.9)); for (let r = 0; r < 4; r++) rect(x + 1 + c * 2, GY - 42 + r * 2 + wv, 2, 2, (r + c) % 2 ? INK : '#FFF8E7'); }
@@ -6966,6 +7081,114 @@
     };
   }
 
+  // ---- The pergola in Jáchymov (Tower with `parts` and `officers`), drawn here until its pictures come:
+  // art/CHATGPT-OSTROV.md P25 (a 'pergola' sheet: the pieces and the café) and P26 (an 'official' sheet: walk1, walk2,
+  // look, reach, stamp, sip, eat, shrug). Each is drawn from its sheet as soon as one exists.
+  // A piece of the pergola, its feet at (x, y), k times its size; `hot`: an official is unscrewing it (a red blink, a tremble).
+  const PIECE = { post: [6, 46], beam: [76, 6], slat: [8, 6], lights: [76, 4], sign: [34, 14] }, WOOD = ['#B8794A', '#D69A63', '#8E5A33'];
+  const HOTEL = ['o.o.ooo.ooo.ooo.o..', 'o.o.o.o..o..o...o..', 'ooo.o.o..o..oo..o..', 'o.o.o.o..o..o...o..', 'o.o.ooo..o..ooo.ooo'];
+  function piece(kind, x, y, k = 1, t = 0, hot = false) {
+    if (K.has('pergola', kind)) return K.figure('pergola', x, y, kind, 0, false, 0.5 * k);
+    const [w, h] = PIECE[kind], L = -Math.floor(w / 2), T = -h;
+    ctx.save(); ctx.translate(Math.round(x) + (hot ? (Math.floor(t * 20) % 2 ? 1 : -1) : 0), Math.round(y)); if (k !== 1) ctx.scale(k, k);
+    if (kind === 'lights') {
+      for (let i = 0; i < w; i++) {
+        const sag = Math.round(Math.sin((i / w) * Math.PI * 4) ** 2 * 2);
+        rect(L + i, T + sag, 1, 1, '#2F4F3A');
+        if (i % 6 === 3) rect(L + i, T + sag + 1, 2, 2, ['#FFD43A', '#FF5A6E', '#7FD3FF', '#7CE07C'][(Math.floor(i / 6) + Math.floor(t * 3)) % 4]);
+      }
+    } else {
+      rect(L, T, w, h, INK); rect(L + 1, T + 1, w - 2, h - 2, kind === 'sign' ? '#F6E7C8' : WOOD[0]);
+      if (kind === 'post') { rect(L + 1, T + 1, 1, h - 2, WOOD[1]); rect(L + w - 2, T + 1, 1, h - 2, WOOD[2]); rect(L - 1, -2, w + 2, 2, '#7A7F87'); }
+      if (kind === 'beam') { rect(L + 1, T + 1, w - 2, 1, WOOD[1]); rect(L + 1, T + h - 2, w - 2, 1, WOOD[2]); for (const dx of [-30, 30]) rect(dx - 1, T + 2, 2, 2, '#4A4F57'); }
+      if (kind === 'slat') rect(L + 3, T + 2, 2, 2, WOOD[2]);
+      if (kind === 'sign') { rect(L + 1, T + 1, w - 2, 1, '#CC2233'); rect(L + 1, T + h - 2, w - 2, 1, '#CC2233'); bits(HOTEL, L + 8, T + 5, '#2E5E9E'); rect(L + 3, T + 6, 2, 2, '#FFD43A'); rect(L + w - 5, T + 6, 2, 2, '#FFD43A'); }
+      rect(L + 1, T, w - 2, 1, '#F4F8FC');                                                    // snow on top
+    }
+    if (hot && Math.floor(t * 7) % 2) { ctx.globalAlpha = 0.55; rect(L, T, w, h, '#FF5A4A'); ctx.globalAlpha = 1; }
+    ctx.restore();
+  }
+  // Kellyn's brass tray, held level at (x, y): a cup of coffee and a piece of baklava with a pistachio on top (`empty`:
+  // just served, both on their way).
+  function tray(x, y, empty) {
+    x = Math.round(x); y = Math.round(y);
+    rect(x - 4, y, 9, 1, '#D9A441'); rect(x - 4, y + 1, 9, 1, '#B8862A');
+    if (empty) return;
+    rect(x - 3, y - 2, 3, 2, '#FFFFFF'); rect(x - 3, y - 2, 3, 1, '#4A2E1E');
+    rect(x + 1, y - 2, 3, 2, '#D9A441'); rect(x + 2, y - 2, 1, 1, '#7CB342');
+  }
+  // A cup on its saucer standing at (x, y), steaming.
+  function cup(x, y, t) {
+    x = Math.round(x); y = Math.round(y);
+    rect(x - 2, y - 1, 5, 1, '#F4F7FA'); rect(x - 1, y - 3, 3, 2, '#FFFFFF'); rect(x - 1, y - 3, 3, 1, '#4A2E1E');
+    for (let k = 0; k < 2; k++) { const u = (t * 0.7 + k * 0.5) % 1; rect(x + k + Math.round(Math.sin(u * 6 + k)), y - 5 - Math.round(u * 5), 1, 1, `rgba(255,255,255,${(1 - u).toFixed(2)})`); }
+  }
+  // A white café chair standing at (x, y), its back to the side `back` (-1 left, 1 right, 0 behind: seen from the front).
+  function chair(x, y, back) {
+    x = Math.round(x); y = Math.round(y);
+    const c = '#F4F7FA', d = '#B8C0CC';
+    if (back) { const bx = back < 0 ? x - 4 : x + 3; rect(bx, y - 24, 1, 10, c); rect(x - 3, y - 14, 7, 1, c); rect(x - 3, y - 13, 1, 13, d); rect(x + 3, y - 13, 1, 13, c); }
+    else { rect(x - 3, y - 24, 7, 1, c); rect(x - 3, y - 23, 1, 9, d); rect(x + 3, y - 23, 1, 9, d); rect(x - 3, y - 14, 7, 1, c); rect(x - 3, y - 13, 1, 13, d); rect(x + 3, y - 13, 1, 13, d); }
+  }
+  // The little round white table, its foot at (x, y), with a dusting of snow on top.
+  function cafe(x, y) {
+    x = Math.round(x); y = Math.round(y);
+    rect(x - 1, y - 12, 2, 12, '#5B524E'); rect(x - 4, y - 1, 8, 1, '#5B524E');
+    rect(x - 8, y - 14, 16, 2, '#F4F7FA'); rect(x - 8, y - 12, 16, 1, '#B8C0CC'); rect(x - 6, y - 15, 12, 1, '#FFFFFF');
+  }
+  // A grown-up who has no sheet of their own, drawn here in the characters' proportions: feet at (x, y), facing right
+  // (flip: left), k times the size. Poses: stand, walk, leave (the clipboard under the arm), look (studying the
+  // clipboard, a pen going), reach (both arms up high), stamp / bang (the stamp up, and down), sit, sip (a cup at the
+  // lips), shrug; sitf and sipf: sitting, seen from the front. `id` picks the scarf.
+  const LOOKS = { officer: { h: 58, skin: '#EBC09A', tache: '#6B4A35', hat: '#3E3A36', band: '#24211F', coat: '#6E7787', shade: '#596170', legs: '#3B4150', scarf: ['#C8323F', '#2E7EA8', '#6E9A2E'] } };
+  function grownUp(L, x, y, pose, t, flip, k = 1, id = 0) {
+    const front = pose === 'sitf' || pose === 'sipf', sit = /^si[tp]/.test(pose), sip = pose.startsWith('sip'), walk = pose === 'walk' || pose === 'leave';
+    const D = sit ? 12 : 0, step = walk ? Math.floor(t * 6) % 2 : 0, sc = L.scarf[id % L.scarf.length] || L.scarf[0];
+    const R = (dx, dy, w, h, c) => rect(Math.round(x + (flip && !front ? -(dx + w) : dx) * k), Math.round(y + dy * k), Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), c);
+    const board = (bx, by) => { R(bx, by, 6, 8, '#A0703F'); R(bx + 1, by + 2, 4, 5, '#FFF8E7'); R(bx + 2, by, 2, 1, '#B8C0CC'); R(bx + 1, by + 3, 3, 1, '#8A8F9C'); };
+    // legs and shoes
+    if (sit && front) { R(-5, -18, 10, 4, L.legs); R(-5, -14, 4, 12, L.legs); R(1, -14, 4, 12, L.legs); R(-6, -2, 5, 2, INK); R(1, -2, 5, 2, INK); }
+    else if (sit) { R(-4, -18, 11, 4, L.legs); R(3, -14, 4, 12, L.legs); R(3, -2, 6, 2, INK); }
+    else if (walk && step) { R(-6, -22, 4, 20, L.legs); R(-7, -2, 5, 2, INK); R(2, -22, 4, 19, L.legs); R(2, -3, 6, 2, INK); }
+    else if (walk) { R(-4, -22, 4, 19, L.legs); R(-5, -3, 5, 2, INK); R(0, -22, 4, 20, L.legs); R(0, -2, 6, 2, INK); }
+    else { R(-5, -22, 4, 20, L.legs); R(-6, -2, 5, 2, INK); R(1, -22, 4, 20, L.legs); R(1, -2, 6, 2, INK); }
+    const tip = pose === 'reach' ? -1 : 0;                                                   // on tiptoe
+    // the long grey coat, the scarf
+    R(-7, -46 + D + tip, 14, 30 - D, L.coat);
+    if (front) { R(-7, -46 + D, 1, 30 - D, L.shade); R(6, -46 + D, 1, 30 - D, L.shade); R(0, -44 + D, 1, 28 - D, L.shade); }
+    else { R(-7, -46 + D + tip, 2, 30 - D, L.shade); R(4, -38 + D + tip, 1, 1, INK); R(4, -32 + D + tip, 1, 1, INK); }
+    R(-5, -46 + D + tip, 10, 2, sc); R(front ? 1 : 2, -44 + D + tip, 2, 5, sc);
+    // the head: glasses, moustache, the felt hat
+    const hy = -58 + D + tip;
+    R(-5, hy, 10, 12, L.skin);
+    if (front) { R(-4, hy + 3, 3, 3, INK); R(1, hy + 3, 3, 3, INK); R(-3, hy + 4, 1, 1, '#CFE8F5'); R(2, hy + 4, 1, 1, '#CFE8F5'); R(-1, hy + 3, 2, 1, INK); R(-2, hy + 8, 5, 1, L.tache); }
+    else {
+      const up = pose === 'look' ? -1 : 0;
+      R(5, hy + 6, 1, 2, L.skin); R(-3, hy + 5, 2, 3, '#D9A882');                             // the nose, an ear
+      R(1, hy + 3 + up, 3, 3, INK); R(2, hy + 4 + up, 1, 1, '#CFE8F5'); R(-2, hy + 3 + up, 3, 1, INK);
+      R(1, hy + 8, 5, 1, L.tache);
+    }
+    R(-4, hy - 3, 8, 3, L.hat); R(-4, hy - 1, 8, 1, L.band); R(-6, hy, 12, 1, L.hat);
+    // the arms, the clipboard and the stamp
+    const S = -45 + D + tip;                                                                 // the shoulders
+    if (pose === 'reach') { R(0, S - 21, 3, 21, L.coat); R(-4, S - 21, 3, 21, L.shade); R(0, S - 24, 3, 3, L.skin); R(-4, S - 24, 3, 3, L.skin); }
+    else if (pose === 'shrug') { R(-12, S, 7, 2, L.shade); R(5, S, 7, 2, L.coat); R(-13, S - 3, 2, 3, L.skin); R(11, S - 3, 2, 3, L.skin); board(-15, S + 2); }
+    else if (pose === 'stamp') { R(1, S - 12, 3, 12, L.coat); R(1, S - 15, 3, 3, L.skin); R(2, S - 18, 1, 3, '#8A5A2B'); R(0, S - 20, 5, 2, '#CC2233'); board(-8, S + 6); }
+    else if (pose === 'bang') { R(1, S, 9, 3, L.coat); R(10, S - 1, 3, 3, L.skin); R(11, S + 2, 1, 2, '#8A5A2B'); R(9, S + 4, 5, 2, '#CC2233'); board(-8, S + 6); }
+    else if (pose === 'look') { R(0, S + 3, 6, 3, L.coat); board(4, S - 3); R(5 + (Math.floor(t * 8) % 3), S + 1, 1, 1, INK); }
+    else if (sip) { R(0, S, 3, 7, L.coat); R(2, S - 3, 3, 4, L.coat); R(3, S - 6, 3, 3, L.skin); R(front ? 2 : 5, S - 7, 3, 2, '#FFFFFF'); R(front ? 2 : 5, S - 7, 3, 1, '#4A2E1E'); }
+    else if (sit) { R(-1, S, 3, 10, L.coat); R(2, S + 8, 4, 3, L.coat); R(5, S + 8, 3, 3, L.skin); }
+    else if (pose === 'leave') { R(-2, S, 3, 15, L.coat); R(-2, S + 15, 3, 3, L.skin); R(-5, S + 5, 9, 2, '#A0703F'); }
+    else { const sw = walk ? (step ? 2 : -2) : 0; R(-1 + sw, S, 3, 15, L.coat); R(-1 + sw, S + 15, 3, 3, L.skin); board(sw - 2, S + 16); }
+  }
+  // The official from the building office: from his sheet once there is one, else drawn in code.
+  const OFFICIAL = { walk: ['walk1', 'walk2'], leave: ['walk1', 'walk2'], look: 'look', reach: 'reach', stamp: 'stamp', bang: 'stamp', sit: 'eat', sitf: 'eat', sip: 'sip', sipf: 'sip', shrug: 'shrug', stand: 'look' };
+  function official(x, y, pose, t, flip, id) {
+    const m = OFFICIAL[pose] || 'look', sheet = Array.isArray(m) ? m[Math.floor(t * 6) % 2] : m;
+    if (K.has('official', sheet)) return K.figure('official', x, y, sheet, t, flip);
+    grownUp(LOOKS.officer, x, y, pose, t, flip, 1, id);
+  }
+
   // The tower: Sami's house in Sydney goes up storey by storey. Kendrick drives the crane along its arm (◀ ▶, or a
   // finger on the picture), and Kellyn works the hook (the big button, or a tap anywhere): down to the pile for a storey,
   // and over the house she lets it go. On one device, one player does both. The storey swings on its rope: driving
@@ -6975,7 +7198,12 @@
   // says why. Every fifth storey gets a flag: a lost game goes on from there. A perfect landing gives a heart back.
   function Tower(sc, place, sn) {
     const cfg = sc.tower, who = me(), GY = 236, SH = 25, JIB = 30, CABLE = 26, SW = 40, HANG = 10;   // HANG: rope from the hook to the storey
-    const two = () => mateHere(), steers = () => !two() || who === 'ken', drops = () => !two() || who === 'kel';
+    // The pergola (`parts`): every piece has a slot of its own [piece, x, where its feet stand]; with `officers`, Kendrick
+    // works the crane and the hook (as one alone does) and Kellyn keeps the officials busy with coffee (`serves`).
+    const P = cfg.parts || null, CREW = !!cfg.officers, HOOK = CREW ? 'ken' : 'kel';
+    const TERR = 206, STEPS = [[206, 236], [188, 236], [176, 206]], SEATS = [118, 150, 134], KELX = 100;   // the terrace floor, the way up it, the café's seats, Kellyn's spot
+    const castX = (i) => (CREW ? 162 + i * 22 : 150 + i * 24);                     // where the grown-ups watch from (at the pergola, clear of the café)
+    const two = () => mateHere(), steers = () => !two() || who === 'ken', drops = () => !two() || who === HOOK, serves = () => CREW && (!two() || who === 'kel');
     const POSES = ['floor', 'plants', 'lights'];
     const STACK = cfg.stack || 24, LIFT = 1, LEAD = 0.15, LATE = 0.5, CALM = 0.4, G = 900, EVERY = cfg.check || 5;   // LEAD: how far ahead the green button looks; LATE: how long after it a press still counts (a young finger is slow)
     // The pile stands on a platform always this high on the screen: on the ground at first; once the camera rises with
@@ -6989,13 +7217,24 @@
       // button pressed (or refused), the hook's clunk, a landing, a perfect one, the roof, the end; which way each faces
       arrow: 0, dir: 1, driving: false, driveAt: -9, relAt: -9, pointAt: -9, pointX: 0, pressAt: -9, noAt: -9, noPoint: false, clunkAt: -9,
       hopAt: -9, joyAt: -9, roof: false, overAt: -9, lit: false, face: { ken: false, kel: false } };
+    // The pergola's officials, as this phone shows them (see update): where each is drawn (`copsNow`, `mem`), the cups in
+    // the air, a piece flying back onto the pile (`yank`), when a cup was poured, refused, drunk; what the room had
+    // last (so a phone opened in the middle replays nothing)
+    if (CREW) Object.assign(s, { copsNow: [], mem: {}, cups: [], yank: null, pourAt: -9, shrugAt: -9, yankAt: -9, sitAt: -9, nobodyAt: -9, endT: null,
+      tookN: sn.took ? sn.took.n : 0, cops: (sn.cops || []).map((c) => ({ ...c })), takes: {}, bangs: {}, knocks: {} });
     let live = sn;
     const view = stage('<span class="lives"></span><span class="count"></span><span class="meter flags"><i></i></span>', '');
     view.tip.classList.add('low');
     const mateName = () => heroName(mate());
     const built = () => live.floors.length - 1;                                    // storeys already standing on the lobby
     const crane = () => (steers() ? s.crane : s.cx);
-    const top = () => live.floors[live.floors.length - 1];
+    // Where storey i (a floors index) stands: at the pergola, its own slot, its feet where its piece goes, as big as it is
+    const part = (i) => P[clamp(i, 1, P.length) - 1];
+    const footY = (i) => (P ? part(i)[2] : GY - i * SH), wide = (i) => (P ? PIECE[part(i)[0]][0] : SW), tall = (i) => (P ? PIECE[part(i)[0]][1] : SH);
+    const spot = (i, x) => (P ? part(i)[1] : x);                                  // where a landed one is drawn: pieces click into their slots
+    const planks = (n) => Math.min(5, Math.max(0, n)), boardsTop = (n) => PILE - 1 - planks(n) * 4;   // the pergola's timber pile: up to five boards
+    // where the next one goes: on top of the house, or the next piece's slot
+    const top = () => (P ? part(live.floors.length)[1] : live.floors[live.floors.length - 1]);
     const slack = () => Room.course.slack(cfg.slack, built());
     const wind = (t = s.t) => Room.course.wind(t, built());
     const hookAt = (t) => crane() + s.v * (t - s.t) + s.lag + Room.course.sway(t, built(), s.amp);   // where the storey hangs, now or a moment ahead
@@ -7024,13 +7263,20 @@
     const again = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
     // A short tip, for a few seconds (`say`), or the one for what is to be done now (see update).
     const say = (text, secs = 3, state) => { s.said = text; s.saidAt = s.t; s.saidUntil = s.t + secs; s.saidIn = state || ''; view.tip.textContent = text; };   // `state`: gone once that is sorted out
-    const TIPS = {
+    // The pergola's own words (Sydney's stay inline below)
+    const T = { solo: { fetch: 'Jeď pro další díl.', pick: 'Zvedni díl!', bring: 'Vez díl nad terasu.', aim: 'Když tlačítko svítí zeleně, pusť!' },
+      over: 'Nejdřív jeď nad terasu.', last: 'Už jen cedule! Pozor, fouká vítr.', from: (k) => `Stavíte dál od ${k}. dílu.`,
+      come: { serve: 'Úředník! Klepni na něj.', solo: 'Úředník! Klepni na něj nebo na Kávu.', build: () => `Úředník! ${mateName()} mu dá kávu.` },
+      hurry: 'Rychle, dej mu kávu!', took: 'Úředník sundal díl. Postav ho znovu.', tookServe: 'Příště mu dej kávu dřív.',
+      nobody: 'Teď tu žádný úředník není.', watch: 'Hlídej, jestli nejde úředník.', wait: 'Počkej, úředník sundává díl.' };
+    const TIPS = P ? { solo: T.solo } : {
       solo: { fetch: 'Jeď pro další patro.', pick: 'Zvedni patro!', bring: 'Vez patro nad dům.', aim: 'Když tlačítko svítí zeleně, pusť!' },
       drive: { fetch: 'Jeď pro další patro.', pick: () => `${mateName()} zvedá patro.`, bring: 'Vez patro nad dům.', aim: 'Zastav, ať se to nehoupe.' },
       hook: { fetch: () => `Počkej, až ${mateName()} dojede nad hromádku.`, pick: 'Zvedni patro!', bring: () => `Počkej, až ${mateName()} dojede nad dům.`, aim: 'Když tlačítko svítí zeleně, pusť!' },
     };
-    const role = () => (!two() ? 'solo' : steers() ? 'drive' : 'hook');
-    const tipFor = (state) => { const t = TIPS[role()][state]; return typeof t === 'function' ? t() : t || ''; };
+    // (at the pergola with two, Kendrick does both, like one alone, and Kellyn serves)
+    const role = () => (!two() || (steers() && drops()) ? 'solo' : steers() ? 'drive' : drops() ? 'hook' : 'serve');
+    const tipFor = (state) => { const t = (TIPS[role()] || {})[state]; return typeof t === 'function' ? t() : t || ''; };
     // The hook cannot do that now: the button shakes, a low beep, and (when there is one) why.
     // Whoever works the hook shakes her head with the button, and (`point`: it is the crane that is in the wrong place)
     // points at Kendrick to drive, on his phone too (alone: at the pile, or at the house).
@@ -7047,7 +7293,8 @@
     if (live.from) { say('Stavíte dál od vlajky!', 3); s.flagAt = clock(live); s.flagK = live.from; }   // the flag pops up now, in the countdown
     // The arrows for whoever drives the crane, the big button for whoever works the hook (alone: both).
     const hold = (to) => ({ press: () => { if (!s.over) { s.target = to; s.arrow = to < 96 ? -1 : 1; } }, release: () => { s.target = null; s.arrow = 0; } });
-    const keys = pad([...(steers() ? [{ id: 'left', side: 'left', ...hold(12) }, { id: 'right', side: 'left', ...hold(168) }] : []), ...(drops() ? [{ id: 'drop', label: 'Zvedni', big: true, press: () => hookIt() }] : [])], 'tower');
+    // (at the pergola, a key for the coffee: big for Kellyn, who has only that; small beside Zvedni for one alone)
+    const keys = pad([...(steers() ? [{ id: 'left', side: 'left', ...hold(12) }, { id: 'right', side: 'left', ...hold(168) }] : []), ...(serves() ? [{ id: 'coffee', label: 'Kávu!', big: !drops(), press: () => coffee() }] : []), ...(drops() ? [{ id: 'drop', label: 'Zvedni', big: true, press: () => hookIt() }] : [])], 'tower');
     function hookIt() {
       if (s.over) return;
       if (s.t < 0 || busy() || done()) return no();                                // still counting down, the hook on its way, or all done
@@ -7055,6 +7302,7 @@
     }
     function pickIt() {
       if (!overStack()) return no(steers() ? 'Nejdřív jeď nad hromádku.' : `Počkej, až ${mateName()} dojede nad hromádku.`, true);
+      if (CREW && s.copsNow.some((c) => c.coming && c.left <= 0)) return no(T.wait);    // an official is taking a piece: the hook waits for him
       beep(440, 520); s.liftAt = s.t; s.grabbed = false; s.pend = { k: 'pick', at: s.t }; s.litLast = -9;   // down it goes, right away
       s.pressAt = s.t;                                                              // and the button is slammed
       Net.send({ type: 'ev', e: 'pick', x: crane() });
@@ -7064,7 +7312,7 @@
       // a few pixels, as it falls)
       const now = hook(), late = s.t - s.litLast <= LATE && Math.abs(now - top()) > slack();
       const x = late ? now + clamp(s.litX - now, -10, 10) : now, off = x - top(), ok = Math.abs(off) <= slack();
-      if (!ok && !overHouse()) return no(steers() ? 'Nejdřív jeď nad dům.' : `Počkej, až ${mateName()} dojede nad dům.`, true);
+      if (!ok && !overHouse()) return no(steers() ? (P ? T.over : 'Nejdřív jeď nad dům.') : `Počkej, až ${mateName()} dojede nad dům.`, true);
       if (!ok && Math.abs(off) > slack() * 1.8) return no('Ještě ne! Počkej na zelenou.');   // nowhere near: not a storey thrown away
       beep(330); s.openAt = s.t; s.pend = { k: 'drop', at: s.t }; s.litLast = -9; s.pressAt = s.t;
       fall({ x, x0: now, ok, perfect: ok && Math.abs(off) <= 2.5 }, false);
@@ -7072,11 +7320,11 @@
     }
     // A storey let go: it falls from where it hung, on this phone straight away; `sure` once the room has said how it went.
     function fall(r, sure) {
-      s.fall = { x: r.x, x0: r.x0 === undefined ? r.x : r.x0, ok: r.ok, perfect: r.perfect, back: !!r.back, sure, at: s.t, i: live.floors.length, from: JIB + CABLE + HANG + SH - Math.round(s.cam), landed: false, passed: false, hearted: false };
+      s.fall = { x: r.x, x0: r.x0 === undefined ? r.x : r.x0, ok: r.ok, perfect: r.perfect, back: !!r.back, sure, at: s.t, i: live.floors.length, from: JIB + CABLE + HANG + tall(live.floors.length) - Math.round(s.cam), landed: false, passed: false, hearted: false };
     }
     function heartBack(f) {                                                         // a perfect landing gave a lost heart back
       if (f.hearted || !f.back || !f.landed) return; f.hearted = true;
-      plus('+♥', f.x, GY - f.i * SH + Math.round(s.cam) - SH - 4, '#FF6B8A'); again(view.hud.children[0], 'gain'); beep(880, 1320);
+      plus('+♥', spot(f.i, f.x), footY(f.i) + Math.round(s.cam) - tall(f.i) - 4, '#FF6B8A'); again(view.hud.children[0], 'gain'); beep(880, 1320);
     }
     function dust(x, y, n, colors, up) {
       for (let k = 0; k < n; k++) {
@@ -7086,24 +7334,25 @@
     }
     // The storey has landed (or gone past the top of the house): the thud, the dust, and what it means.
     function landed(f) {
-      const y = GY - f.i * SH, x = Math.round(f.x);
+      const y = footY(f.i), x = Math.round(spot(f.i, f.x)), hw = wide(f.i) / 2, th = tall(f.i);
       s.bump = s.t; s.hopAt = s.t; if (f.perfect) s.joyAt = s.t; if (f.i >= live.need - 1) s.roof = true;   // they hop (a perfect one: cheer; the roof: for good)
-      dust(x - SW / 2, y, 6, ['#E9E2D6', '#CFC6B8']); dust(x + SW / 2, y, 6, ['#E9E2D6', '#CFC6B8']);
-      if (f.perfect) { cheer('Perfektní!'); beep(660, 880, 1100); dust(x, y - SH, 10, ['#FFD43A', '#FFF1A8', '#FFFFFF'], true); }
+      dust(x - hw, y, 6, ['#E9E2D6', '#CFC6B8']); dust(x + hw, y, 6, ['#E9E2D6', '#CFC6B8']);
+      if (f.perfect) { cheer('Perfektní!'); beep(660, 880, 1100); dust(x, y - th, 10, ['#FFD43A', '#FFF1A8', '#FFFFFF'], true); }
       else beep(392, 523);
       heartBack(f);
       const k = f.i, last = k >= live.need - 1;
-      if (last) { s.saidUntil = 0; dust(x, y - SH - 10, 24, ['#FF4D4D', '#FFD43A', '#3E7BD6', '#1FA463', '#F0448F', '#FFFFFF'], true); beep(523, 659, 784, 1047); return; }
+      if (last) { s.saidUntil = 0; dust(x, y - th - 10, 24, ['#FF4D4D', '#FFD43A', '#3E7BD6', '#1FA463', '#F0448F', '#FFFFFF'], true); beep(523, 659, 784, 1047); return; }
       if (k % EVERY === 0) { s.flagAt = s.t; s.flagK = k; if (!f.perfect) cheer('Vlajka!'); if (k === EVERY) say('Kdyby to spadlo, začnete tady.', 3.5); }
-      if (k === 8) say(role() === 'hook' ? 'Fouká vítr! Pouštěj na zelenou.' : 'Fouká vítr! Drž patro nad domem.', 3.5);
-      if (k === live.need - 2) say('Už jen střecha!', 3);
+      if (k === 8 && !P) say(role() === 'hook' ? 'Fouká vítr! Pouštěj na zelenou.' : 'Fouká vítr! Drž patro nad domem.', 3.5);
+      if (k === live.need - 2) say(P ? T.last : 'Už jen střecha!', 3);
     }
     function missed(f) {
       s.shake = s.t; beep(220, 165, 110);
       again(view.hud.children[0], 'hit');
-      if (Math.abs(f.x - top()) < SW) dust(f.x > top() ? top() + SW / 2 : top() - SW / 2, GY - f.i * SH, 6, ['#CFC6B8', '#9C948A']);   // it scraped the edge
+      const hw = wide(f.i) / 2;
+      if (Math.abs(f.x - top()) < hw * 2) dust(f.x > top() ? top() + hw : top() - hw, footY(f.i), 6, ['#CFC6B8', '#9C948A']);   // it scraped the edge
       if (drops()) say(role() === 'solo' && s.amp > 0.6 ? 'Zastav a počkej, ať se to nehoupe.' : 'Když tlačítko svítí zeleně, pusť!', 3);
-      else if (s.amp > 0.6) say('Zastav, ať se to nehoupe.', 3);                    // the driver can calm it for the next one
+      else if (steers() && s.amp > 0.6) say('Zastav, ať se to nehoupe.', 3);       // the driver can calm it for the next one (never Kellyn at the café)
     }
     function steer(x) {
       const was = s.crane;
@@ -7148,7 +7397,12 @@
     // clunks; refused: a shake of the head, then pointing at him); a landing (a hop; a perfect one: a cheer). Otherwise
     // they rest, breathing, turned to the hook.
     function kid(w, hx) {
-      const x = two() && w === 'kel' ? LX : KX, op = !two() || w === 'ken', hk = !two() || w === 'kel';
+      const x = two() && w === 'kel' ? (CREW ? KELX : LX) : KX, op = !two() || w === 'ken', hk = !two() || w === HOOK;
+      // at the pergola with two, Kellyn stands in front of the terrace with her tray, turned to the official nearest to
+      // taking a piece: she holds the tray out for a cup (or tilts it), shrugs at nobody there or a piece taken, and
+      // cheers when one sits down to his coffee
+      const srv = CREW && two() && w === 'kel', urgent = srv && (s.copsNow || []).filter((c) => c.coming).sort((a, b) => a.left - b.left)[0];
+      if (urgent) hx = urgent.x;
       const held = hk && s.t - s.pressAt < 0.4 && s.noAt < s.pressAt;                    // in a slam: turned as it began (alone, the drive may end in it)
       if (!held) { if (hx < x - 4) s.face[w] = true; else if (hx > x + 4) s.face[w] = false; }
       // (the breath on a clock that is never below 0: in the countdown a two-frame pose would have no frame to show)
@@ -7159,6 +7413,12 @@
       else if (m < 0.35) { pose = 'jump'; f = 0; dy = 2; }                                // drawn at the deck: a crouch
       else {
         if (m < 0.65) dx = Math.floor(m * 50) % 2 ? 1 : -1;
+        if (srv) {
+          const pour = s.t - s.pourAt, no = s.t - Math.max(s.shrugAt, s.yankAt), sat = s.t - s.sitAt;
+          if (pour < 0.35) { pose = 'throw'; f = K.frame(pour < 0.15 ? 0 : 1); }
+          else if (no < 0.6) { pose = 'shrug'; f = 0; }
+          else if (sat < 0.5) { pose = 'cheer'; f = 0; dy -= Math.round(Math.sin((sat / 0.5) * Math.PI) * 4); }
+        }
         if (op) {
           const p = s.t - s.pointAt, d = s.t - Math.max(s.driveAt, s.pointAt + 0.2), r = s.t - s.relAt, driving = s.driving && !s.over;
           if ((driving || r < 0.12) && !held) s.face[w] = s.dir < 0;                         // facing the way it goes
@@ -7171,9 +7431,9 @@
         if (hk) {
           if (n < u) {
             if (n < 0.3) dx += Math.floor(n / 0.075) % 2 ? 1 : -1;                         // in step with the button's shake
-            else if (n < 0.7 && s.noPoint) { pose = 'point'; f = K.frame(1); s.face[w] = (two() ? KX : holding() ? top() : STACK) < x; }
+            else if (n < 0.7 && s.noPoint) { pose = 'point'; f = K.frame(1); s.face[w] = (two() && !CREW ? KX : holding() ? top() : STACK) < x; }
           } else if (u < 0.4) {
-            if (two()) s.face[w] = false;                                                   // facing her button
+            if (two() && !CREW) s.face[w] = false;                                          // facing her button
             if (u < 0.06) { if (op) pose = 'stand'; else { pose = 'tap'; f = K.frame(0); } squash = true; }   // (alone: still holding the remote)
             else if (u < 0.26) { pose = 'tap'; f = K.frame(1); down = true; hit = u < 0.16; }
             else if (u < 0.32) dy -= 1;
@@ -7184,12 +7444,13 @@
         else if (hop < 0.2) dy -= Math.round(Math.sin((hop / 0.2) * Math.PI) * 3);
       }
       const flip = s.face[w], F = flip ? -1 : 1, X = x + dx, Y = PILE + dy, k = -lean * F;    // k: the lean, as a skew about the feet
-      if (w === 'kel' && two()) post(LX + 12, PILE, hit, down);
+      if (w === 'kel' && two() && !CREW) post(LX + 12, PILE, hit, down);
       ctx.save(); ctx.translate(X, Y);
       if (k) ctx.transform(1, 0, k, 1, 0, 0);
       if (squash) ctx.scale(1.04, 0.92);
       K.hero(w, 0, 0, pose, f, flip);
       ctx.restore();
+      if (srv) { const h = K.hand('kel', pose === 'throw' || pose === 'shrug' || pose === 'cheer' ? pose : 'stand', pose === 'throw' ? 1 : 0, flip); tray(X + h.x, Y + h.y + (pose === 'stand' ? 1 : 0), pose === 'throw'); }
       if (!op) return null;
       // the remote, where the hands are in this pose (waved in the fist away from Kellyn; fallen out of them when
       // dizzy), drawn once both of them are (so that she never hides it)
@@ -7197,12 +7458,142 @@
       const up = [at('cheer', 0, -3, -2), at('cheer', 1, 4, -2)].sort((a, b) => a[0] - b[0])[0];
       const [rx, ry] = pose === 'tap' ? at('tap', 1, -2, 5) : pose === 'point' ? [-5 * F, w === 'kel' ? -20 : -23] : pose === 'cheer' ? up
         : pose === 'jump' ? [6 * F, -17] : pose === 'dizzy' ? [-14 * F, -3] : at('stand', 0);
-      return () => remote(X + rx + k * ry, Y + ry * (squash ? 0.92 : 1), F, push, !two(), hit);
+      return () => remote(X + rx + k * ry, Y + ry * (squash ? 0.92 : 1), F, push, !two() || CREW, hit);
+    }
+    // ---- the pergola's officials (CREW) ----
+    // A point u (0 to 1) of the way along a path of [x, y] points.
+    function along(path, u) {
+      const len = path.slice(1).map((q, k) => Math.hypot(q[0] - path[k][0], q[1] - path[k][1])), all = len.reduce((a, b) => a + b, 0);
+      let d = clamp(u, 0, 1) * all;
+      for (let k = 0; k < len.length; k++) {
+        if (d <= len[k] || k === len.length - 1) { const e = len[k] ? Math.min(1, d / len[k]) : 1; return [path[k][0] + (path[k + 1][0] - path[k][0]) * e, path[k][1] + (path[k + 1][1] - path[k][1]) * e]; }
+        d -= len[k];
+      }
+      return path[0];
+    }
+    // Where an official is, and how he stands, at his point of the round (r: Room.course.cop): up the steps from the
+    // street (or from his seat) to stand by the newest piece, facing it; looking at it, reaching up, stamping it; to his
+    // seat at the café and sipping there (the first faces right, the second left, the third us, behind the table); off
+    // down the steps and away.
+    function copPlace(c, r, mem) {
+      const n = live.floors.length, tx = clamp((n > 1 ? part(n - 1)[1] : 134) + 8 - c.id * 11, 96, 172), u = r.len ? clamp(r.u / r.len, 0, 1) : 1;   // (each a little apart)
+      if (r.sub === 'walk') {
+        const path = c.from >= 0 ? [[SEATS[c.from], TERR], [tx, TERR]] : [...STEPS, [tx, TERR]], [x, y] = along(path, u), [x2] = along(path, Math.min(1, u + 0.05));
+        return { x, y, pose: u >= 1 ? 'look' : 'walk', flip: u >= 1 || x2 < x - 0.01 };
+      }
+      if (r.sub === 'look' || r.sub === 'reach') return { x: tx, y: TERR, pose: r.sub, flip: true };
+      if (r.sub === 'take') return { x: tx, y: TERR, pose: r.u % 1 >= 0.5 && r.u % 1 < 0.65 ? 'bang' : 'stamp', flip: true };
+      const from = mem.from || [tx, TERR];
+      if (r.sub === 'tosit') { const [x, y] = along([from, ...(from[1] > TERR + 2 ? [[176, TERR]] : []), [SEATS[c.id], TERR]], u); return { x, y, pose: 'walk', flip: SEATS[c.id] < from[0] }; }
+      if (r.sub === 'sit') return { x: SEATS[c.id], y: TERR, pose: (r.u % 2.4 < 0.7 ? 'sip' : 'sit') + (c.id === 2 ? 'f' : ''), flip: c.id === 1, seated: true };
+      if (r.sub === 'leave') { const [x, y] = along([from, [176, TERR], [188, 236], [206, 236]], u); return { x, y, pose: 'leave', flip: false }; }
+      return null;                                                                          // gone
+    }
+    // Every frame: where each official is drawn (eased, so a change of plan never jumps; back from away he comes in from
+    // the street), whether he is on a round now (`coming`: a tap or a cup reaches him) and how long till he takes a piece
+    // (`left`); his stamp's bangs. Once the pergola stands (or has fallen) they freeze, and those on a round shrug.
+    function copsUpdate(dt) {
+      const ct = s.endT === null ? s.t : s.endT, list = [];
+      for (const c of live.cops || []) {
+        const r = Room.course.cop(cfg.officers, c, ct, !!live.two), mem = s.mem[c.id] || (s.mem[c.id] = { x: STEPS[0][0], y: STEPS[0][1], from: null, gone: true });
+        const w = copPlace(c, r, mem);
+        if (!w) { mem.gone = true; continue; }
+        if (mem.gone) { mem.x = w.x; mem.y = w.y; mem.gone = false; } else { const e = Math.min(1, dt * 10); mem.x += (w.x - mem.x) * e; mem.y += (w.y - mem.y) * e; }
+        const coming = c.ph === 'go' && ct >= c.at && s.endT === null, stuck = s.endT !== null && c.ph === 'go' && ct >= c.at;
+        if (coming && s.knocks[c.id]) { delete s.knocks[c.id]; beep(300, 300); say(role() === 'serve' ? T.come.serve : !two() ? T.come.solo : T.come.build(), 3); }   // a knock as he sets off up the steps (one after a lost game's flag: four seconds after the one before)
+        list.push({ id: c.id, ph: c.ph, sub: r.sub, r, x: mem.x, y: mem.y, pose: stuck ? 'shrug' : w.pose, flip: w.flip, seated: !!w.seated, left: c.ph === 'go' ? Math.max(0, r.due - ct) : null, coming });
+        if (coming && r.sub === 'take') {                                                  // he starts on it: hurry! and bang, bang, bang
+          const key = c.id + ':' + c.at, b = Math.floor(r.u - 0.5);
+          if (!s.takes[key]) { s.takes[key] = true; beep(300, 300); if (serves()) say(T.hurry, 2.5); }
+          if (r.u >= 0.5 && s.bangs[key] !== b) { s.bangs[key] = b; beep(140); }
+        }
+      }
+      s.copsNow = list;
+    }
+    // What the room says has happened to them: one has come (a knock, and who should give him coffee), one has sat down
+    // to his cup (a cup flies to him from the tray, or alone from Kladis), one has taken a piece (it flies back onto the
+    // pile), the end.
+    function copSync(n) {
+      const prev = new Map(s.cops.map((c) => [c.id, c]));
+      for (const c of n.cops || []) {
+        const p = prev.get(c.id), mem = s.mem[c.id];
+        if (!p) { s.knocks[c.id] = true; continue; }                                 // (the knock comes once he sets off: see copsUpdate)
+        if (p.ph === c.ph && p.at === c.at) continue;
+        if (mem) mem.from = [mem.x, mem.y];
+        if (c.ph === 'sit') { s.cups.push({ id: c.id, at: s.t }); s.sitAt = s.t; if (!serves()) s.pourAt = s.t; beep(660, 990); if (mem) plus('Mňam!', mem.x, mem.y - 64); }
+      }
+      s.cops = (n.cops || []).map((c) => ({ ...c }));
+      if (n.took && n.took.n !== s.tookN) {
+        s.tookN = n.took.n; s.yank = { i: n.took.i, at: s.t, dusted: false }; s.yankAt = s.t; beep(220, 165);
+        say(role() === 'serve' ? T.tookServe : T.took, 3);
+        if (s.fall && s.fall.i >= n.floors.length) s.fall = null;                         // never drawn again where it stood
+      }
+      if (n.endAt && s.endT === null) s.endT = s.t;
+    }
+    const copHit = (x, y) => (s.copsNow || []).find((c) => c.coming && Math.abs(x - c.x) < 11 && y > c.y - 62 && y < c.y + 4);
+    // Coffee and baklava for an official on his round: the one tapped, or the one nearest to taking a piece. With nobody
+    // there, only a soft blip and a shrug (a small child tapping away is never scolded).
+    function coffee(id) {
+      if (s.over || s.t < 0 || !serves()) return;
+      const open = (s.copsNow || []).filter((c) => c.coming), c = id !== undefined ? open.find((q) => q.id === id) : open.sort((p, q) => p.left - q.left)[0];
+      if (!c) { if (s.t - s.nobodyAt > 0.6) { s.nobodyAt = s.t; s.shrugAt = s.t; beep(587); say(T.nobody, 2); } return; }
+      beep(520, 780); s.pourAt = s.t; if (steers()) { s.pointAt = s.t; s.pointX = c.x; }
+      Net.send({ type: 'ev', e: 'coffee', id: c.id });
+    }
+    // The café under the pergola: the chairs, whoever sits at his coffee (behind the table, the third), the table with
+    // the cups and baklava of those sitting there.
+    function drawCafe() {
+      chair(SEATS[0], TERR, -1); chair(SEATS[1], TERR, 1); chair(SEATS[2], TERR, 0);
+      const seated = s.copsNow.filter((c) => c.seated);
+      for (const c of seated) official(c.x, c.y, c.pose, s.t, c.flip, c.id);
+      cafe(SEATS[2], TERR);
+      for (const c of seated) if (!c.pose.startsWith('sip')) { const x = SEATS[2] + [-5, 5, 0][c.id]; cup(x, TERR - 14, s.t + c.id); rect(x + (c.id === 1 ? -5 : 3), TERR - 16, 3, 2, '#D9A441'); }
+    }
+    // Those on their feet, each with a red "!" over him once he has come to a piece (blinking fast as he takes it).
+    // `low`: those down on the street or the steps (coming up, or going away), drawn in front of the grown-ups and the
+    // kids, who would hide them there; those on the terrace stand behind them.
+    function drawCops(low) {
+      for (const c of s.copsNow) {
+        if (c.seated || (c.y > TERR + 1) !== low) continue;
+        official(c.x, c.y, c.pose, s.t, c.flip, c.id);
+        if (c.coming && c.sub !== 'walk' && (c.sub !== 'take' || Math.floor(s.t * 8) % 2)) {
+          const bx = Math.round(c.x) - 3, by = Math.round(c.y) - 74;
+          rect(bx - 1, by - 1, 9, 10, INK); rect(bx, by, 7, 8, '#FFFFFF'); rect(bx + 3, by + 8, 1, 2, INK);
+          rect(bx + 3, by + 1, 1, 4, '#CC2233'); rect(bx + 3, by + 6, 1, 1, '#CC2233');
+        }
+      }
+    }
+    // A cup on its way to an official (from Kellyn's tray, or alone from Kladis), and a piece taken flying back onto the pile.
+    function drawFlights() {
+      s.cups = s.cups.filter((q) => s.t - q.at < 0.45);
+      for (const q of s.cups) {
+        const c = s.copsNow.find((o) => o.id === q.id); if (!c) continue;
+        const u = (s.t - q.at) / 0.45, from = two() ? [KELX + 6, PILE - 22] : [castX(Math.max(0, (sc.cast || []).indexOf('kladis'))), PILE - 40];
+        const x = from[0] + (c.x - from[0]) * u, y = from[1] + (c.y - 40 - from[1]) * u - Math.sin(u * Math.PI) * 24;
+        rect(Math.round(x) - 1, Math.round(y) - 2, 3, 2, '#FFFFFF'); rect(Math.round(x) - 1, Math.round(y) - 2, 3, 1, '#4A2E1E'); rect(Math.round(x) + 3, Math.round(y) - 1, 3, 2, '#D9A441');
+      }
+      const yk = s.yank;
+      if (yk && P) {
+        const u = (s.t - yk.at) / 0.8, i = clamp(yk.i, 1, P.length);
+        if (u >= 1) { if (!yk.dusted) { yk.dusted = true; dust(STACK, PILE - 6, 4, ['#E9E2D6', '#CFC6B8']); } if (u > 1.5) s.yank = null; }
+        else {
+          const x = part(i)[1] + (STACK - part(i)[1]) * u, y = footY(i) - tall(i) / 2 + (PILE - 8 - footY(i) + tall(i) / 2) * u - Math.sin(u * Math.PI) * 30;
+          ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(u * Math.PI * 3); piece(part(i)[0], 0, Math.round(tall(i) * (1 - u * 0.5) / 2), 1 - u * 0.5, s.t); ctx.restore();
+        }
+      }
+    }
+    // Snow falling on Jáchymov.
+    function snow() {
+      for (let k = 0; k < 20; k++) {
+        const x = Math.round((((k * 53 + Math.sin(s.t + k) * 6) % W) + W) % W), y = Math.round((k * 37 + s.t * (14 + (k % 4) * 4)) % H);
+        if (k % 3) rect(x, y, 1, 1, '#FFFFFF'); else { rect(x - 1, y, 3, 1, '#FFFFFF'); rect(x, y - 1, 1, 3, '#FFFFFF'); }
+      }
     }
     return {
       s, kind: 'tower',
       peek: () => ({ steers: steers(), drops: drops(), crane: crane(), hook: hook(), top: top(), busy: busy(), floors: live.floors.length, need: live.need, holding: holding(), stack: STACK,
-        lit: lit(), amp: s.amp, slack: slack(), wind: wind(), state: s.state, tip: view.tip.textContent, lives: live.lives, check: live.check }),
+        lit: lit(), amp: s.amp, slack: slack(), wind: wind(), state: s.state, tip: view.tip.textContent, lives: live.lives, check: live.check,
+        ...(CREW ? { slot: live.floors.length, serves: serves(), taken: live.taken | 0, served: live.served | 0, cops: s.copsNow.map(({ id, ph, sub, x, y, left, coming }) => ({ id, ph, sub, x, y, left, coming })) } : {}) }),
       steerTo: (x) => { s.target = x; },
       sync(n) {
         if (n.lifts !== s.lifts) {                                                   // a storey picked up: on this phone already, or now
@@ -7218,6 +7609,7 @@
           if (s.pend && s.pend.k === 'drop') s.pend = null;
         }
         if (!steers() && Net.now() - s.fxAt > 300) s.mateCrane = n.crane;             // the room hears the crane less often than the phone does
+        if (CREW) copSync(n);
         live = n; paint();
       },
       fx(m) {
@@ -7225,17 +7617,21 @@
         if (m.k === 'no') { s.noAt = s.t; s.noPoint = !!m.p; }                         // she could not: she shakes her head (and points at him) here too
       },
       over(won) {
-        s.over = true; s.lost = !won; s.overAt = s.t; s.lit = false; paint(); keys.mark('drop', false);
-        view.end(won, won ? 'Dům stojí!' : 'Spadlo to.', won ? 'Sydney má nový mrakodrap.' : live.check ? `Stavíte dál od ${live.check}. patra.` : 'Zkuste to ještě jednou.');
+        s.over = true; s.lost = !won; s.overAt = s.t; s.lit = false; paint(); keys.mark('drop', false); keys.mark('coffee', false);
+        const [a, b] = (cfg.say && cfg.say.won) || ['Dům stojí!', 'Sydney má nový mrakodrap.'];
+        view.end(won, won ? a : 'Spadlo to.', won ? b : live.check ? (P ? T.from(live.check) : `Stavíte dál od ${live.check}. patra.`) : 'Zkuste to ještě jednou.');
       },
       down(x, y) {
         if (s.over || y < 22) return;
+        const hit = serves() && copHit(x, y); if (hit) return coffee(hit.id);        // at the pergola: a tap on an official gives him coffee
+        if (serves() && !steers()) return coffee();                                  // Kellyn there: a tap anywhere serves the one nearest to taking a piece
         if (drops() && !steers()) return hookIt();                                   // Kellyn: a tap anywhere works the hook
         if (steers()) { s.target = x; s.pointAt = s.t; s.pointX = x; }               // Kendrick: the crane heads for the finger (he points at it)
       },
       move(x, y) { if (!s.over && steers()) s.target = x; },
       update(dt) {
         s.t = clock(live);
+        if (CREW) copsUpdate(dt);
         if (!s.over) {
           // the crane speeds up and slows down rather than jumping: it heads for the finger (or the end of the arm, while an arrow is held)
           if (steers()) {
@@ -7276,7 +7672,9 @@
           if (state !== s.state) { s.state = state; s.stateAt = s.t; }
           if (s.saidIn && s.saidIn !== state && s.t - s.saidAt > 1.2) s.saidUntil = 0;     // sorted out: gone, but not before it can be read
           let tip = '';
+          if (serves()) keys.mark('coffee', s.copsNow.some((c) => c.coming));         // the coffee key goes green while an official is on his round
           if (s.t < s.saidUntil) tip = s.said;
+          else if (role() === 'serve') tip = s.copsNow.some((c) => c.coming) ? T.come.serve : s.t > 6 && !live.served ? T.watch : '';   // Kellyn at the café
           else if (state !== 'busy' && s.t > 0.5) {
             const learning = built() < 2, wait = s.t - s.stateAt;
             const due = state !== 'aim' ? wait > (learning ? 0.4 : 6) : role() === 'drive' ? s.amp > 0.62 && wait > 1.5 : wait > (learning ? 1.2 : 5);
@@ -7287,7 +7685,7 @@
         // the storey in the air: has it landed, or gone past the house?
         const f = s.fall;
         if (f) {
-          const u = s.t - f.at, y = f.from + 0.5 * G * u * u, land = GY - f.i * SH;
+          const u = s.t - f.at, y = f.from + 0.5 * G * u * u, land = footY(f.i);
           if (f.ok && !f.landed && y >= land) { f.landed = true; f.landAt = s.t; landed(f); }
           if (!f.ok && !f.passed && y >= land) { f.passed = true; f.passAt = s.t; missed(f); }
           if (u > 2.2) s.fall = null;
@@ -7295,11 +7693,11 @@
         // the lift: the hook reaches the pile (a clunk), then it comes up with a storey that starts to swing
         if (!s.grabbed && s.t - s.liftAt >= LIFT * 0.4) {
           s.grabbed = true; beep(140); s.amp = Math.max(s.amp, 0.65); s.clunkAt = s.t;
-          dust(STACK, pileY(Math.max(0, Math.min(3, live.need - live.floors.length) - 1)) - SH * 0.8 - Math.round(s.cam), 4, ['#E9E2D6', '#CFC6B8']);
+          dust(STACK, (P ? boardsTop(live.need - live.floors.length) : pileY(Math.max(0, Math.min(3, live.need - live.floors.length) - 1)) - SH * 0.8) - Math.round(s.cam), 4, ['#E9E2D6', '#CFC6B8']);
         }
         for (const b of s.bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 90 * dt; }
         s.bits = s.bits.filter((b) => s.t - b.at < b.life);
-        const want = Math.max(0, shown() * SH - (GY - 170));                        // the camera rises with the house, easing in
+        const want = P ? 0 : Math.max(0, shown() * SH - (GY - 170));                // the camera rises with the house, easing in (the pergola is low: no need)
         s.cam += (want - s.cam) * Math.min(1, dt * 3);
         paint();
       },
@@ -7311,32 +7709,34 @@
         else K.background(sc.bg, 0, place.look);
         const sy = (y) => y + cam, n = live.need, f = s.fall, ft = f ? s.t - f.at : 0;
         const dip = s.t - s.bump < 0.12 ? 1 : 0;                                    // a landing pushes the house down a pixel
+        if (CREW) drawCafe();                                                       // the café, under the pergola
         // the house so far (a storey still in the air is drawn by its fall; one that has landed here but not yet in the room's list, from the fall)
-        const xs = live.floors.slice();
+        const xs = live.floors.slice(), danger = CREW && s.copsNow.some((c) => c.coming && c.sub === 'take');   // (the newest piece trembles while an official unscrews it)
         if (f && f.ok && f.landed && f.i >= xs.length) xs[f.i] = f.x;
         xs.forEach((x, i) => {
           if (f && f.ok && f.i === i && !f.landed) return;
           const settle = f && f.ok && f.i === i && s.t - f.landAt < 0.16 ? (s.t - f.landAt < 0.08 ? 2 : 1) : 0;   // it sinks in a little and comes back up
+          if (P) { if (i > 0) piece(part(i)[0], part(i)[1], sy(footY(i)) + dip + settle, 1, s.t, danger && i === xs.length - 1); return; }   // the terrace itself is in the picture
           if (K.has('storeys', pose(i, n))) K.figure('storeys', x, sy(GY - i * SH) + dip + settle, pose(i, n), 0, false);
           else { rect(x - SW / 2, sy(GY - (i + 1) * SH), SW, SH, INK); rect(x - SW / 2 + 1, sy(GY - (i + 1) * SH) + 1, SW - 2, SH - 2, '#E6CFA0'); }
         });
         // a white flash round a storey that landed perfectly
         if (f && f.ok && f.perfect && f.landed && s.t - f.landAt < 0.18) {
-          const x = Math.round(f.x) - SW / 2, y = sy(GY - (f.i + 1) * SH);
-          rect(x - 1, y - 1, SW + 2, 1, '#FFFFFF'); rect(x - 1, y + SH, SW + 2, 1, '#FFFFFF'); rect(x - 1, y, 1, SH, '#FFFFFF'); rect(x + SW, y, 1, SH, '#FFFFFF');
+          const w = wide(f.i), h = tall(f.i), x = Math.round(spot(f.i, f.x)) - Math.floor(w / 2), y = sy(footY(f.i) - h);
+          rect(x - 1, y - 1, w + 2, 1, '#FFFFFF'); rect(x - 1, y + h, w + 2, 1, '#FFFFFF'); rect(x - 1, y, 1, h, '#FFFFFF'); rect(x + w, y, 1, h, '#FFFFFF');
         }
         // a flag every few storeys: where a lost game goes on from (it pops up when it is reached)
         for (const k of flags()) {
           if (k >= xs.length || (f && f.ok && f.i === k && !f.landed)) continue;
           const grow = k === s.flagK ? clamp((s.t - s.flagAt) / 0.3, 0, 1) : 1;
-          const px = Math.round(xs[k]) + SW / 2 - 2, py = sy(GY - k * SH) - SH + dip, h = Math.round(14 * easeOut(grow));
+          const px = Math.round(spot(k, xs[k])) + Math.floor(wide(k) / 2) - 2, py = sy(footY(k)) - tall(k) + dip, h = Math.round(14 * easeOut(grow));
           rect(px, py - h + 4, 1, h, '#5A4A40');
           if (h > 8) { const wave = Math.floor(s.t * 4) % 2; rect(px + 1, py - h + 4, 6, 4, '#CC2233'); rect(px + 1, py - h + 5, 6 - wave, 1, '#E8505E'); rect(px + 7 - wave, py - h + 4 + wave, 1, 4 - 2 * wave, '#CC2233'); }
         }
         // the pile of storeys waiting, as many as are still to come (up to three), on its platform; under a raised one the
         // hoist's mast, down to the ground (or out of the picture)
         const left = live.need - live.floors.length - (holding() ? 1 : 0) - (f && f.ok && !f.sure && f.i >= live.floors.length ? 1 : 0);
-        const lifting = s.t - s.liftAt < LIFT, pileN = Math.min(3, left + (lifting && !s.grabbed ? 1 : 0)), ground = Math.min(H, sy(GY + 2));
+        const lifting = s.t - s.liftAt < LIFT, pileN = Math.min(P ? 5 : 3, left + (lifting && !s.grabbed ? 1 : 0)), ground = Math.min(H, sy(GY + 2));
         if (ground > PILE + 2) {
           rect(STACK - 12, PILE + 2, 1, ground - PILE - 2, '#B8860B'); rect(STACK + 11, PILE + 2, 1, ground - PILE - 2, '#B8860B');
           for (let y = PILE + 6; y < ground; y += 6) rect(STACK - 11, y, 22, 1, '#F2C94C');
@@ -7344,7 +7744,13 @@
         // the deck runs on to where the two of them stand (so they ride up with the pile), on a strut once it is raised
         if (ground > PILE + 16) line(STACK + 11, PILE + 16, KX + 16, PILE + 2, '#B8860B');
         rect(STACK - 15, PILE - 1, DECK - STACK + 16, 3, INK); rect(STACK - 14, PILE - 1, DECK - STACK + 14, 1, '#F2C94C');
-        for (let k = 0; k < pileN; k++) if (K.has('storeys', 'floor')) K.figure('storeys', STACK, pileY(k), POSES[(live.floors.length + k + 1) % 3], 0, false, 0.4);
+        if (P) {                                                                    // the pergola's timber: boards (with the lights or the sign on top, when that is next)
+          const nb = planks(pileN), next = live.floors.length + (holding() && !(lifting && !s.grabbed) ? 1 : 0) + (f && f.ok && !f.sure && f.i >= live.floors.length ? 1 : 0);
+          for (let k = 0; k < nb; k++) { const y = PILE - 4 - k * 4; rect(STACK - 12, y, 24, 3, INK); rect(STACK - 11, y, 22, 2, WOOD[0]); rect(STACK - 11, y, 22, 1, WOOD[1]); }
+          if (nb) rect(STACK - 10, boardsTop(pileN), 20, 1, '#F4F8FC');
+          if (nb && next <= P.length && (part(next)[0] === 'lights' || part(next)[0] === 'sign')) piece(part(next)[0], STACK, boardsTop(pileN), 0.5, s.t);
+        } else for (let k = 0; k < pileN; k++) if (K.has('storeys', 'floor')) K.figure('storeys', STACK, pileY(k), POSES[(live.floors.length + k + 1) % 3], 0, false, 0.4);
+        if (CREW) drawCops(false);                                                  // the officials on the terrace (behind the grown-ups and the kids)
         // Sami and Žofia watch from the quay (at the bottom of the picture once it has gone down out of it), turning to
         // us and back now and then: Sami jumps for joy at a perfect storey, Žofia at a flag, and gasps at one that falls
         const gy = Math.min(sy(GY + 4), H - 2), party = s.over ? !s.lost : s.roof;
@@ -7355,10 +7761,17 @@
           else if (id === 'sami' && s.t - s.joyAt < 0.5) pose = 'joy';
           else if (id === 'zofia' && s.t - s.shake < 0.6) pose = 'act';
           else if (id === 'zofia' && s.t - s.flagAt < 0.6) pose = 'joy';
-          K.figure(id, 150 + i * 24, gy + dy, pose, s.t, true);
+          // at the pergola: Fadi jumps for joy at a perfect piece and whistles, looking away, while an official is at
+          // one; Kladis is glad of each one sat down to his coffee (alone she hands the cup over), and gasps at a fall
+          else if (CREW && id === 'fadi' && s.t - s.joyAt < 0.5) pose = 'joy';
+          else if (CREW && id === 'fadi' && s.copsNow.some((c) => c.coming && c.sub !== 'walk')) pose = 'back';
+          else if (CREW && id === 'kladis' && s.t - s.sitAt < 0.6) pose = 'joy';
+          else if (CREW && id === 'kladis' && (s.t - s.shake < 0.6 || (!two() && s.t - s.pourAt < 0.4))) pose = 'act';
+          K.figure(id, castX(i), gy + dy, pose, s.t, true);
         });
         const hookX = holding() ? hook() : crane();                                              // they turn to look at it
         (two() ? ['kel', 'ken'] : [who]).map((w) => kid(w, hookX)).forEach((hands) => hands && hands());   // he is in front: his arm pointing her way stays seen
+        if (CREW) { drawCops(true); drawFlights(); }                                              // those on the steps (in front), cups on their way, a piece taken flying back
         const wnd = wind();
         if (Math.abs(wnd) > 1) for (let k = 0; k < 7; k++) {                                      // the wind, as streaks blowing across the sky
           const dir = Math.sign(Math.cos(s.t * 0.35 + 1)) || 1, sp = 40 + Math.abs(wnd) * 6, y = 44 + ((k * 37) % 150);
@@ -7381,7 +7794,7 @@
         }
         // fetching: the hook goes down to the pile (eased), takes a storey and brings it up; the storey starts to swing
         const base = JIB + CABLE, u = lifting ? (s.t - s.liftAt) / LIFT : -1;
-        const pileTop = pileY(Math.max(0, Math.min(3, left + 1) - 1)) - SH * 0.8 - HANG;
+        const pileTop = P ? boardsTop(left + 1) - tall(live.floors.length) * 0.8 - HANG : pileY(Math.max(0, Math.min(3, left + 1) - 1)) - SH * 0.8 - HANG;
         let hx = c + s.lag * 0.5, hy = base, load = false, size = 0.5;
         if (lifting) {
           if (u < 0.4) hy = base + (pileTop - base) * easeInOut(u / 0.4);
@@ -7401,25 +7814,32 @@
         if (open) { rect(hx - 2, hy + 2, 2, 1, INK); rect(hx + 1, hy + 2, 2, 1, INK); } else { rect(hx - 1, hy + 2, 3, 1, INK); rect(hx - 2, hy + 1, 1, 1, INK); }
         if (load) {
           const i = live.floors.length + (f && f.ok && !f.sure && f.i >= live.floors.length ? 1 : 0), py = hy + HANG;
+          if (P) { const j = Math.min(i, P.length), kk = size / 0.5, hw = Math.min(15, Math.round(wide(j) / 2)); line(hx, hy + 2, hx - hw, py, '#46536A'); line(hx, hy + 2, hx + hw, py, '#46536A'); piece(part(j)[0], hx, py + tall(j) * kk, kk, s.t); }
+          else {
           line(hx, hy + 2, hx - 15, py, '#46536A'); line(hx, hy + 2, hx + 15, py, '#46536A');   // the slings
           if (K.has('storeys', pose(i, n))) K.figure('storeys', hx, py + SH * size * 2, pose(i, n), 0, false, size);
+          }
         }
         // aiming: the strip on top of the house where it has to land, and a line straight down from the storey (green: let go now)
         if (aiming) {
-          const ty = sy(GY - (live.floors.length - 1) * SH) - SH, g = lit(), sl = Math.round(slack()), tx = Math.round(top());
+          const ty = sy(footY(live.floors.length)), g = lit(), sl = Math.round(slack()), tx = Math.round(top());
           rect(tx - sl, ty - 1, sl * 2 + 1, 1, g ? '#7CE07C' : 'rgba(255,248,231,.45)');
-          for (let y = hy + HANG + SH + 3; y < ty - 3; y += 5) rect(hx, y, 1, 3, g ? 'rgba(124,224,124,.9)' : 'rgba(255,248,231,.35)');
+          for (let y = hy + HANG + tall(live.floors.length) + 3; y < ty - 3; y += 5) rect(hx, y, 1, 3, g ? 'rgba(124,224,124,.9)' : 'rgba(255,248,231,.35)');
           rect(hx - 2, ty - 3, 5, 1, g ? '#7CE07C' : 'rgba(255,248,231,.6)');
         }
-        if (!held && !lifting && !s.over && !busy() && !done()) for (let y = JIB + 10; y < pileY(Math.max(0, pileN - 1)) - SH; y += 7) rect(STACK, y, 1, 3, 'rgba(255,212,58,.55)');   // where to fetch the next one
+        if (!held && !lifting && !s.over && !busy() && !done()) for (let y = JIB + 10; y < (P ? boardsTop(pileN) - 4 : pileY(Math.max(0, pileN - 1)) - SH); y += 7) rect(STACK, y, 1, 3, 'rgba(255,212,58,.55)');   // where to fetch the next one
         // a storey on its way down: onto the house, or past it and off the screen
         if (f && (!f.landed || !f.ok)) {
-          const i = f.i, land = GY - i * SH, yy = f.from + 0.5 * G * ft * ft;
+          const i = f.i, land = footY(i), yy = f.from + 0.5 * G * ft * ft;
           const past = f.passed ? s.t - f.passAt : 0, side = Math.sign(f.x - top()) || 1, reach = Math.min(1, ft / Math.sqrt(Math.max(1, 2 * (land - f.from) / G)));
-          const x = f.x0 + (f.x - f.x0) * easeOut(reach) + (f.passed ? side * (40 * past + 60 * past * past) : 0);
-          if (f.ok || sy(yy) < H + SH * 2) K.figure('storeys', Math.round(x), Math.round(sy(Math.min(yy, f.ok ? land : yy))), pose(i, n), 0, false);
+          const x = f.x0 + ((P && f.ok ? spot(i) : f.x) - f.x0) * easeOut(reach) + (f.passed ? side * (40 * past + 60 * past * past) : 0);   // (a pergola piece glides into its slot)
+          if (f.ok || sy(yy) < H + SH * 2) {
+            if (P) piece(part(i)[0], Math.round(x), Math.round(sy(Math.min(yy, f.ok ? land : yy))), 1, s.t);
+            else K.figure('storeys', Math.round(x), Math.round(sy(Math.min(yy, f.ok ? land : yy))), pose(i, n), 0, false);
+          }
         }
         for (const b of s.bits) rect(Math.round(b.x), Math.round(sy(b.y)), 2, 2, b.c);         // dust and sparkles
+        if (P) snow();
         ctx.restore();
       },
     };
@@ -7436,21 +7856,62 @@
   // With two, both drag at once, each on their own phone. A piece one of them holds has their colour on both phones and
   // the other cannot take it; where it is being dragged is sent over a few times a second. The room says what counts.
   // Nobody keeps a piece for long: held still for 8 s (a resting finger), or with two for 20 s, it trembles and goes home.
+  // Sklep (Babi Monika's cellar) is played the same way, with its own pieces (`sheet`), no evening but the vánočka
+  // baking upstairs, the light on a timer switch (`light`) and, at the end, the one shut in walking out (`rescue`).
   const FLAT = {
     COL: { ken: '#3E7BD6', kel: '#F0448F' },                                                   // Kendrick blue, Kellyn pink
-    look: (k, placed) => (k === 'rugroll' ? (placed ? ['kerb', 'rug'] : ['furniture', 'rugroll']) : k === 'bed' ? ['kerb', 'bed'] : ['furniture', k]),
+    // a level's own sheet for its pieces (flat.sheet: the cellar's); Byt's come from the furniture and kerb sheets
+    own: Object.fromEntries(places.flatMap((p) => p.scenes).filter((x) => x.play === 'flat' && x.flat && x.flat.sheet).flatMap((x) => x.flat.places.map(([k]) => [k, x.flat.sheet]))),
+    look: (k, placed) => (FLAT.own[k] ? [FLAT.own[k], k] : k === 'rugroll' ? (placed ? ['kerb', 'rug'] : ['furniture', 'rugroll']) : k === 'bed' ? ['kerb', 'bed'] : ['furniture', k]),
     size(k, placed) { const [a, b] = FLAT.look(k, placed), sp = K.sprites[a]; return (sp && sp.sizes && sp.sizes[b]) || [60, 60]; },
     // a piece with its feet at (x, y): f < 0 turns it round, sx and sy squash it (a thud, a turn half done)
     draw(k, placed, x, y, size, f, sx = 1, sy = 1) {
       const [sheet, pose] = FLAT.look(k, placed); if (!K.has(sheet, pose)) return;
       ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale((f < 0 ? -1 : 1) * sx, sy); K.figure(sheet, 0, 0, pose, 0, false, size); ctx.restore();
     },
-    order: (a, b) => (b.k === 'rugroll') - (a.k === 'rugroll') || a.y - b.y,
+    // how big a piece is drawn: a place's size above 1 is its height in game pixels (the cellar's, whatever its
+    // picture), below 1 a share of its picture (Byt's)
+    fit: (p) => (p.size > 1 ? p.size / FLAT.size(p.k, true)[1] : p.size),
+    // the rug under everything, then what stands on another piece (z) in front of it, then from the back forward
+    order: (a, b) => (b.k === 'rugroll') - (a.k === 'rugroll') || (a.z || 0) - (b.z || 0) || a.y - b.y,
     // everything in its place, as the flat stands once they have moved in (the rug first, then from the back forward)
     furnish(sc) {
-      Room.course.flat(1, sc).pieces.sort(FLAT.order).forEach((p) => FLAT.draw(p.k, true, p.x, p.y, p.size, p.face || 1));
+      Room.course.flat(1, sc).pieces.sort(FLAT.order).forEach((p) => FLAT.draw(p.k, true, p.x, p.y, FLAT.fit(p), p.face || 1));
+    },
+    // The heap, on a moving blanket along the bottom: in the order the seed chose, each piece shrunk to fit a box of
+    // 23 x 21 and packed from left to right, every other one a little further back.
+    heap(L) {
+      const N = L.pieces.length, small = L.pieces.map((p) => { const [w, h] = FLAT.size(p.k, false); return Math.min(23 / w, 21 / h); });
+      const wide = (id) => FLAT.size(L.pieces[id].k, false)[0] * small[id];
+      const gap = (184 - L.order.reduce((a, id) => a + wide(id), 0)) / (N - 1), heap = [];
+      L.order.reduce((x, id, i) => { heap[id] = { x: x + wide(id) / 2, y: 283 - (i % 2 ? 0 : 3) }; return x + wide(id) + gap; }, 4);
+      return { small, heap };
+    },
+    // what the heap lies on: Byt's moving blanket with two boxes, or a level's own (`mat`: the cellar's old canvas sheet)
+    blanket(F) {
+      const M = F.mat || ['#4C5772', '#76829F', '#3A4258', '#5E6B8C'];
+      rect(3, 263, 186, 21, M[0]); rect(3, 263, 186, 1, M[1]); rect(3, 283, 186, 1, M[2]);
+      for (let x = 6; x < 188; x += 7) for (let y = 266; y < 282; y += 5) rect(x + ((y / 5) % 2 ? 3 : 0), y, 2, 1, M[3]);
+      if (!F.mat && K.has('kerb', 'box')) { K.figure('kerb', 46, 273, 'box', 0, false, 0.3); K.figure('kerb', 148, 274, 'box', 0, true, 0.28); }
+    },
+    // Someone shut in behind the door (`rescue`, `door` [x0, y0, x1, y1]): a hand waving in its slat window, quick and
+    // with a "!" while they call out.
+    wave(F, t, loud) {
+      const [x0, y0, x1] = F.door, x = Math.round((x0 + x1) / 2 + Math.sin(t * (loud ? 14 : 4)) * 3), y = y0 + 14, SK = '#E8B58A';
+      rect(x - 2, y, 4, 5, SK); rect(x - 2, y - 2, 1, 2, SK); rect(x, y - 3, 1, 3, SK); rect(x + 1, y - 2, 1, 2, SK); rect(x - 3, y + 1, 1, 2, SK);
+      rect(x - 2, y + 5, 4, 2, '#7A4E8C');                                                      // a bit of her sleeve
+      if (loud) { rect(x + 5, y - 12, 7, 9, '#FFF8E7'); rect(x + 8, y - 10, 1, 4, INK); rect(x + 8, y - 5, 1, 1, INK); }
+    },
+    // While the story is told (`pile`): the heap as it lies when the game starts, and the hand in the door.
+    pile(sc, seed, t) {
+      const L = Room.course.flat(seed, sc), { small, heap } = FLAT.heap(L);
+      FLAT.blanket(sc.flat);
+      L.pieces.forEach((p, id) => FLAT.draw(p.k, false, heap[id].x, heap[id].y, small[id], p.f));
+      if (sc.flat.rescue) FLAT.wave(sc.flat, t, false);
     },
   };
+  // a level's own pieces must not take a name of Byt's (its pieces would be drawn from the other sheet)
+  console.assert(!places.flatMap((p) => p.scenes).some((x) => x.play === 'flat' && !(x.flat && x.flat.sheet) && x.flat.places.some(([k]) => FLAT.own[k])), 'a flat level reuses a piece name of another');
   // Little pictures drawn pixel by pixel: '#' ink, 'o' the fill colour.
   function bits(rows, x, y, fill) {
     rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') rect(Math.round(x) + i, Math.round(y) + j, 1, 1, row[i] === '#' ? INK : fill); });
@@ -7460,22 +7921,26 @@
   const DOWN = ['#########', '#ooooooo#', '.#ooooo#.', '..#ooo#..', '...#o#...', '....#....'];
 
   function Flat(sc, place, sn) {
-    const who = me(), L = Room.course.flat(sn.seed, sc), P = L.pieces, N = P.length, COL = FLAT.COL;
+    const who = me(), L = Room.course.flat(sn.seed, sc), P = L.pieces.map((p) => ({ ...p, size: FLAT.fit(p) })), N = P.length, COL = FLAT.COL;
     const SNAP = 18, CARRY = 6, ROOMS = 142;                     // SNAP: how near its place a piece drops in; CARRY: the finger holds it this far above its feet
     const PANES = [[141, 16, 188, 100], [4, 148, 49, 226]];       // the window panes: the bedroom's on the right, the living room's on the left
     const LAMP = P.findIndex((p) => p.k === 'lamp');
-    const NAME = { rugroll: 'koberec' };
-    const FLATNAME = { bed: 'postel', sofa: 'gauč', shelf: 'knihovnu' };                      // "Kendrick drží …"
+    const F = sc.flat;
+    const NAME = F.names || { rugroll: 'koberec' };                                           // "Nejdřív …"
+    const FLATNAME = F.held || { bed: 'postel', sofa: 'gauč', shelf: 'knihovnu' };             // "Kendrick drží …"
+    // A level's own ways (Byt sets none of them): the piece that always waits the wrong way round, the evening (or the
+    // vánočka upstairs), the light on a timer switch, who is let out at the end, who comes in when it is lost, where
+    // the two of them glance when time runs short, and the texts.
+    const WRONG = F.wrong || 'bed', EVENING = F.evening !== false, LIGHT = F.light || null, RESCUE = F.rescue || null;
+    const COMFORT = 'comfort' in F ? F.comfort : 'zofia', GLANCE = F.glance || [-1, 1];
+    const SAY = { start: 'Táhni věci na svá místa.', dusk: 'Stmívá se!', lost: 'Setmělo se.', won: ['Nastěhováno!', 'Všechno je na svém místě.'], ...(F.say || {}) };
+    const forUs = (x) => (Array.isArray(x) ? x[mateHere() ? 0 : 1] : x);                    // a text as [with two, alone] (the cellar's), or one for both
 
-    // The heap, on a moving blanket along the bottom: in the order the seed chose, each piece shrunk to fit a box of
-    // 23 x 21 and packed from left to right, every other one a little further back.
-    const small = P.map((p) => { const [w, h] = FLAT.size(p.k, false); return Math.min(23 / w, 21 / h); });
-    const wide = (id) => FLAT.size(P[id].k, false)[0] * small[id];
-    const gap = (184 - L.order.reduce((a, id) => a + wide(id), 0)) / (N - 1), heap = [];
-    L.order.reduce((x, id, i) => { heap[id] = { x: x + wide(id) / 2, y: 283 - (i % 2 ? 0 : 3) }; return x + wide(id) + gap; }, 4);
+    const { small, heap } = FLAT.heap(L);                                                      // the heap on its blanket (see FLAT.heap)
     let live = sn;
     const s = { t: 0, over: false, lost: false, hold: null, quiet: 0, dust: [], rings: [], tipAt: 0, seenNo: sn.no ? sn.no.n : 0, keepAt: 0, sent: '', sentAt: 0, mate: null,
-      finale: 0, lit: 0, lampAt: -9, pulse: { id: -1, at: -9 }, prefer: null, dusk: false, tick: 0, duskAt: -99, lostAt: 0 };
+      finale: 0, lit: 0, lampAt: -9, pulse: { id: -1, at: -9 }, prefer: null, dusk: false, tick: 0, duskAt: -99, lostAt: 0,
+      myLight: 0, dark: false, outs: 0, switchAt: -9, callAt: -9, freeSaid: false };      // the cellar: the light, as pressed here; her calls
     // Each piece as this phone shows it: where its feet are, how big, which way round, and when its little animations began.
     // `placed` and `park` are what this phone expects before the room has answered (the room has the last word). Back
     // in the game after a reload, what is already in (or waiting at its place) starts there, not in the heap.
@@ -7484,7 +7949,7 @@
       return { x: there ? p.x : heap[id].x, y: there ? p.y : heap[id].y, k: there ? p.size : small[id], f: r.f, lift: 0, placed: r.done, park: !!r.rest, pend: 0, back: false,
         at: { grab: -9, thud: -9, flip: -9, shake: -9, wob: -9, unroll: -9 } };
     });
-    const view = stage('<span class="dots"></span><span class="sky"><i></i></span>', 'Táhni věci na svá místa.');
+    const view = stage(`<span class="dots"></span><span class="sky${F.clock ? ' ' + F.clock : ''}"><i></i></span>`, SAY.start);   // the cellar: the vánočka baking ('oven')
     view.tip.classList.add('up'); s.tipAt = 0.01;
     const dots = view.hud.querySelector('.dots'), sun = view.hud.querySelector('.sky i');
     dots.innerHTML = P.map(() => '<i></i>').join('');
@@ -7492,6 +7957,10 @@
     const q = (id) => live.pieces[id];
     const placed = (id) => V[id].placed;
     const ready = (id) => P[id].after < 0 || placed(P[id].after);
+    // The cellar's light (flat.light): on until the room's time, or this phone's own press if the room has not heard it
+    // yet; out, nothing new can be taken up. Never dark during a pause or once it is over.
+    const lightTill = () => Math.max(live.lightTill || 0, s.myLight);
+    const darkNow = () => !!LIGHT && !s.over && !live.paused && Net.now() > lightTill();
     const fits = (id, f) => !P[id].face || P[id].face === f;
     const mine = (id) => !!s.hold && s.hold.id === id;
     const theirs = (id) => !mine(id) && !placed(id) && hands(id).some((w) => w !== who);
@@ -7602,6 +8071,41 @@
       ctx.restore();
     }
 
+    // ---- the cellar (no evening): snow falling past its little window, the bulbs alight while the light is on (and
+    // brighter at the end); out, the cellar goes dark but for a little daylight at the window, and the switch by the
+    // stairs glows, with the hand pressing it when nobody does. The two of them stay in sight, drawn over the dark.
+    // Just before the light goes out, it flickers. ----
+    function cellar(t) {
+      if (F.window) { const [x0, y0, x1, y1] = F.window; for (let i = 0; i < 6; i++) rect(x0 + (i * 7 + Math.floor(t * 3)) % (x1 - x0), y0 + (Math.floor(t * 8) + i * 11) % (y1 - y0), 1, 1, '#FFFFFF'); }
+      const lit = !darkNow() || !!s.finale;
+      for (const [x, y] of F.bulbs || []) {
+        if (!lit) { rect(x - 2, y - 2, 5, 5, '#5C564E'); continue; }
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (const [r, a] of [[30, 0.04], [18, 0.06], [9, 0.09]]) disc(ctx, x, y, r, `rgba(255,214,140,${a * (1 + s.lit)})`);
+        ctx.restore(); rect(x - 1, y - 1, 3, 3, '#FFF8E7');
+      }
+    }
+    function darkness(t) {
+      const left = (lightTill() - Net.now()) / 1000, d = darkNow(), flick = !d && !s.over && !live.paused && left > 0 && left < 1.5 && Math.floor(t * 10) % 4 === 0;
+      if (!d && !flick) return;
+      rect(0, 0, W, H, `rgba(12,14,32,${d ? 0.6 : 0.25})`);
+      if (!d) return;
+      if (F.window) { const [x0, y0, x1, y1] = F.window, img = K.picture(sc.bg); ctx.save(); ctx.globalAlpha = 0.5; ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0); ctx.restore(); }
+      const [sx, sy] = LIGHT.at, pu = 0.5 + 0.5 * Math.sin(t * 6);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (const [r, a] of [[12, 0.08], [7, 0.12]]) disc(ctx, sx, sy, r, `rgba(240,138,36,${a * (1 + pu)})`); ctx.restore();
+      rect(sx - 4, sy - 5, 9, 11, '#3A332E'); rect(sx - 2, sy - 2, 4, 4, pu > 0.5 ? '#FFB060' : '#F08A24');
+      if (!s.hold && (s.quiet > 2 || t - s.switchAt < 2)) bits(HAND, sx - 3, sy + 4 + (t % 0.5 < 0.2 ? 2 : 0), '#FFF8E7');   // the hand presses the switch
+    }
+    // the switch pressed (by a tap on it, even with a second finger while carrying): on again here at once, the room
+    // told; this phone's hero, if not carrying, runs over and presses it
+    function press() {
+      s.myLight = Net.now() + (live.lightFor || LIGHT.one) * 1000; s.switchAt = s.t; s.quiet = 0; beep(660, 990); litTip();
+      Net.send({ type: 'ev', e: 'light' }); if (!s.hold) acts('switch', {});
+    }
+    // the light on again (pressed here or on the other phone): the word about the dark goes at once, not after its 3 s
+    function litTip() { if ([SAY.dark, ...(SAY.out || [])].includes(view.tip.textContent)) { view.tip.textContent = ''; s.tipAt = 0; } }
+    const wave = (t) => { if (RESCUE && !s.finale) FLAT.wave(F, t, t - s.callAt < 2); };     // her hand in the door's window
+
     // ---- the silhouettes: a piece's shape, filled, and a dashed line round it, one game pixel each like the picture ----
     const sheets = {}, shapes = {};
     const sheetImg = (name) => { if (!sheets[name]) { sheets[name] = new Image(); sheets[name].src = K.asset(`assets/sprites/${K.sprites[name].file}`); } return sheets[name]; };
@@ -7690,10 +8194,11 @@
       drum('kick'); beep(523, 784);
       plus('+1', p.x, p.y - ph * p.size - 4, COL[w] || '#FFD43A');
       if (id === LAMP) { s.lampAt = s.t; beep(1319); }
-      const k = kids[w], A = k && k.act, side = p.k === 'bed' && v.park ? v.f : A && A.name === 'grab' && A.id === id ? A.side : k && k.side;   // the waiting bed: patted at its foot
+      const k = kids[w], A = k && k.act, side = p.k === WRONG && v.park ? v.f : A && A.name === 'grab' && A.id === id ? A.side : k && k.side;   // the waiting bed: patted at its foot
       v.unroll = side > 0 ? -1 : 1;                                                                   // the rug unrolls away from whoever pushes it
       if (k && !s.over) act(k, 'drop', { id, side });                                               // whoever put it in nudges it and cheers
       const n = done(); if (n === 1) cheer('Super!'); else if (n === 5) cheer('Paráda!');
+      const c = (SAY.calls || []).find(([at]) => at === n); if (c && !s.over) { say(forUs(c[1])); s.callAt = s.t; }   // the cellar: she calls through the door
       paint();
     }
 
@@ -7734,6 +8239,7 @@
         if (v.placed && !q(id).done) { v.placed = false; v.pend = 0; paint(); }
         v.at.shake = s.t; beep(180); acts('tug', { id, side: Math.sign(v.x - their.x) || 1 }); return say(`To nese ${heroName(q(id).by || mate())}.`);
       }
+      if (why === 'dark') { if (q(id).done) return; if (mine(id)) s.hold = null; v.placed = false; v.pend = 0; v.back = true; v.at.shake = s.t; s.myLight = 0; s.switchAt = s.t; beep(180); return say(SAY.dark); }   // the light was out after all
       v.placed = false; v.pend = 0; v.back = true; beep(220, 175);
       if (why === 'heavy') { v.at.shake = s.t; acts('shrug', { id }); return say(`Sám to neuneseš. ${heroName(mate())} musí chytit druhý konec.`); }
       if (why === 'order') { pulse(P[id].after); say(`Nejdřív ${NAME[P[P[id].after].k] || 'to druhé'}!`); acts('point', { id: P[id].after }); }
@@ -7742,7 +8248,8 @@
     }
     // What to do next, shown by a hand: on this phone's list, the first piece that is free and may go in now. With two,
     // Kendrick's list starts in the bedroom (the bed has to be turned) and Kellyn's with the rug, so they split the work.
-    const LIST = (who === 'ken' && mateHere() ? ['bed', 'shelf', 'chair', 'rugroll', 'lamp', 'armchair', 'plant', 'sofa', 'table'] : ['rugroll', 'sofa', 'table', 'lamp', 'armchair', 'plant', 'bed', 'shelf', 'chair'])
+    // A level may give lists of its own (`list`: Kendrick's with two, and the other).
+    const LIST = (F.list ? F.list[who === 'ken' && mateHere() ? 'ken' : 'kel'] : who === 'ken' && mateHere() ? ['bed', 'shelf', 'chair', 'rugroll', 'lamp', 'armchair', 'plant', 'sofa', 'table'] : ['rugroll', 'sofa', 'table', 'lamp', 'armchair', 'plant', 'bed', 'shelf', 'chair'])
       .map((k) => P.findIndex((p) => p.k === k));
     const free = (id) => id >= 0 && !placed(id) && ready(id) && !theirs(id) && !mine(id);
     // one waiting for a tap comes first; then one that has just gone home by itself (the hand shows where it goes)
@@ -7755,7 +8262,8 @@
     // the heap with a shrug and a trot; what must go first is pointed at; a tap turns hero and piece round together; a
     // piece that is in gets a pat, the partner's a tug. The partner's hero does the same here, from what their phone
     // sends (fx 'move' and 'act') and from the room (a piece of theirs going in).
-    const SIZE = 0.4, FLOORS = [[98, 136], [229, 282]], DOOR = { ken: 178, kel: 166 }, DOORY = 252, BLANKET = 258;
+    const ST = F.start || { x: { ken: 178, kel: 166 }, y: 252 };                          // where they come in: Byt's door; the foot of the cellar's stairs
+    const SIZE = 0.4, FLOORS = [[98, 136], [229, 282]], DOOR = ST.x, DOORY = ST.y, BLANKET = 258;
     const DOORAT = { ken: DOORY - 4, kel: DOORY + 3 };                                   // in the doorway, Kendrick a step behind his sister
     const aloft = (y) => y > FLOORS[0][1] + 1 && y < FLOORS[1][0] - 1;                    // between the floors: in mid-leap (or holding something up)
     const floorOf = (y) => (y < ROOMS ? 0 : 1), onFloor = (y) => clamp(y, ...FLOORS[floorOf(y)]);
@@ -7869,6 +8377,10 @@
         if (g < 0.5) return look(a, 'cheer', 0, { dy: bump(g / 0.5, 4) });
         return ended(a);
       }
+      if (A.name === 'switch') {                      // to the light switch on the wall by the stairs, and a press
+        const g = arrive(a, A, { x: LIGHT.at[0] - 6, y: FLOORS[0][0] + 2 }, u, 0.2); if (g < 0) return;
+        a.face = 1; if (g < 0.25) return look(a, 'tap', K.frame(1), { dy: bump(g / 0.25, 2) }); return ended(a);
+      }
       if (A.name === 'night') {                       // night fell first: to the door, and down on the floor, sleepy
         const g = arrive(a, A, { x: DOOR[w], y: DOORAT[w] }, u, 0.3); if (g < 0) return;
         a.face = -1; return look(a, 'dizzy', 0);
@@ -7905,7 +8417,7 @@
       const o = a === my ? their : my, away = Math.sign(a.x - o.x) || (a.w === 'ken' ? 1 : -1);    // standing in the other one: a step aside
       if (mateHere() && Math.abs(o.x - a.x) < 12 && Math.abs(o.y - a.y) < 16 && a.x + away * 2 > 6 && a.x + away * 2 < 186) { a.x += away * 40 * dt; a.face = away; return look(a, 'run', s.t); }
       const at = other !== null ? V[other].x : hand ? hintX(tip) : tip !== undefined ? V[tip].x : null;
-      if (s.t - s.duskAt < 0.4) a.face = floorOf(a.y) ? -1 : 1;                             // the living room's window is on the left, the bedroom's on the right
+      if (s.t - s.duskAt < 0.4) a.face = floorOf(a.y) ? GLANCE[0] : GLANCE[1];             // the living room's window is on the left, the bedroom's on the right (the cellar: up the stairs)
       else if (s.t - a.restAt > 0.5 && at !== null && Math.abs(at - a.x) > 6) a.face = Math.sign(at - a.x);
       look(a, 'stand', K.loop(s.t + a.lag, 1.5));
     }
@@ -7938,10 +8450,10 @@
     // under: those holding a piece up (drawn before it, their hands at its underside); the others in front, their hands on it
     function drawHeroes(under) {
       (mateHere() ? [my, their] : [my]).filter((a) => (!!a.look && a.look.pose === 'lift') === under).sort((a, b) => a.y - b.y).forEach(drawHero);
-      if (under || !s.lost || !K.has('zofia', 'act')) return;
-      // night fell: Žofia comes in at the door to the two sleepy movers, and is sorry for them
+      if (under || !s.lost || !COMFORT || !K.has(COMFORT, 'act')) return;
+      // night fell: Žofia comes in at the door to the two sleepy movers, and is sorry for them (nobody, in the cellar)
       const u = s.t - s.lostAt, e = clamp(u / 0.3, 0, 1);
-      K.figure('zofia', 176 + (142 - 176) * e, DOORY, u < 0.3 ? 'run' : u < 1.3 ? 'act' : 'stand', u, u < 0.3, SIZE);
+      K.figure(COMFORT, 176 + (142 - 176) * e, DOORY, u < 0.3 ? 'run' : u < 1.3 ? 'act' : 'stand', u, u < 0.3, SIZE);
     }
 
     return {
@@ -7949,7 +8461,7 @@
       peek: () => ({ t: s.t, over: s.over, holding: s.hold ? s.hold.id : null, next: next(), kids: [my, their].map((a) => ({ w: a.w, x: Math.round(a.x), y: Math.round(a.y), face: a.face, act: a.act && a.act.name, pose: a.look && a.look.pose })), pieces: P.map((p, id) => {
         const v = V[id], [, h] = FLAT.size(p.k, placed(id));
         return { id, k: p.k, done: placed(id), by: q(id).by, heavy: heavy(id), hands: hands(id), lifted: lifted(id), face: p.face, f: v.f, ready: ready(id), parked: parked(id), at: { x: Math.round(v.x), y: Math.round(v.y - h * v.k / 2) }, to: { x: p.x, y: p.y - CARRY } };
-      }) }),
+      }), ...(LIGHT ? { dark: darkNow(), light: { x: LIGHT.at[0], y: LIGHT.at[1], till: lightTill() }, wrong: WRONG, order: F.list ? F.list[who === 'ken' && mateHere() ? 'ken' : 'kel'] : null, freed: !!s.finale } : {}) }),
       sync(n) {
         live = n;
         if (n.paused && s.hold) { V[s.hold.id].back = true; s.hold = null; }           // a pause lets go of what is held (the room does too)
@@ -7975,7 +8487,7 @@
         paint();
       },
       fx(m) {
-        if (m.k === 'act' && ['turn', 'pat', 'huh', 'tug', 'shrug', 'park', 'point'].includes(m.a) && !s.over && (m.a === 'huh' || P[m.id | 0])) {   // what the partner's hero does
+        if (m.k === 'act' && ['turn', 'pat', 'huh', 'tug', 'shrug', 'park', 'point', 'switch'].includes(m.a) && !s.over && (m.a === 'huh' || P[m.id | 0])) {   // what the partner's hero does
           if (m.a === 'point' && their.act && their.act.name === 'grab') { their.act.then = m.id | 0; return; }
           return act(their, m.a, { id: m.id | 0, side: m.side === -1 ? -1 : 1, tx: +m.tx || 0 });
         }
@@ -7987,25 +8499,27 @@
       over(won) {
         s.over = true; s.lost = !won; s.hold = null; paint();
         if (!won) { s.lostAt = s.t; act(my, 'night'); act(their, 'night'); }                                    // to the door, sleepy
-        if (!won) return view.end(false, 'Setmělo se.', mateHere() ? 'Zkuste to znovu.' : 'Zkus to znovu.');   // alone: to one child
-        s.finale = Math.max(0.01, s.t); cheer('Nastěhováno!'); beep(1047, 1319, 1568);
-        setTimeout(() => { if (view.hud.isConnected) view.end(true, 'Nastěhováno!', 'Všechno je na svém místě.'); }, 2900);   // first the lights and the visitors
+        if (!won) return view.end(false, SAY.lost, mateHere() ? 'Zkuste to znovu.' : 'Zkus to znovu.');   // alone: to one child
+        s.finale = Math.max(0.01, s.t); cheer(SAY.won[0]); beep(1047, 1319, 1568);
+        setTimeout(() => { if (view.hud.isConnected) view.end(true, SAY.won[0], SAY.won[1]); }, RESCUE ? 3600 : 2900);   // first the lights and the visitors (or the door opening)
       },
       down(x, y, finger) {
         if (s.over || y < 22) return;
+        if (LIGHT && Math.abs(x - LIGHT.at[0]) <= 12 && Math.abs(y - LIGHT.at[1]) <= 14) return press();   // the light switch (a second finger may press it too)
         if (s.hold) { const o = pick(x, y); if (o !== null && o !== s.hold.id && !placed(o)) V[o].at.shake = s.t; return; }   // one piece at a time: a second finger (or a palm) only nudges another
         const id = pick(x, y);
         if (id === null) { s.rings.push({ x, y, at: s.t }); s.quiet = 99; acts('huh', { tx: Math.round(x) }); return beep(330); }   // nothing there: a ripple, and the hand shows what to do
         const v = V[id];
         if (placed(id)) { v.at.thud = s.t; acts('pat', { id, side: Math.sign(my.x - P[id].x) || 1 }); return beep(784, 988); }   // in already: it bobs
         if (s.t < 0) { v.at.shake = s.t; beep(180); acts('huh', { tx: Math.round(v.x) }); return say('Ještě chvilku…'); }
+        if (darkNow()) { v.at.shake = s.t; s.switchAt = s.t; beep(180); acts('huh', { tx: LIGHT.at[0] }); return say(SAY.dark); }   // in the dark nothing new is taken up
         if (theirs(id) && !waiting(id)) { v.at.shake = s.t; beep(180); acts('tug', { id, side: Math.sign(v.x - their.x) || 1 }); return say(`To nese ${heroName(q(id).by)}.`); }
         const join = waiting(id);
         s.hold = { id, finger, fx: x, fy: y, sx: x, sy: y, ox: v.x - x, oy: v.y - y, at: s.t, moved: false, parked: parked(id), still: s.t, lx: x, ly: y, ok: false };
         if (heavy(id)) say(join ? 'Hej rup! Neste to spolu.' : `Je to těžké. ${heroName(mate())}, chyť to z druhé strany!`);
         v.at.grab = s.t; v.back = false; s.quiet = 0; beep(523, 698);
         Net.send({ type: 'ev', e: 'grab', id }); s.keepAt = s.t;
-        act(my, 'grab', { id, side: s.hold.parked && P[id].k === 'bed' ? -v.f : join ? -(their.side || 1) : Math.sign(my.x - v.x) || 1, then: ready(id) ? undefined : P[id].after });   // the hero dashes to it and grips it (the waiting bed: at its foot)
+        act(my, 'grab', { id, side: s.hold.parked && P[id].k === WRONG ? -v.f : join ? -(their.side || 1) : Math.sign(my.x - v.x) || 1, then: ready(id) ? undefined : P[id].after });   // the hero dashes to it and grips it (the waiting bed: at its foot)
         if (!ready(id)) { pulse(P[id].after); say(`Nejdřív ${NAME[P[P[id].after].k] || 'to druhé'}!`); if (mateHere()) Net.send({ type: 'fx', k: 'act', a: 'point', id: P[id].after }); }   // the rug first: its place lights up
       },
       move(x, y, dx, finger) {
@@ -8063,8 +8577,13 @@
         }
         if (!s.over && s.t > 0) {
           const left = live.seconds - s.t;
-          if (u > 0.6 && !s.dusk) { s.dusk = true; s.duskAt = s.t; say('Stmívá se!'); beep(440, 330); }
+          if (u > 0.6 && !s.dusk) { s.dusk = true; s.duskAt = s.t; say(forUs(SAY.dusk)); beep(440, 330); }
           if (left <= 10 && Math.ceil(left) !== s.tick) { s.tick = Math.ceil(left); beep(988); }                   // the last ten seconds tick away
+        }
+        if (LIGHT && !s.over) {                                                                                         // the cellar's light goes out: a click, and (twice) a word
+          const d = darkNow();
+          if (d && !s.dark) { s.dark = true; beep(330, 220); if (++s.outs <= 2) say(SAY.out[mateHere() ? 0 : 1]); }
+          else if (!d && s.dark) { s.dark = false; litTip(); }
         }
         if (s.finale) s.lit = clamp((s.t - s.finale) / 0.6, 0, 1);
         s.dust = s.dust.filter((d) => s.t - d.at < 0.6); for (const d of s.dust) { d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 60 * dt; d.vx *= 1 - dt * 3; }
@@ -8075,19 +8594,19 @@
       },
       draw() {
         const img = K.picture(sc.bg); if (!img) return K.background(sc.bg);
-        if (!glass) glass = readGlass(img);
-        const u = s.lost ? 1 : clamp(s.t / live.seconds, 0, 1), ev = evening(u), t = s.t;
+        if (EVENING && !glass) glass = readGlass(img);
+        const u = s.lost ? 1 : clamp(s.t / live.seconds, 0, 1), ev = EVENING ? evening(u) : null, t = s.t;
         ctx.drawImage(img, 0, 0);
-        sky(ev);
+        if (EVENING) sky(ev); else cellar(t);
         // what stands in the rooms, from the back to the front, the rug under everything; the dark comes over them
         const inRoom = [...P.keys()].filter((id) => placed(id)).sort((a, b) => FLAT.order(P[a], P[b]));
         for (const id of inRoom) piece(id);
-        dim(u, ev);
-        sunAndStars(u);
+        if (EVENING) { dim(u, ev); sunAndStars(u); }
+        wave(t);
         // where things go: the place for the piece in hand lit up (or the rug's, if that has to go first), and the hint's
         const hold = s.hold ? s.hold.id : -1, hv = hold >= 0 ? V[hold] : null;
         const near = hold >= 0 && ready(hold) && close(s.hold);                                      // judged by the finger, as letting go is
-        const tip = !s.over && hold < 0 ? next() : undefined, showHint = tip !== undefined && s.t > 0.3 && (s.quiet > 5 || done() === 0);
+        const tip = !s.over && hold < 0 ? next() : undefined, showHint = tip !== undefined && !darkNow() && s.t > 0.3 && (s.quiet > 5 || done() === 0);   // in the dark the hand shows the switch
         const pulsing = s.t - s.pulse.at < 1.6 ? s.pulse.id : -1;
         for (let id = 0; id < N; id++) {
           if (placed(id) || parked(id) || s.over) continue;
@@ -8097,13 +8616,10 @@
         }
         // left standing at their place the wrong way round: they wait for a tap
         for (let id = 0; id < N; id++) if (parked(id)) { piece(id); if (!s.over) turnBadge(P[id].x + 8, P[id].y - P[id].size * FLAT.size(P[id].k, true)[1]); }
-        // the heap: a moving blanket with two boxes, and what is still on it
-        if (done() < N && !s.finale) {
-          rect(3, 263, 186, 21, '#4C5772'); rect(3, 263, 186, 1, '#76829F'); rect(3, 283, 186, 1, '#3A4258');
-          for (let x = 6; x < 188; x += 7) for (let y = 266; y < 282; y += 5) rect(x + ((y / 5) % 2 ? 3 : 0), y, 2, 1, '#5E6B8C');
-          if (K.has('kerb', 'box')) { K.figure('kerb', 46, 273, 'box', 0, false, 0.3); K.figure('kerb', 148, 274, 'box', 0, true, 0.28); }
-        }
+        // the heap: a moving blanket with two boxes (the cellar: an old canvas sheet), and what is still on it
+        if (done() < N && !s.finale) FLAT.blanket(F);
         for (let id = 0; id < N; id++) if (!placed(id) && !parked(id) && !mine(id) && !theirs(id)) piece(id);
+        if (LIGHT) darkness(t);                                                                     // the light out: dark over all but the two of them
         if (!s.finale) drawHeroes(true);                                                            // the two of them: under what they lift,
         for (let id = 0; id < N; id++) if (theirs(id)) piece(id);
         if (hold >= 0) piece(hold);
@@ -8112,7 +8628,7 @@
         for (const d of s.dust) { const a = 1 - (t - d.at) / 0.6; rect(d.x, d.y, 2, 2, `rgba(233,220,194,${a})`); }
         for (const r of s.rings) { const e = (t - r.at) / 0.4, rad = 2 + e * 7; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; rect(r.x + Math.cos(a) * rad, r.y + Math.sin(a) * rad, 1, 1, `rgba(255,248,231,${1 - e})`); } }
         if (showHint) hint(tip);
-        if (s.finale) visitors();
+        if (s.finale) (RESCUE ? freed() : visitors());
       },
     };
 
@@ -8130,6 +8646,37 @@
     // At the end Sami and Žofia come in at the door and are thrilled; the two of them cheer at the front. The visitors
     // stop just inside the door, clear of the armchair, and jump for joy: up in the air with their arms high, a rest on
     // the floor between the jumps.
+    // In the cellar, at the end the light turns warm, the door swings open and the one shut in walks out (`rescue`),
+    // holding what she found, until it flies into the bag (the thing's `after`); she is glad, and the two cheer at the front.
+    function cookbook(x, y) {                             // the thing in her hands: its picture, or a little red-and-white checked book
+      const id = sc.thing && sc.thing.id, sp = K.sprites.loot;
+      if (id && sp && sp.sizes && sp.sizes[id]) return thingAt(id, x, y, 10);
+      x = Math.round(x); y = Math.round(y); rect(x - 5, y - 4, 10, 8, '#7E1A22');
+      for (let j = 0; j < 6; j++) for (let i = 0; i < 8; i++) if ((i >> 1) % 2 === (j >> 1) % 2) rect(x - 4 + i, y - 3 + j, 1, 1, '#FFF8E7');
+      rect(x - 4, y + 3, 8, 1, '#E8DCC0');
+    }
+    function freed() {
+      const FREE = [152, 266];                            // where she stops, in front of her door
+      const u = s.t - s.finale, [x0, y0, x1, y1] = F.door, o = clamp(u / 0.3, 0, 1), gw = Math.round((x1 - x0 - 2) * o);
+      rect(x0 + 1, y0 + 1, gw, y1 - y0 - 1, '#2B1F1A');                                               // the door swings open
+      const lw = Math.max(2, x1 - x0 - 2 - gw); rect(x0 + 1 + gw, y0 + 1, lw, y1 - y0 - 1, '#8A5A2B'); rect(x0 + 1 + gw, y0 + 1, 1, y1 - y0 - 1, '#6E4522');
+      const walk = clamp((u - 0.3) / 1.2, 0, 1), there = walk >= 1, e = 1 - (1 - walk) * (1 - walk), hx = (x0 + x1) / 2;
+      const x = hx + (FREE[0] - hx) * e, y = y1 + (FREE[1] - y1) * e, after = ((sc.thing && sc.thing.after) || 1400) / 1000;
+      if (u > 0.3 && K.sprites[RESCUE]) {
+        const hop = u > after + 0.6 ? Math.round(Math.max(0, Math.sin(u * 6)) * 6) : there ? 0 : Math.round(Math.abs(Math.sin(u * 9)));
+        // her sheet faces right: turned round while she runs left out of the door, and once there, to the kids on the left
+        const flip = there ? x > 40 : FREE[0] < hx;
+        K.figure(RESCUE, x, y - hop, !there ? 'run' : u < after + 0.6 ? 'stand' : hop > 2 ? 'joy' : 'cheer', u * 0.8, flip, 0.4);   // out through the door, then turned to the kids
+        if (u < after) {                                                                                // the thing in her hands, until it flies into the bag:
+          const bx = x + (there ? -7 : -4), by = y - 22, fr = (sc.thing && sc.thing.from) || [bx, by];   // just before, she holds it up
+          const k = clamp((u - after + 0.4) / 0.3, 0, 1);                                               // where its flight starts (`from`)
+          cookbook(bx + (fr[0] - bx) * k, by + (fr[1] - by) * k);
+        }
+      }
+      if (u > 1.5 && !s.freeSaid && SAY.free) { s.freeSaid = true; say(forUs(SAY.free)); }
+      const kids = mateHere() ? [who, mate()] : [who];
+      kids.forEach((w, i) => { const hop = Math.round(Math.abs(Math.sin(u * 6 + i * 2)) * 6); K.hero(w, 40 + i * 30, 279 - hop, 'cheer', u, i === 1); });
+    }
     function visitors() {
       const u = s.t - s.finale, walk = clamp((u - 0.3) / 1.1, 0, 1), there = walk >= 1, e = 1 - (1 - walk) * (1 - walk);   // they slow down as they arrive
       (sc.cast || []).forEach((id, i) => {

@@ -1932,5 +1932,82 @@ window.SPRITES = {
       "n": 5,
       "scale": 0.36
     }
+  },
+  "cellar": {
+    "file": "cellar.png",
+    "w": 88,
+    "h": 112,
+    "scale": 0.5,
+    "fps": 1,
+    "poses": {
+      "skrin": [
+        0
+      ],
+      "regal": [
+        1
+      ],
+      "zavareniny": [
+        2
+      ],
+      "jablka": [
+        3
+      ],
+      "kolo": [
+        4
+      ],
+      "lyze": [
+        5
+      ],
+      "sane": [
+        6
+      ],
+      "brambory": [
+        7
+      ],
+      "kun": [
+        8
+      ],
+      "stand": [
+        0
+      ]
+    },
+    "sizes": {
+      "skrin": [
+        60,
+        112
+      ],
+      "regal": [
+        72,
+        104
+      ],
+      "zavareniny": [
+        60,
+        23
+      ],
+      "jablka": [
+        56,
+        24
+      ],
+      "kolo": [
+        86,
+        55
+      ],
+      "lyze": [
+        28,
+        108
+      ],
+      "sane": [
+        60,
+        24
+      ],
+      "brambory": [
+        34,
+        39
+      ],
+      "kun": [
+        52,
+        44
+      ]
+    }
   }
 };

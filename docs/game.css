@@ -9,8 +9,8 @@
   color-scheme:dark;
 }
 /* The font is Pixelify Sans with C, c and Z drawn again so they cannot be read as O, o and 2 (tools/font.py), under its own name. */
-@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Regular.woff2?v=6a6eac5ad9) format('woff2');font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Bold.woff2?v=6a6eac5ad9) format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Regular.woff2?v=8ef265d75e) format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Bold.woff2?v=8ef265d75e) format('woff2');font-weight:700;font-style:normal;font-display:swap}
 *{box-sizing:border-box}
 /* The page never scrolls or bounces, not even on an iPhone: it is pinned to the window, and nothing in it reaches past. */
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
@@ -164,6 +164,7 @@ button{font:inherit;color:inherit}
 .quit{position:absolute;top:0;left:0;width:2.75em;height:2.75em;display:flex;align-items:center;justify-content:center;gap:.3em;padding:0;cursor:pointer;background:none;border:0}
 .quit i{display:block;width:.35em;height:1.1em;background:var(--yellow)}
 .card.pause{z-index:2}
+.card.pause .btn.red{font-size:.8em}                                /* Zpět na mapu: small, under Hrát dál */
 .card .two{display:flex;gap:.75em}
 .key.ready{background:#7CE07C;animation:nudge2 .5s steps(2,jump-none) infinite}
 @keyframes nudge2{50%{background:var(--yellow)}}
@@ -221,6 +222,11 @@ button{font:inherit;color:inherit}
   clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
 .sky i.moon{background:var(--paper)}
 .sky.late i{animation:blink .5s steps(2,jump-none) infinite}
+/* Sklep: the vánočka baking upstairs instead of the sun going down (dough, golden, brown, burnt); the marker a little
+   loaf that turns dark brown when it is nearly burnt. */
+.sky.oven{background:linear-gradient(90deg,#F3E6C8 0 30%,#F2C46D 50%,#C9772F 75%,#4A2A16 95%)}
+.sky.oven i{background:#E9A94B;clip-path:polygon(10% 35%,30% 10%,70% 10%,90% 35%,100% 70%,90% 90%,10% 90%,0 70%)}
+.sky.oven i.moon{background:#5A2E14}
 /* Pexeso: the pairs found, and the wrong guesses as boxes filling with red crosses (the empty ones are what is left,
    blinking when only two are). A partner's "Tady!" over a card. Praise floats over the cards without catching taps. */
 .dvojice{position:relative;display:inline-block;width:.6em;height:.8em;margin:0 .6em 0 .1em;vertical-align:-.05em;background:var(--paper);border:.125em solid var(--green)}
