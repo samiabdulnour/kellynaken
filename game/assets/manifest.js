@@ -10,6 +10,8 @@ window.ASSETS = {
     "australia-sydney",
     "bondi-walk",
     "czech-map",
+    "maruska-flat",
+    "monika-flat",
     "ostrov-map",
     "praha-door",
     "praha-home",
