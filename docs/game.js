@@ -17,6 +17,7 @@
     const base = location.protocol === 'file:' || /github\.io$/.test(location.hostname) ? WORLD.server : '';
     if (!save.id) { save.id = Math.random().toString(36).slice(2, 10); write(); }      // this device, so it can take its seat again
     let who = null, state = null, off = null, es = null, room = null, again = 0, ticker = 0;
+    let heardAt = 0, tries = 0;                                          // when the stream last said anything (a ping too); errors since
     const hear = { state() {}, fx() {}, taken() {} };
     // A newer game went live while this page was open (the server says which build it serves, when it serves the page
     // too): load it, at once if the room is somewhere this page does not know (a place added since), otherwise as soon
@@ -41,13 +42,21 @@
     }
     function leave() { clearTimeout(again); if (es) es.close(); es = null; room = null; who = null; state = null; off = null; }
     // The stream to the server. If it breaks (a tunnel, a sleeping server) it is opened afresh, bringing along what this
-    // device remembers, so a server that has just woken up with an empty memory is told how far they had got.
+    // device remembers, so a server that has just woken up with an empty memory is told how far they had got. The first
+    // try comes at once (300 ms), later ones every 1.5 s.
     function listen() {
       const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}) };
       es = new EventSource(`${base}/api/stream?who=${who}&id=${save.id}&save=${encodeURIComponent(JSON.stringify(mine))}`);
-      es.onmessage = (e) => { let m = null; try { m = JSON.parse(e.data); } catch (err) {} if (m) take(m); };
-      es.onerror = () => { if (!es) return; es.close(); es = null; if (who) again = setTimeout(listen, 1500); };
+      heardAt = Date.now();
+      es.onmessage = (e) => { heardAt = Date.now(); tries = 0; let m = null; try { m = JSON.parse(e.data); } catch (err) {} if (m) take(m); };
+      es.addEventListener('ping', () => { heardAt = Date.now(); tries = 0; });
+      es.onerror = () => { if (!es) return; es.close(); es = null; if (who) again = setTimeout(listen, tries++ ? 1500 : 300); };
     }
+    // A stream can go quiet without breaking (a phone changing cells, a sleeping tab): the server says something at least
+    // every 10 s, so 20 s of nothing means it is gone. It is opened afresh (the same device takes back its own seat).
+    function reopen() { clearTimeout(again); if (es) es.close(); es = null; listen(); }
+    setInterval(() => { if (es && who && !room && Date.now() - heardAt > 20000) reopen(); }, 2000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && who && !room && !solo && Date.now() - heardAt > 5000) reopen(); });
     function join(w) {
       leave(); who = w;
       const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}) };
@@ -59,9 +68,16 @@
       listen();
     }
     setInterval(() => { if (es) fetch(`${base}/api/ping`).catch(() => {}); }, 240000);        // the free server dozes off unless somebody knocks now and then
+    // Every message is a request of its own, and on a slow line they may arrive in any order or late. So each word to
+    // the other phone (fx) says which it is (`n`: counting up from when the page loaded, so on across a reload) and
+    // when it was sent (`w`, by the room's clock): the other phone keeps the newest and lets stale ones go.
+    let seq = Date.now();
     function send(m) {
       if (room) return room.act(who, m);
-      if (who) fetch(`${base}/api/act`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...m, who, key: save.id }) }).catch(() => {});      // `key` is this device; a message may carry an `id` of its own
+      if (!who) return;
+      if (m.type === 'fx') m = { ...m, n: ++seq, ...(off !== null ? { w: Math.round(Date.now() + off) } : {}) };
+      // `key` is this device; a message may carry an `id` of its own. The answer (or null) comes once it has got there.
+      return fetch(`${base}/api/act`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...m, who, key: save.id }) }).then((r) => r.json()).catch(() => null);
     }
     return { hear, join, leave, send, solo, now: () => Date.now() + (off || 0), get who() { return who; }, get state() { return state; } };
   })();
@@ -983,6 +999,10 @@
     const dims = (kind) => { if (kind === 'scrap') return SCRAP; const [sheet, k] = PIECE[kind], sz = art(sheet, kind) || [40, 40]; return { w: Math.round(sz[0] * k), h: Math.round(sz[1] * k), k, sheet }; };
     const named = (kind) => PIECE[kind][2];
     const taken = new Set(), seen = new Set(sn.got || []);    // taken: found on this phone (the room hears of it a moment later); seen: shown as found
+    // Coins, hearts, shells and the drumstick taken on this phone: gone here at once, even if the room's next state was
+    // sent before it heard (see owe).
+    const gotHere = new Set(); let pickedHere = false;
+    const has = (id) => gotHere.has(id) || live.got.includes(id), picked = () => pickedHere || !!live.picked;
     // The thing of this walk (its scene's `thing.path` [x, height]): lying on the way, walked or jumped into, into the bag.
     const TH = sc.thing && sc.thing.path ? sc.thing : null;
     let thingGot = TH ? haveThing(TH.id) : true;
@@ -998,6 +1018,12 @@
       born: {}, news: null, short: 0, holdTold: -99, grab: null, pull: null, tug: 0, mateX0: 0, inPlace: Object.fromEntries((sn.set || []).map((id) => [id, true])), word: 'Hoď', coachKey: null, coachAt: -9,
       steal: {}, dropped: {}, leave: {}, cried: {}, said: {}, wave0: null, waveSent: -9, warned: -1, rushed: -1, soaked: -1, wetAt: -99, mateWet: -99, noteFly: {}, openAt: 0, corked: false, endIn: 0 };
     let live = sn;
+    s.me.gx = s.me.x; s.me.gy = 0;                                                               // the last spot stood on safely (see move)
+    s.posOut = new Map();                                                                        // my positions on their way to the other phone (see update)
+    s.owe = new Map();                                                                           // knocked out or picked up here, not yet in the room's state (see owe)
+    s.heardAny = Date.now();                                                                     // the partner is given a moment to be heard from (see mateHeard)
+    // The page loaded afresh in the middle of the walk (a tab Safari dropped, a pull down): back where the hero was.
+    try { const k = JSON.parse(sessionStorage.getItem('kk-walk') || 'null'); if (k && k.k === sn.key + ':' + sn.seed && clock(sn) > 0 && Number.isFinite(k.x) && Number.isFinite(k.y)) standAt(k.x, k.y); } catch (e) { /* no storage */ }
     const found = (it) => taken.has(it.id) || live.got.includes(it.id);
     const missing = () => (NOTE ? scraps : pieces).filter((it) => !found(it));
     const view = LIST ? stage('<span class="lives"></span><span class="meter"><i></i></span>', mateHere() ? 'Najděte všechno ze seznamu!' : 'Najdi všechno ze seznamu!')
@@ -1013,10 +1039,11 @@
       { id: 'jump', label: 'Skok', big: true, press: () => { s.jumpKey = true; jump(); }, release: () => { s.jumpKey = false; cut(); } },
     ], 'walk');                                                                                  // big arrows: walking is most of the game here
     const out = (w) => !!(live.out && live.out[w]);
+    const floating = (w) => out(w) && !!(live.float && live.float[w]);                          // in a bubble of one's own, floating after the other (see lonely)
     const powered = () => !!sc.pickup && Net.now() < live.power;
-    const beaten = (id) => live.beaten.includes(id);
+    const beaten = (id) => live.beaten.includes(id) || s.popped.has(id);                     // the room says so, or it was seen knocked out here
     const paint = () => {
-      hearts(view.hud.firstElementChild, out(who) ? 0 : live.hp[who], live.max);
+      hearts(view.hud.firstElementChild, out(who) && !floating(who) ? 0 : live.hp[who], live.max);   // floating after the other: no heart was lost
       if (NOTE) paintNote();
       else if (!LIST) view.hud.children[1].textContent = `★ ${live.got.length}`;
       view.hud.querySelector('.meter i').style.width = clamp(s.me.x / L.goal, 0, 1) * 100 + '%';
@@ -1078,7 +1105,7 @@
     function blub() {                                                                          // in a bubble a press wobbles it (on both phones), and says who can help
       if (s.t - (s.wobble || -9) < 0.35) return;
       s.wobble = s.t; beep(330, 440); if (mateHere()) Net.send({ type: 'fx', k: 'wave' });
-      say(mateHere() && !out(mate()) ? `${heroName(mate())} pro tebe vyskočí.` : 'Došla srdíčka.');
+      say(floating(who) ? `Letíš ke ${DAT[mate()]}.` : mateHere() && !out(mate()) ? `${heroName(mate())} pro tebe vyskočí.` : 'Došla srdíčka.');
     }
     // Hoď: the hero winds up at once and lets go a moment later (see acting()). The puck or the bunny is on its way
     // from the press, as it always was, but shows only from the release on, leaving the hand (see the drawing of s.shots).
@@ -1156,9 +1183,22 @@
     function beat(p, how) {
       if (beaten(p.id)) return;
       live.beaten.push(p.id); s.popped.add(p.id);                                              // gone here at once; the room tells the other phone
-      Net.send({ type: 'ev', e: 'beat', id: p.id });
+      Net.send({ type: 'ev', e: 'beat', id: p.id }); owe('beat', p.id);
       s.pops.push({ x: p.x, y: p.y + 10, at: s.t, kind: kindOf(p.id), dir: p.dir || 1, away: p.x >= s.me.x ? 1 : -1, how });
       beep(how === 'stomp' ? 700 : 300, 900);
+    }
+    // A knock-out, a coin (heart, shell) or the drumstick taken here, until a state from the room has it (see sync): on
+    // a slow or broken line the word may be lost, so it is sent again after 1.5 s, up to 5 times (the room takes each
+    // only once). If the room never takes it, it is let go of here too: it comes back, as it is on the other phone.
+    function owe(e, id) { s.owe.set(e + ':' + id, { e, id, at: s.t, n: 0 }); }
+    const owed = (o, n) => (o.e === 'beat' ? (n.beaten || []).includes(o.id) : o.e === 'got' ? (n.got || []).includes(o.id) : !!n.picked);
+    function resend() {
+      if (s.over) return;
+      for (const [k, o] of s.owe) {
+        if (s.t - o.at < 1.5) continue;
+        if (o.n >= 5) { s.owe.delete(k); if (o.e === 'beat') s.popped.delete(o.id); else if (o.e === 'got') gotHere.delete(o.id); else pickedHere = false; continue; }
+        o.n++; o.at = s.t; Net.send(o.e === 'pick' ? { type: 'ev', e: 'pick' } : { type: 'ev', e: o.e, id: o.id });
+      }
     }
     function hurt(p) {
       const m = s.me; if (m.inv > 0 || out(who) || m.done || s.pull) return;
@@ -1168,7 +1208,7 @@
         m.push = (p && p.x > m.x ? -1 : 1) * 120; s.quake = s.t; s.washTo = undefined;
         const el = view.hud.firstElementChild; el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
       }
-      Net.send({ type: 'ev', e: 'hurt' }); Net.send({ type: 'fx', k: 'hurt' });
+      Net.send({ type: 'ev', e: 'hurt', x: Math.round(m.gx), y: Math.round(m.gy) }); Net.send({ type: 'fx', k: 'hurt' });   // where: a partner floating after me comes out here if that was my last heart
     }
     // The bubble someone out of hearts floats in: it trails behind the one still walking, and drifts over their head
     // when they stop, so that a little hop reaches it.
@@ -1176,9 +1216,11 @@
     function drift(dt) {
       const someone = out(who) ? who : mateHere() && out(mate()) ? mate() : null;
       if (!someone) { s.bub = null; return; }
-      const walker = someone === who ? s.mate : s.me, moving = someone === who ? WALKS.includes(s.mate.pose) : s.dir !== 0;
+      // moving: actually getting somewhere (pushing against a wall is standing), the same on both phones
+      const walker = someone === who ? s.mate : s.me, moving = someone === who ? WALKS.includes(s.mate.pose) : !!s.me.walking;
       const to = { x: walker.x - walker.face * (moving ? 22 : 0), y: walker.y + 62 };
-      if (!s.bub) s.bub = someone === who ? { x: s.me.x, y: s.me.y + 62 } : { x: s.mate.x, y: s.mate.y + 62 };
+      const lift = floating(someone) ? 20 : 62;                                                // a float's bubble starts round the hero, where its ring closed
+      if (!s.bub) s.bub = someone === who ? { x: s.me.x, y: s.me.y + lift } : { x: s.mate.x, y: s.mate.y + lift };
       s.bub.x += (to.x - s.bub.x) * Math.min(1, dt * 3); s.bub.y += (to.y - s.bub.y) * Math.min(1, dt * 3);
     }
     function move(dt) {
@@ -1194,7 +1236,9 @@
       const walk = (SOFT && s.t - m.hurt < 0.3) || s.t - s.wetAt < 0.5 || s.duck ? 0 : s.dir;  // forgiving: a knock (or a wave) stops you for a moment
       let pushed = m.x + (m.push || 0) * dt;
       if (m.push < 0 && s.washTo !== undefined) pushed = Math.max(pushed, Math.min(m.x, s.washTo));   // a wave washes you back only as far as is safe
-      if (m.on && m.ground) pushed += s.mate.x - s.mateX0;                                     // standing on the partner's head: carried along
+      // standing on the partner's head: carried along, back to where one stands on it, never faster than 2.5 times
+      // walking (a jolt of their picture is caught up with; a leap, from a late word or a stall, is not: one falls off)
+      if (m.on && m.ground) { const lim = SPEED * 2.5 * dt + 0.5; pushed += clamp(s.mate.x + (m.perch ?? m.x - s.mate.x) - m.x, -lim, lim); }
       let nx = pushed + walk * (load ? (load.side ? HAUL2 : HAUL1) : SPEED) * dt;
       if (m.push) { m.push *= Math.pow(0.02, dt); if (Math.abs(m.push) < 4) { m.push = 0; s.washTo = undefined; } }   // a knock back, dying away
       if (load && load.side) {                                                                 // one end each: no further from the other's hands than the thing allows
@@ -1203,18 +1247,18 @@
         if (nx < end - SLACK && nx < m.x) nx = Math.min(m.x, end - SLACK);
         s.tug = walk && Math.abs(free - nx) > 0.01 ? s.tug + dt : 0;                             // pulling, and the other does not come along
       } else s.tug = 0;
-      const go = m.push ? Math.sign(nx - m.x) : walk, want = nx;
+      const want = nx;
       if (s.dir) m.face = s.dir;
-      for (const b of solids()) {
-        if (nx + HALF > b.x && nx - HALF < b.x + b.w && b.h > m.y + (m.ground ? STEP : 0.5)) nx = go > 0 ? Math.min(nx, b.x - HALF) : Math.max(nx, b.x + b.w + HALF);
-      }
+      nx = sideways(m, nx, dt);
       if (SOFT) {                                                                                // pushing against something too tall to step up: the Skok button nudges
         s.stuck = s.dir && m.ground && Math.abs(nx - want) > 0.01 ? s.stuck + dt : 0;
         if ((s.stuck > 0.35) !== !!s.nudged) { s.nudged = s.stuck > 0.35; keys.mark('jump', s.nudged); }
       }
       s.teeter = false;                                                                          // up on a high wall, the partner waiting below: stop at its edge, a hand down
-      // (and for a moment after heaving them up, so a finger still on the arrow does not walk off the edge after them)
-      if (m.ground && !m.on && walk && !load && nx !== m.x && (waitsBelow(walk) || (s.t - (s.heaveAt || -9) < 1.5 && onWall())) && floorAt(nx + walk * 8, m.y).f < m.y - 30) { nx = m.x; s.teeter = true; }
+      // (and after the hand has gone in, while the arrow that held it out is still held: a finger still on it does not
+      // walk off the edge after the partner was pulled up, however late their word that they were comes)
+      const keep = (s.keepEdge && walk === s.keepEdge) || s.t - (s.heaveAt || -9) < 1.5;
+      if (m.ground && !m.on && walk && !load && nx !== m.x && (waitsBelow(walk) || (keep && onWall())) && floorAt(nx + walk * 8, m.y).f < m.y - 30) { nx = m.x; s.teeter = true; }
       if (LIST && nx > L.goal - 26 && missing().length) { nx = L.goal - 26; if (s.dir > 0) knock(); }   // the door (at the goal) stays shut until the list is complete
       if (NOTE && nx > L.goal - 12 && missing().length) { nx = L.goal - 12; if (s.dir > 0) knock(); }   // and the bottle until the message is
       m.x = clamp(nx, 8, LEN - 8);
@@ -1246,6 +1290,48 @@
         }
       }
       if (m.ground) m.left = s.t;
+      m.perch = !m.on ? null : m.perch == null || walk ? m.x - s.mate.x : m.perch;                // where on the head one stands (walking on it moves that)
+      if (m.ground && !m.on && !inWater(m.x, m.y) && !blocks(m.x, m.y, true)) { m.gx = m.x; m.gy = m.y; }   // a safe spot: on one's own feet, dry, in nothing
+    }
+    const inWater = (x, y) => y <= 2 && STREAMS.some((q) => x > q.x0 && x < q.x1);
+    // What one could stand on at x, not above y + STEP: the blocks (and what has been put in place) and the ledges; never a head.
+    function standFloor(x, y) {
+      let f = 0;
+      for (const b of solids()) if (x + HALF - 2 > b.x && x - (HALF - 2) < b.x + b.w && b.h <= y + STEP && b.h > f) f = b.h;
+      for (const e of LEDGES) if (x + 4 > e.x && x - 4 < e.x + e.w && e.h <= y + 0.5 && e.h > f) f = e.h;
+      return f;
+    }
+    // Put the hero on their feet at x, on what is there at about height y: never inside a block (the nearest free spot
+    // instead), never in the water (its nearer bank). For being let out of the bubble, pulled up, or coming back to a walk.
+    function standAt(x, y) {
+      const m = s.me, ok = (q) => q > 8 && q < LEN - 8 && !blocks(q, standFloor(q, y + 1), true);
+      x = clamp(x, 8, LEN - 8);
+      if (!ok(x)) for (let k = 1; k < LEN; k++) { const q = [x - k, x + k].find(ok); if (q !== undefined) { x = q; break; } }
+      let f = standFloor(x, y + 1);
+      const st = f <= 2 && STREAMS.find((q) => x > q.x0 && x < q.x1);
+      if (st) { x = x - st.x0 < st.x1 - x ? st.x0 - 9 : st.x1 + 9; f = standFloor(x, y + 1); }
+      Object.assign(m, { x, y: f, vy: 0, ground: true, on: false, push: 0, gx: x, gy: f });
+    }
+    // In the way of a hero at x (at height y, on their feet or not): a block too tall to step onto.
+    function blocks(x, y, g) { return solids().some((b) => x + HALF > b.x && x - HALF < b.x + b.w && b.h > y + (g ? STEP : 0.5)); }
+    // Moved sideways from m.x to nx, by whatever moved them (walking, a knock back, a wave, the partner's head under
+    // them): from a free spot a hero stops at the first thing in the way, on the side they came from, however far
+    // they were moved. One who is inside something (it appeared under them: the ladder's rungs) is eased out to the
+    // nearest free spot at their height, a few pixels a frame. Nobody is ever thrown through or over a wall.
+    function sideways(m, nx, dt) {
+      const x0 = m.x, y = m.y, g = m.ground, tall = (b) => b.h > y + (g ? STEP : 0.5);
+      if (!blocks(x0, y, g)) {
+        const d = Math.sign(nx - x0);
+        for (const b of solids()) if (tall(b)) {
+          if (d > 0 && b.x >= x0 + HALF - 0.01 && b.x < nx + HALF) nx = Math.min(nx, b.x - HALF);
+          if (d < 0 && b.x + b.w <= x0 - HALF + 0.01 && b.x + b.w > nx - HALF) nx = Math.max(nx, b.x + b.w + HALF);
+        }
+        return blocks(nx, y, g) ? x0 : nx;
+      }
+      for (let k = 1; k < LEN; k++) for (const x of [x0 - k, x0 + k]) {
+        if (x > 8 && x < LEN - 8 && !blocks(x, y, g)) return x0 + Math.sign(x - x0) * Math.min(k, Math.max(1, 240 * dt));
+      }
+      return x0;
     }
     // At the goal (or once it is won) nobody walks any more, but one who got there in the middle of a jump still comes
     // down onto whatever is under them.
@@ -1357,15 +1443,15 @@
       }
       for (const it of L.items) {
         if (pieces.includes(it) || it.kind === 'scrap') continue;
-        if (it.kind === 'pickup' ? live.picked || !sc.pickup : live.got.includes(it.id)) continue;
+        if (it.kind === 'pickup' ? picked() || !sc.pickup : has(it.id)) continue;
         if (Math.abs(it.x - m.x) < 10 && it.h + 6 > m.y && it.h - 6 < m.y + TALL) {
           if (it.kind === 'pickup') {                                                          // the drumstick: held up high for a moment
-            live.picked = true; Net.send({ type: 'ev', e: 'pick' }); beep(660, 880, 1100);
+            live.picked = true; pickedHere = true; Net.send({ type: 'ev', e: 'pick' }); owe('pick', ''); beep(660, 880, 1100);
             m.act = { name: 'pick', at: s.t }; tell('pick'); s.pops.push({ x: it.x, y: it.h + 14, at: s.t, got: 'pickup' }); continue;
           }
           const coin = it.kind === 'coin' || it.kind === 'shell';
           if (it.kind === 'shell') { tell('grab', { id: it.id }); hold(m, it, 'grab'); }        // a shell is picked up (and put away)
-          live.got.push(it.id); Net.send({ type: 'ev', e: 'got', id: it.id }); beep(coin ? 990 : 660, coin ? 1320 : 990);
+          live.got.push(it.id); gotHere.add(it.id); Net.send({ type: 'ev', e: 'got', id: it.id }); owe('got', it.id); beep(coin ? 990 : 660, coin ? 1320 : 990);
           if (it.kind === 'heart') say(live.hp[who] < live.max ? 'Srdíčko navíc!' : 'Srdíčko! (Už máš všechna.)');
           if (it.kind !== 'shell') s.pops.push({ x: it.x, y: it.h + 14, at: s.t, got: it.kind });
         }
@@ -1373,9 +1459,17 @@
       // the partner floating in a bubble: jump into it to let them out
       const b = mateHere() && out(mate()) && t() - s.freed > 1 ? bubbleAt() : null;
       if (b && !m.ground && Math.abs(b.x - m.x) < 14 && m.y + TALL + 4 > b.y - 12) {
-        s.freed = t(); Net.send({ type: 'ev', e: 'revive' }); beep(523, 659, 784, 1047);
-        if (SOFT) { m.inv = Math.max(m.inv, 1.2); cheer(mate() === 'kel' ? 'Volná!' : 'Volný!'); }                             // forgiving: the one who helped is safe a moment too
+        revive();
       }
+    }
+    // Letting the partner out of the bubble: the room hears where this hero took off from (on their feet, safely),
+    // and the partner comes out there, on both phones the same: a step behind this hero (or in front), where the floor
+    // is just as high and nothing is in the way, so the two stand side by side, not one inside the other.
+    function revive() {
+      const m = s.me, side = (q) => q > 8 && q < LEN - 8 && standFloor(q, m.gy + 1) === m.gy && !blocks(q, m.gy, true) && !inWater(q, m.gy);
+      const x = [m.gx - m.face * 10, m.gx + m.face * 10].find(side) ?? m.gx;
+      s.freed = t(); s.popNear = 0; Net.send({ type: 'ev', e: 'revive', x: Math.round(x), y: Math.round(m.gy) }); beep(523, 659, 784, 1047);
+      if (SOFT) { m.inv = Math.max(m.inv, 1.2); cheer(mate() === 'kel' ? 'Volná!' : 'Volný!'); }                             // forgiving: the one who helped is safe a moment too
     }
     // ---- the heavy things, as this phone sees them ----
     const isSet = (h) => ((live && live.set) || []).includes(h.id);
@@ -1437,8 +1531,9 @@
     function caught() {
       const m = s.me, b = s.mate;
       if (s.pull || m.ground || !mateHere() || b.pose !== 'reach' || !b.hand || out(who)) return;
+      if (mateAge() > 1.5) return;                                                                // an old word: the hand may not be there any more
       const hy = b.hand.y; if (Math.abs(m.x - b.hand.x) > 14 || m.y + TALL + 4 < hy || m.y > hy - 6) return;
-      s.pull = { at: s.t, x0: m.x, y0: m.y, x1: b.x - b.hand.d * 3, y1: b.y };
+      s.pull = { at: s.t, x0: m.x, y0: m.y, x1: b.hand.x - b.hand.d * 6, y1: b.hand.y + 3 };   // up to where the hand is, just inside the edge
       m.vy = 0; m.inv = Math.max(m.inv, 0.8); beep(523, 784); tell('pulled'); b.act = { name: 'haul', at: s.t };
       if (mateHere()) Net.send({ type: 'fx', k: 'heave' });                                      // on their phone, they heave
     }
@@ -1446,14 +1541,14 @@
       const m = s.me, q = s.pull, u = clamp((s.t - q.at) / 0.42, 0, 1), e = 1 - Math.pow(1 - u, 2);
       m.x = q.x0 + (q.x1 - q.x0) * e; m.y = q.y0 + (q.y1 - q.y0) * e + Math.sin(u * Math.PI) * 8; m.walking = false;
       if (u < 1) return;
-      s.pull = null; m.y = floorAt(m.x, q.y1 + 1).f; m.vy = 0; m.ground = true; m.on = false; landed(m); cheer('Hop!');
+      s.pull = null; standAt(q.x1, q.y1); landed(m); cheer('Hop!');
     }
     // ---- water across the way: stepped into, it splashes and washes you back to the bank ----
     function wade() {
       const m = s.me;
       for (const st of STREAMS) {
         if (m.y > 2 || m.x < st.x0 + 3 || m.x > st.x1 - 3 || !m.ground) continue;
-        const back = m.x - st.x0 < st.x1 - m.x || s.dir > 0 ? st.x0 - 9 : st.x1 + 9;
+        const back = m.gx < (st.x0 + st.x1) / 2 ? st.x0 - 9 : st.x1 + 9;                        // back to the bank they came from
         s.pops.push({ x: m.x, y: 2, at: s.t, splash: true }); beep(260, 140);               // no heart lost: only wet, and back on the bank
         if (carrying()) putDown(); else if (s.grab) letGoEnd();
         m.x = back; m.y = topAt(back, HALF - 2); m.vy = 0; m.ground = true; m.push = 0; s.wetAt = s.t; if (mateHere()) Net.send({ type: 'fx', k: 'wet' });
@@ -1464,8 +1559,10 @@
     // Every frame: the hand held out (or not), the end held (sent again in case the word was lost), the heavy thing
     // carried to its place, the button's word, and the advice.
     function together() {
-      const m = s.me, c = carrying();
-      m.reach = out(who) ? null : handOut(); if (m.reach) m.face = m.reach.dir;
+      const m = s.me, c = carrying(), r = out(who) ? null : handOut();
+      if (m.reach && !r && s.dir === m.reach.dir) s.keepEdge = s.dir;                           // the hand goes in, the arrow to the edge still held
+      if (s.dir !== s.keepEdge) s.keepEdge = 0;                                                   // let go of (or turned): free to walk off again
+      m.reach = r; if (m.reach) m.face = m.reach.dir;
       if (s.grab && !c && (!live.hold || !live.hold[who] || live.hold[who].id !== s.grab.id) && s.t - s.grab.sent > 1.2 && !live.carry) { s.grab.sent = s.t; Net.send({ type: 'ev', e: 'grab', id: s.grab.id, side: s.grab.side }); }
       if (s.grab && live.carry && !c) s.grab = null;                                           // put down, or in place (by either)
       if (c && Math.abs(heavyX(c.h) - c.h.to) <= 10 && s.t - (s.setSent || -9) > 1) { s.setSent = s.t; Net.send({ type: 'ev', e: 'set', id: c.h.id, x: Math.round(heavyX(c.h)) }); }
@@ -1512,7 +1609,7 @@
     const ladderFor = (b) => HEAVY.find((h) => h.as === 'ramp' && h.lean && h.lean.wall === b.x && !isSet(h));
     // What to do together, said as each moment comes (with two): a wall too high, the partner up there, a heavy thing.
     function coach() {
-      const m = s.me, b = s.mate; if (!mateHere() || s.over || out(who) || m.done) return;
+      const m = s.me, b = s.mate; if (!mateHere() || s.over || out(who) || m.done || (s.lone && s.lone.ring)) return;   // quiet while the bubble is coming
       const them = heroName(mate()), c = carrying(), end = !c && !s.grab && endNear();
       let key = null, text = '';
       if (s.pull) key = 'pull';
@@ -1533,7 +1630,104 @@
       s.coachKey = key; if (!key || !text) return;
       s.coachAt = s.t; say(text);
     }
+    // ---- left behind: the bubble comes for whoever cannot go on alone ----
+    // Between here and the partner, something one cannot get past alone: a wall too high for one (not stood on top
+    // of), the house while its ladder still lies in the street, water with no bridge over it yet. Its span across, or null.
+    function barrier(x0, x1, y) {
+      const w = WALLS.find((b) => b.x + b.w > x0 && b.x < x1 && y < b.h - 1); if (w) return [w.x, w.x + w.w];
+      const h = HEAVY.find((h) => !isSet(h) && ((h.as === 'ramp' && h.lean && h.lean.wall > x0 && h.lean.wall < x1 && y < h.lean.to - 1)
+        || (h.as === 'bridge' && h.over && h.over.x1 > x0 && h.over.x0 < x1)));
+      return !h ? null : h.as === 'ramp' ? [h.lean.wall, h.lean.wall] : [h.over.x0, h.over.x1];
+    }
+    // With two, each phone counts how long its own hero has been left behind: the partner ahead (further on, up on top,
+    // or at the door), the two not doing anything together, and not getting any nearer. A wall between them that needs
+    // both, and this hero by it: 15 s; far apart (or the partner at the door) and standing about: 30 s (25 s); otherwise
+    // never (looking for something, on open ground or back behind a wall, is not being stuck). For the last 6 s a ring
+    // of little bubbles closes round the hero (a tap floats at once); then they float to the partner in the bubble,
+    // with all their hearts.
+    // Doing something together stops the count only next to each other: one holding an end, or the hand out, far
+    // away from the other is no help to them (each may be waiting for the other for ever). And even next to each
+    // other, after 20 s of it with nothing coming of it (a hand missed again and again), the count goes on. Far
+    // apart, one at an end with nothing between them is only waiting for the other to come and take the other end.
+    const RING = 6, WITH = ['reach', 'ride', 'boost', 'haul', 'haulrun', 'grip', 'pulled'];      // the partner's poses for doing something together
+    function lonely(dt) {
+      const m = s.me, b = s.mate, q = s.lone || (s.lone = { n: 0, still: 0, ref: null, box: null, ring: null, sent: -9, wait: false, with: 0 });
+      const stop = () => { q.n = 0; q.still = 0; q.ref = null; q.box = null; q.ring = null; };
+      if (!mateHere() || !live.float || s.over || s.t <= 3 || out(who) || out(mate()) || m.done || (live.fin && live.fin[who])) { q.wait = false; q.with = 0; return stop(); }
+      const door = !!(live.fin && live.fin[mate()]), bx = b.tx === null ? b.x : b.tx, by = b.tx === null ? b.y : b.ty, mx = m.gx, my = m.gy;   // where I last stood, not where a jump has taken me
+      const ahead = door || bx - mx > 24 || (Math.abs(bx - mx) <= 24 && by - my > 30);
+      if (!ahead) { q.wait = false; q.with = 0; return stop(); }
+      // not heard for a while (a tunnel): the count waits, and so does the ring
+      if (mateHeard() >= 3) { q.ring = null; if (!q.wait) { q.wait = true; say(`Čekáme na ${ACC[mate()]}…`); } return; }
+      q.wait = false;
+      const near = !door && Math.abs(bx - mx) < 80 && Math.abs(by - my) <= 100;                 // within reach: at the foot of the wall the other is on
+      const mine = s.grab || endNear() || m.reach, span = barrier(Math.min(mx, bx), Math.max(mx, bx), my);
+      const both = near && (mine || WITH.includes(b.pose));
+      // at an end (or with the hand out), waiting for a partner who can walk over to take the other: not stuck
+      const waits = !near && mine && !door && !span;
+      q.with = both ? q.with + dt : 0;
+      if (carrying() || s.pull || m.on || perched() || waits || (both && q.with < 20)) return stop();
+      const d = door ? Math.abs(L.goal - mx) + Math.abs(L.top(L.goal, 2) - my) : Math.abs(bx - mx) + Math.abs(by - my);
+      if (q.ref === null || d < q.ref - 24) { stop(); q.ref = d; }                               // nearer than ever since the count began: getting there by themselves
+      const bx0 = q.box;
+      if (!bx0 || Math.max(bx0.x1, mx) - Math.min(bx0.x0, mx) > 48 || Math.max(bx0.y1, my) - Math.min(bx0.y0, my) > 48) { q.box = { x0: mx, x1: mx, y0: my, y1: my }; q.still = 0; }
+      else Object.assign(bx0, { x0: Math.min(bx0.x0, mx), x1: Math.max(bx0.x1, mx), y0: Math.min(bx0.y0, my), y1: Math.max(bx0.y1, my) });
+      q.n += dt; q.still += dt;
+      const wall = !!span && (mx < span[0] ? span[0] - mx : mx > span[1] ? mx - span[1] : 0) <= 80;
+      const far = Math.abs(bx - mx) > 160 || by - my > 40;
+      // by a wall: however they move about at it; otherwise only standing about (one walking to and fro before the
+      // door, looking for something, is not stuck)
+      const due = wall ? 15 : door ? 25 : far ? 30 : Infinity, u = wall ? q.n : Math.min(q.n, q.still);
+      if (u < due - RING) { q.ring = null; return; }
+      const dots = clamp(Math.floor((u - (due - RING)) / 0.15) + 1, 1, 40), text = `Bublina tě donese ke ${DAT[mate()]}.`;
+      if (!q.ring) { q.ring = { dots, beep: s.t }; beep(330, 440); say(text); }
+      else { q.ring.dots = dots; if (s.t - q.ring.beep >= 2) { q.ring.beep = s.t; beep(330, 440); } }
+      if (view.tip.textContent === text) s.tipAt = s.t;                                          // the tip stays while the ring closes
+      if (u >= due) floatOff();
+    }
+    // Off in the bubble: the room hears it (and, if it has not taken it in 3 s, hears it again while it is still due).
+    // It says how many times this hero has floated, as far as this phone knows: a word that comes late, after the room
+    // has already taken it (or after they were let out again), is not taken twice.
+    function floatOff() { const q = s.lone; if (!q || s.t - q.sent < 3) return; q.sent = s.t; Net.send({ type: 'ev', e: 'float', k: (live.floats && live.floats[who]) | 0 }); }
+    // The partner floating after me: once I have stood on my feet, not getting anywhere, with the bubble just over my
+    // head for 1.5 s, they are let out here, as if I had jumped into it. A knock, a wave or a step does not start it
+    // all over again (it only runs back a little), and with the bubble by me for 4 s and still not out, I am told to
+    // jump into it.
+    function popFloat(dt) {
+      const m = s.me, bb = mateHere() && floating(mate()) && !out(who) ? bubbleAt() : null;
+      if (!bb) { s.popWait = 0; s.popNear = 0; return; }
+      const dx = Math.abs(bb.x - m.x), dy = Math.abs(bb.y - (m.y + 62));
+      const over = m.ground && !m.on && !m.walking && !s.pull && t() - s.freed > 1 && dx <= 12 && dy <= 12;
+      s.popWait = over ? (s.popWait || 0) + dt : Math.max(0, (s.popWait || 0) - dt);
+      if (s.popWait >= 1.5) { s.popWait = 0; revive(); return; }
+      s.popNear = dx < 40 && dy < 40 ? (s.popNear || 0) + dt : 0;
+      if (s.popNear >= 4 && t() - (s.popTold || -99) > 8 && !s.over) { s.popTold = t(); say('Vyskoč do bubliny!'); }
+    }
+    // The closing ring (`n` of its 40 little bubbles), round the whole hero, from the top round: big enough to see on
+    // a phone, and a little pulse so the eye goes to it.
+    function ring(x, y, n, tt) {
+      const r = 27 + (Math.sin(tt * 6) > 0.6 ? 1 : 0);
+      for (let a = 0; a < n; a++) {
+        const v = a / 40 * Math.PI * 2 - Math.PI / 2, px = Math.round(x + Math.cos(v) * r) - 1, py = Math.round(y + Math.sin(v) * r) - 1;
+        rect(px + 1, py + 1, 2, 2, '#3F7FB5'); rect(px, py, 2, 2, a % 5 ? '#BFE8FF' : '#FFFFFF');   // a little bubble, with a shadow to stand out
+      }
+    }
     const t = () => s.t;
+    // How old the partner's newest word of where they are is, in seconds (Infinity before the first): since it came,
+    // and how much longer than the quickest of late it took to come. Since anything at all was heard from them.
+    const mateAge = () => (s.mate.heard ? (Date.now() - s.mate.heard) / 1000 + (s.mate.late || 0) : Infinity);
+    const mateHeard = () => (s.heardAny ? (Date.now() - s.heardAny) / 1000 : Infinity);
+    // How much longer than usual a word from the other phone took to come, in seconds. Each word's delay is when it came
+    // (by the room's clock, as this phone reckons it) less when it was sent (by the room's clock, as theirs does), so
+    // the two reckonings differ by a steady amount; against the quickest delay of late (which creeps up 0.1 s a second,
+    // in case a reckoning moves), what is left is how long the word was held up. A word with no time (an older page): 0.
+    const ONCE = ['throw', 'act', 'wave', 'hurt', 'wet', 'heave'];                                // words that only show something happening
+    function late(m) {
+      if (!Number.isFinite(m.w)) return 0;
+      const d = (Net.now() - m.w) / 1000, now = Date.now() / 1000, quick = s.quick === undefined ? Infinity : s.quick + 0.1 * (now - s.quickAt);
+      if (d < quick) { s.quick = d; s.quickAt = now; return 0; }
+      return d - quick;
+    }
     function fly(dt) {
       const was = s.shots;
       s.shots = was.filter((sh) => {
@@ -1558,8 +1752,8 @@
     return {
       s, kind: 'platform',
       control: { hold(dir) { s.held.left = dir < 0; s.held.right = dir > 0; steer(); }, duck(on) { s.held.down = !!on; }, jump, cut, throwIt },
-      peek: () => ({ x: s.me.x, y: s.me.y, ground: s.me.ground, done: s.me.done, out: out(who), mateOut: mateHere() && out(mate()), face: s.me.face,
-        foes: foesNow().map((p) => ({ dx: p.x - s.me.x, y: p.y, dir: p.dir, kind: kindOf(p.id), hidden: !!p.hidden })), wall: solids().filter((b) => b.x - s.me.x > -4 && b.x - s.me.x < 26 && b.h > s.me.y + STEP).map((b) => b.h)[0] || 0,
+      peek: () => ({ x: s.me.x, y: s.me.y, gx: s.me.gx, gy: s.me.gy, ground: s.me.ground, done: s.me.done, out: out(who), mateOut: mateHere() && out(mate()), face: s.me.face,
+        foes: foesNow().map((p) => ({ id: p.id, dx: p.x - s.me.x, y: p.y, dir: p.dir, kind: kindOf(p.id), hidden: !!p.hidden })), wall: solids().filter((b) => b.x - s.me.x > -4 && b.x - s.me.x < 26 && b.h > s.me.y + STEP).map((b) => b.h)[0] || 0,
         // together: on the partner's head, holding a hand out, being pulled up, the end held, what is carried, a wall too
         // high for one in front, the heavy things, the partner (as seen here), the button's word
         on: !!s.me.on, reach: s.me.reach || null, pull: !!s.pull, grab: s.grab, carry: carrying() ? { id: carrying().h.id, side: carrying().side, x: heavyX(carrying().h), to: carrying().h.to } : null,
@@ -1567,7 +1761,8 @@
         heavy: HEAVY.map((h) => ({ id: h.id, kind: h.kind, x: heavyX(h), to: h.to, as: h.as, set: isSet(h), up: upNow(h), half: half(h) })),
         hold: live.hold || null, ledges: LEDGES.map((e) => ({ x: e.x, w: e.w, h: e.h })), streams: STREAMS.map((q) => [q.x0, q.x1]),
         duo: mateHere(), teeter: !!s.teeter, walls: WALLS.map((b) => ({ x: b.x, w: b.w, h: b.h })), blocks: solids().map((b) => ({ x: b.x, w: b.w, h: b.h, kind: b.kind })),
-        bubble: mateHere() && out(mate()) ? bubbleAt() : null, goal: L.goal, got: live.got.length, cool: s.me.cool,
+        bubble: mateHere() && out(mate()) ? bubbleAt() : null, goal: L.goal, float: floating(who), mateFloat: mateHere() && floating(mate()),
+        lone: s.lone ? { n: +s.lone.n.toFixed(2), still: +s.lone.still.toFixed(2), ring: s.lone.ring ? s.lone.ring.dots : 0, wait: s.lone.wait } : null, got: live.got.length, cool: s.me.cool,
         wallL: solids().filter((b) => s.me.x - (b.x + b.w) > -4 && s.me.x - (b.x + b.w) < 26 && b.h > s.me.y + STEP).map((b) => b.h)[0] || 0,
         list: LIST && { left: missing().filter(there).map((it) => ({ kind: it.kind, x: it.x, h: it.h, w: dims(it.kind).w })), hunt: s.hunt, shut: missing().length > 0, news: s.news && !found(s.news) ? s.news.kind : null },
         dives: foesNow().filter((p) => p.tx !== undefined).map((p) => ({ tx: p.tx, warn: p.warn, dive: p.dive })),
@@ -1575,15 +1770,26 @@
           left: missing().map((it) => { const at = posOf(it); return { id: it.id, x: at.x, h: at.h, gull: !scrapAt(it) }; }), hunt: s.hunt, shut: missing().length > 0, bottle: BOTTLE,
           gulls: GULLS.map((it) => { const g = gullCarry(it); return g && { x: g.x, y: g.y }; }).filter(Boolean), opened: !!s.openAt, wet: s.t - s.wetAt < 0.6 } }),
       sync(n) {
-        const wasOut = out(who), mateWas = mateHere() && out(mate());
+        const wasOut = out(who), mateWas = mateHere() && out(mate()), wasFloat = floating(who), mateFloated = mateHere() && floating(mate());
         for (const id of n.beaten || []) if (!s.popped.has(id) && !live.beaten.includes(id)) {   // knocked out by the other one: it flies off here too
           s.popped.add(id); const f = L.foes[parseInt(id, 10)], p = f && dive(f, L.at(f, s.t));
           if (p && Math.abs(p.x - s.cam - W / 2) < W) s.pops.push({ x: p.x, y: p.y + 10, at: s.t, kind: f.kind, dir: p.dir || 1, away: p.x >= s.mate.x ? 1 : -1, how: 'hit' });
         }
+        if (n !== live) for (const [k, o] of s.owe) if (owed(o, n)) s.owe.delete(k);           // the room has it (a state seen here before is not asked: this phone wrote into it)
         live = n;
-        if (wasOut && !out(who)) { s.me.x = s.bub ? s.bub.x : s.mate.x; s.me.y = L.top(s.me.x); s.me.vy = 0; s.me.ground = true; s.me.inv = 1.6; say(who === 'kel' ? 'Jsi volná! Díky.' : 'Jsi volný! Díky.'); }   // let out of the bubble, where it was
-        if (!wasOut && out(who)) say(mateHere() && !out(mate()) ? `Jsi v bublině. ${heroName(mate())} se zastaví a vyskočí pro tebe.` : 'Došla srdíčka.');
-        if (!mateWas && mateHere() && out(mate()) && !out(who)) say(`${heroName(mate())} je v bublině! Zastav se a vyskoč.`);
+        if (wasOut && !out(who)) {                                                               // let out of the bubble: where the partner stood (the room says), else as near it as is known
+          const f = live.freed && live.freed[who], b = s.mate;
+          const at = f ? f : b.tx !== null && mateAge() <= 1.5 ? { x: b.tx, y: b.ty } : s.bub ? { x: s.bub.x, y: s.bub.y - 62 } : { x: b.x, y: b.y };
+          standAt(at.x, at.y); s.me.inv = 1.6; s.lone = null;
+          // floated: next to the partner (or on alone, the partner just out of hearts, their bubble now following me)
+          say(wasFloat ? (out(mate()) ? `Teď jdeš ty! Vysvoboď ${ACC[mate()]} z bubliny.` : `Jsi u ${ACC[mate()]}!`) : who === 'kel' ? 'Jsi volná! Díky.' : 'Jsi volný! Díky.');
+        }
+        if (!wasOut && out(who)) {
+          say(floating(who) ? `Letíš ke ${DAT[mate()]}.` : mateHere() && !out(mate()) ? `Jsi v bublině. ${heroName(mate())} se zastaví a vyskočí pro tebe.` : 'Došla srdíčka.');
+          if (floating(who)) beep(330, 440, 587, 784);                                            // up and away: a rising whoosh
+        }
+        if (mateFloated && !out(mate()) && !out(who)) say(`${heroName(mate())} je u tebe!`);           // the one who floated after me is out, here
+        if (!mateWas && !wasOut && mateHere() && out(mate()) && !out(who)) say(floating(mate()) ? `${heroName(mate())} letí za tebou. Zastav se!` : `${heroName(mate())} je v bublině! Zastav se a vyskoč.`);
         if (live.picked && sc.pickup && !s.told) { s.told = true; say(WORLD.items[sc.pickup].dash); }
         const theirs = (it) => s.mate.load && s.mate.load.it === it;                               // held up over their head here, to fly off from there
         for (const it of scraps) if (live.got.includes(it.id) && !seen.has(it.id)) {               // a piece found by the other one: it flies up into the note here too
@@ -1597,10 +1803,17 @@
         paint();
       },
       fx(m) {
-        const b = s.mate;
+        const b = s.mate, old = late(m);
+        s.heardAny = Date.now();
+        if (m.k === 'pos' && Number.isFinite(m.n)) {                                            // an older word of where they are, overtaken by a newer one: let go
+          if (s.lastN !== undefined && m.n <= s.lastN && s.lastN - m.n < 600000) return;       // (unless their clock jumped back a long way)
+          s.lastN = m.n;
+        }
+        if (ONCE.includes(m.k) && old > 1.5) return;                                            // something they did a while ago (held up on the way): only a picture, let go
         if (m.k === 'pos') {                                                                    // where they are, and how they stand: starting, stopping, taking off and landing show here too
+          b.late = old;
           const was = b.pose, now = m.p;
-          b.tx = m.x; b.ty = m.y; b.face = m.f; b.pose = now; b.bunny = !!m.b; b.hand = now === 'reach' ? { x: m.hx, y: m.hy, d: m.hd < 0 ? -1 : 1 } : null;
+          b.heard = Date.now(); b.tx = m.x; b.ty = m.y; b.face = m.f; b.pose = now; b.bunny = !!m.b; b.hand = now === 'reach' ? { x: m.hx, y: m.hy, d: m.hd < 0 ? -1 : 1 } : null;
           if (WALKS.includes(now) && !WALKS.includes(was)) b.walkAt = s.t;
           if (WALKS.includes(was) && !WALKS.includes(now) && !AIRS.includes(now)) { b.skidAt = s.t; s.pops.push({ x: m.x + m.f * 3, y: m.y, at: s.t, dust: true }); }
           if (AIRS.includes(now) && !AIRS.includes(was) && s.t - b.upAt > 0.3) { b.upAt = s.t; b.upK = 1; }
@@ -1632,6 +1845,7 @@
       },
       down() {                                                                                 // tapping the picture: the hero looks up for a moment (only Skok jumps)
         const m = s.me; if (s.over || s.t < 0 || out(who) || m.done) return;
+        if (s.lone && s.lone.ring) return floatOff();                                          // the bubble is coming: a tap and off at once
         m.busyAt = s.t; if (m.act && m.act.name !== 'look') return;
         if (!m.act) tell('look'); m.act = { name: 'look', at: s.t };
       },
@@ -1639,11 +1853,15 @@
       update(dt) {
         if (s.over) { if (s.me.done && !out(who)) settle(dt); if (NOTE) opening(dt); return; }   // one who won mid-jump comes down
         s.t = clock(live);
-        const m = s.me;
+        const m = s.me, now = Date.now();
+        // this page stood still for a while (paused, in the background, frozen): nothing was sent either way meanwhile,
+        // so the partner's silence is counted from now
+        if (s.updAt && now - s.updAt > 1000) s.heardAny = Math.max(s.heardAny || 0, now);
+        s.updAt = now;
         if (m.inv > 0) m.inv -= dt;
         if (m.cool > 0) m.cool -= dt;
         if (s.t >= 0 && !out(who)) { move(dt); touch(); lowBird(); }
-        together();
+        together(); lonely(dt); popFloat(dt); resend();
         if (m.wantThrow && m.cool <= 0) { m.wantThrow = false; throwIt(); }
         acts();
         fly(dt); drift(dt);
@@ -1663,11 +1881,16 @@
         }
         if (NOTE && m.done && mateHere()) { m.x += clamp(SPOT[who] - m.x, -SPEED * dt, SPEED * dt); m.face = 1; }   // at the bottle: a few steps to one's own place at it
         if (live.fin && live.fin[who] === undefined && m.done && Net.now() - (m.sentFin || 0) > 1500) { m.sentFin = Net.now(); Net.send({ type: 'ev', e: 'finish' }); }   // in case the first was lost
-        // where I am, for the other phone, a few times a second
-        if (mateHere() && Net.now() - m.sent > 140) {
+        if (mateHere() && s.t - (s.keptAt || -9) > 0.5) { s.keptAt = s.t; try { sessionStorage.setItem('kk-walk', JSON.stringify({ k: live.key + ':' + live.seed, x: Math.round(m.gx), y: Math.round(m.gy) })); } catch (e) { /* no storage */ } }
+        // where I am, for the other phone, a few times a second. On a slow line they would queue up and arrive seconds
+        // late, so at most 3 are on the way at once (a place is free again once one has got there, or after 4 s); with
+        // 3 out this tick is skipped and the next one sends where I am then.
+        for (const [k, at] of s.posOut) if (Date.now() - at > 4000) s.posOut.delete(k);
+        if (mateHere() && Net.now() - m.sent > 140 && s.posOut.size < 3) {
           m.sent = Net.now();
           const pose = m.done ? (NOTE ? 'heave' : 'cheer') : s.t - s.wetAt < 0.5 ? 'dizzy' : coPose(m) || base(who, m, true);   // at the bottle: holding on to it, waiting
-          Net.send({ type: 'fx', k: 'pos', x: Math.round(m.x), y: Math.round(m.y), f: m.face, p: pose, ...(bunnyOut(who, m) ? { b: 1 } : {}), ...(pose === 'reach' ? { hx: m.reach.hx, hy: m.reach.hy, hd: m.reach.dir } : {}) });
+          const k = {}, way = Net.send({ type: 'fx', k: 'pos', x: Math.round(m.x), y: Math.round(m.y), f: m.face, p: pose, ...(bunnyOut(who, m) ? { b: 1 } : {}), ...(pose === 'reach' ? { hx: m.reach.hx, hy: m.reach.hy, hd: m.reach.dir } : {}) });
+          if (way && typeof way.then === 'function') { s.posOut.set(k, Date.now()); way.then(() => s.posOut.delete(k)); }
         }
         const b = s.mate; s.mateX0 = b.x;
         if (b.tx !== null) { b.x += (b.tx - b.x) * Math.min(1, dt * 10); b.y += (b.ty - b.y) * Math.min(1, dt * 10); }
@@ -1695,7 +1918,7 @@
         if (!thingGot && !haveThing(TH.id)) { const x = X(TH.path[0]), y = Y(TH.path[1]) - 8 - Math.round(Math.sin(tt * 3) * 2); if (x > -12 && x < W + 12) { thingAt(TH.id, x, y, 14); glint(x + 5, y - 6, tt, 1.8); } }   // the thing to find, on the way
         for (const it of L.items) {
           if (pieces.includes(it) || it.kind === 'scrap') continue;
-          if (it.kind === 'pickup' ? live.picked || !sc.pickup : live.got.includes(it.id)) continue;
+          if (it.kind === 'pickup' ? picked() || !sc.pickup : has(it.id)) continue;
           const x = X(it.x), y = Y(it.h) - Math.round(Math.sin(tt * 4 + it.id) * 2);
           if (x < -10 || x > W + 10) continue;
           if (it.kind === 'coin') coin(x, y, tt + it.id * 0.3);
@@ -1726,6 +1949,7 @@
         if (!under) drawMate();
         if (out(who)) { if (mateHere() && s.bub) bubble(who, bubbleAt(), X, Y, tt); else K.hero(who, X(m.x), Y(m.y), 'dizzy', tt, m.face < 0); }
         else kid(who, m, true, X, Y, tt, m.inv > 0 && Math.floor(tt * 14) % 2);
+        if (!out(who) && s.lone && s.lone.ring) ring(X(m.x), Y(m.y + 25), s.lone.ring.dots, tt);   // the bubble coming for me
         if (under) drawMate();
         for (const h of HEAVY) if (upNow(h)) heavyDraw(h, X, Y, tt);
         targets(X, Y, tt);
@@ -2358,10 +2582,12 @@
     // A press in the bubble wobbles it and the one inside waves for help (on both phones; the other's flashes too).
     function bubble(w, b, X, Y, tt) {
       const at = w === who ? s.wobble || -9 : s.mateWave, u = tt - at;
-      const x = X(b.x), y = Y(b.y), r = 13 + (u < 0.4 ? Math.round(Math.sin(u * 30) * 2) : 0), lit = w !== who && u < 0.2;
+      // out of hearts: sitting dizzy; floating after the other (nothing went wrong, it is a ride): standing calmly, in a
+      // bubble big enough to stand in
+      const fl = floating(w), x = X(b.x), y = Y(b.y), r = (fl ? 18 : 13) + (u < 0.4 ? Math.round(Math.sin(u * 30) * 2) : 0), lit = w !== who && u < 0.2;
       for (let a = 0; a < 40; a++) { const v = a / 40 * Math.PI * 2; rect(Math.round(x + Math.cos(v) * r), Math.round(y + Math.sin(v) * r), 1, 1, a % 5 && !lit ? '#BFE8FF' : '#FFFFFF'); }
-      rect(x - 7, y - 9, 3, 2, '#FFFFFF');
-      K.figure(w, x, y + 10, u < 0.3 ? 'cheer' : 'dizzy', tt, false, 0.3);
+      rect(x - (fl ? 11 : 7), y - (fl ? 12 : 9), 3, 2, '#FFFFFF');
+      K.figure(w, x, y + (fl ? 15 : 10), u < 0.3 ? 'cheer' : fl ? 'stand' : 'dizzy', tt, false, 0.3);
     }
     // ---- the beach (cfg.note, cfg.waves) ----
     // A piece of the message picked up here: gone from the sand at once, a sparkle, the hero picks it up, and from
