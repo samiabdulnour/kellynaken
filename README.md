@@ -31,7 +31,8 @@ comes at them for a few seconds, and in the drums every hit counts twice. The bo
 three throws that fly ahead, knock out the first thing in the way and come back.
 
 The walking levels (Ulice, Do kopce, Pláž Bondi, Nábytek) are about jumping and doing things together. The kids jump
-onto benches, awnings, scaffolding, roofs and rocks. A wall too high for one is climbed by standing on the other's head,
+onto benches, awnings, scaffolding, roofs and rocks. ▼, between the arrows, crouches: a bird flying low at head height
+passes over (the ▼ lights up when one comes), and a throw from down there goes low. A wall too high for one is climbed by standing on the other's head,
 and whoever gets up holds out a hand to pull the other up. Heavy things (a ladder, a log, a sofa, a bed) are lifted by
 both ends and carried together: to lean against a house, to bridge a stream, to load onto the ute. In Byt the bed, the
 sofa and the bookshelf need both kids too: one takes an end and waits until the other takes the other end. Alone

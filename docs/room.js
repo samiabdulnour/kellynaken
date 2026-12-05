@@ -97,7 +97,9 @@
         }
         const len = Math.max(1, f.x1 - f.x0), d = ((Math.max(0, t) * f.speed + (f.id * 37) % len) % (2 * len)), out = d < len;
         const x = f.x0 + (out ? d : 2 * len - d);
-        const bob = f.kind === 'flyer' || f.kind === 'crow' ? Math.sin(t * 1.6 + f.id) * 12 : f.kind === 'magpie' ? Math.sin(t * 2.2 + f.id) * 5 : 0;   // flyers swoop low and up again; a magpie keeps high (its dives are the phone's, game.js)
+        // flyers swoop low and up again (one flying low, at head height, keeps level: to crouch under); a magpie keeps
+        // high (its dives are the phone's, game.js)
+        const bob = f.kind === 'flyer' || f.kind === 'crow' ? Math.sin(t * 1.6 + f.id) * (f.h < 56 ? 2 : 12) : f.kind === 'magpie' ? Math.sin(t * 2.2 + f.id) * 5 : 0;
         return { id: String(f.id), x, y: f.h + bob, dir: out ? 1 : -1 };
       }
       // umbrellas to bounce on: [x, width, height of the top]; walked under, they are not in the way

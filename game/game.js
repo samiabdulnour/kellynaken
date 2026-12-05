@@ -294,10 +294,13 @@
     waiting.textContent = `Čekám na ${heroName(mate())}. Hraje se ve dvou, každý na svém telefonu.`;
   }
   // The bar along the top of the globe and the map of Czechia: the album, saving, and who is playing.
-  function menu(name) {
+  // up: the way to the next map out or in, up in the bar, never over the map ({ label, go, first: before the name, glow })
+  function menu(name, up) {
     bagButton();
-    const bar = add(`<div class="bar"><span>${esc(name)}</span><span><button data-go="album">Album</button><button data-go="save">Uložit</button><button data-go="title">${esc(heroName())}</button></span></div>`);
+    const link = up ? `<button data-up${up.glow ? ' class="go"' : ''}>${esc(up.label)}</button>` : '', title = `<b>${esc(name)}</b>`;
+    const bar = add(`<div class="bar"><span>${up && up.first ? link + title : title + link}</span><span><button data-go="album">Album</button><button data-go="save">Uložit</button><button data-go="title">${esc(heroName())}</button></span></div>`);
     bar.addEventListener('click', (e) => {
+      if (up && e.target.closest('[data-up]')) return up.go();
       const b = e.target.closest('[data-go]'); if (!b) return;
       beep(520);
       if (b.dataset.go === 'title') return toTitle();
@@ -400,9 +403,8 @@
       get rot() { return rot; }, set rot(v) { rot = v; aim = null; },
       where(i) { return spot(pins[i], rot); },
       enter() {
-        menu('Svět');
+        menu('Svět', { label: '< Česko', go: toCzechia, first: true });
         add(`<p class="tip up">${TIP}</p>`);
-        add('<button class="btn zoom">&lt; Česko</button>').addEventListener('click', toCzechia);
         const lead = pins.find((pin) => pinState(pin) === 'todo') || pins[0];
         aim = lonOf(lead); rot = aim - 1;                          // spin round to the next place to save
         if (!real) makeSkin();
@@ -462,13 +464,12 @@
       where(id) { const pin = M.pins.find((q) => (q.region || q.later) === id); return { x: pin.at[0], y: pin.at[1] }; },
       enter() {
         t = 0;
-        menu(M.name);
+        menu(M.name, { label: 'Svět >', glow: allDone(), go: () => { beep(520, 660); Net.send({ type: 'zoom', to: 'planet' }); } });
         for (const pin of M.pins) {
           const name = pin.region ? WORLD.regions[pin.region].name : laterOf(pin).name;
           add(`<button class="pin ${pin.label || 'below'} ${state(pin)}" data-id="${pin.region || pin.later}" style="${pinAt(pin.at)}">${esc(name)}</button>`).addEventListener('click', () => pick(pin));
         }
         add(`<p class="tip map">${allDone() ? 'Česko máte za sebou. Klepněte na Prahu a hrajte znovu, nebo jeďte do světa.' : TIP}</p>`);
-        add(`<button class="btn zoom${allDone() ? ' go' : ''}">Svět &gt;</button>`).addEventListener('click', () => { beep(520, 660); Net.send({ type: 'zoom', to: 'planet' }); });
         draft(M.bg);
       },
       tap(x, y) {
@@ -749,7 +750,7 @@
   // thing to do under the right one, big and yellow. Tapping the picture still works as well.
   // A key is { id, label, side: 'left' | 'right', big, hidden, count, press(), release() }; 'left' and 'right' are arrows.
   function pad(keys, look) {
-    const html = (k) => `<button class="key${k.big ? ' big' : ''}" data-k="${k.id}"${k.hidden ? ' hidden' : ''}>${k.id === 'left' || k.id === 'right' ? `<i class="arrow ${k.id}"></i>` : `<span>${esc(k.label)}</span>`}${k.count !== undefined ? '<b></b>' : ''}</button>`;
+    const html = (k) => `<button class="key${k.big ? ' big' : ''}" data-k="${k.id}"${k.hidden ? ' hidden' : ''}>${k.id === 'left' || k.id === 'right' || k.id === 'duck' ? `<i class="arrow ${k.id}"></i>` : `<span>${esc(k.label)}</span>`}${k.count !== undefined ? '<b></b>' : ''}</button>`;
     const el = add(`<div class="pad${look ? ' ' + look : ''}"><div>${keys.filter((k) => k.side === 'left').map(html).join('')}</div><div>${keys.filter((k) => k.side !== 'left').map(html).join('')}</div></div>`);
     const btn = (id) => el.querySelector(`[data-k="${id}"]`);
     for (const k of keys) {
@@ -799,7 +800,7 @@
   // back whoever is still standing on it; crabs dig in and pop out; and the walk ends at a bottle on the rocks, which
   // the two of them open together once the message is complete (see "the beach" further down).
   function Platform(sc, place, sn) {
-    const cfg = sc.platform, who = me(), GY = sc.ground || GROUND, SPEED = 66, G = 640, JUMP = 250, STEP = 9, HALF = 7, TALL = 40;
+    const cfg = sc.platform, who = me(), GY = sc.ground || GROUND, SPEED = 66, G = 640, JUMP = 250, STEP = 9, HALF = 7, TALL = 40, DUCK = 24;
     const L = Room.course.platform(sc), LEN = L.length;
     // The things to climb are pictures (tools/sprites.py: P17 in the street, P18 on the hill), each fitted to its
     // block's width and standing on whatever is under it; the stone terraces are tiled from the stone wall picture.
@@ -851,7 +852,7 @@
     function headAt() {
       if (!mateHere() || out(mate()) || s.over) return null;
       const b = s.mate; if (AIRS.includes(b.pose) || b.pose === 'ride' || b.pose === 'pulled' || (live.fin && live.fin[mate()])) return null;
-      return { x: b.x, h: b.y + HEAD[mate()] };
+      return { x: b.x, h: b.y + (b.pose === 'duck' ? HEAD[mate()] - 15 : HEAD[mate()]) };   // crouched: the head lower
     }
     // What one stands on at x, not above y: the ground and what stands on it, a ledge, the partner's head.
     function floorAt(x, y) {
@@ -890,7 +891,7 @@
     // they hold up before it flies off into the list (`load`).
     const poses = () => ({ act: null, busyAt: 0, walkAt: -9, skidAt: -9, upAt: -9, upK: 1, landAt: -9, landK: 1, stompAt: -9, load: null, backAt: -9 });
     const s = { t: 0, over: false, lost: false, me: { x: who === 'kel' && mateHere() ? 18 : 36, y: 0, vy: 0, face: 1, ground: true, inv: 0, hurt: -9, cool: 0, sent: 0, done: false, ...poses() },
-      mate: { x: who === 'kel' ? 36 : 18, y: 0, face: 1, pose: 'idle', tx: null, ty: 0, ...poses() }, dir: 0, held: { left: false, right: false }, jumpHeld: false,
+      mate: { x: who === 'kel' ? 36 : 18, y: 0, face: 1, pose: 'idle', tx: null, ty: 0, ...poses() }, dir: 0, held: { left: false, right: false, down: false }, jumpHeld: false,
       shots: [], cam: 0, pops: [], back: [], popped: new Set(), mateWave: -9, mateBump: -9, told: false, freed: -9, sw: {}, flying: {}, sent: {}, hunt: false, bumpAt: -9, allAt: 0, quake: -9, stuck: 0,
       born: {}, news: null, short: 0, holdTold: -99, grab: null, pull: null, tug: 0, mateX0: 0, inPlace: Object.fromEntries((sn.set || []).map((id) => [id, true])), word: 'Hoď', coachKey: null, coachAt: -9,
       steal: {}, dropped: {}, leave: {}, cried: {}, said: {}, wave0: null, waveSent: -9, warned: -1, rushed: -1, soaked: -1, wetAt: -99, mateWet: -99, noteFly: {}, openAt: 0, corked: false, endIn: 0 };
@@ -899,11 +900,12 @@
     const missing = () => (NOTE ? scraps : pieces).filter((it) => !found(it));
     const view = LIST ? stage('<span class="lives"></span><span class="meter"><i></i></span>', mateHere() ? 'Najděte všechno ze seznamu!' : 'Najdi všechno ze seznamu!')
       : NOTE ? stage('<span class="lives"></span><span class="count shells"></span><span class="meter"><i></i></span>', mateHere() ? 'Posbírejte kousky vzkazu!' : 'Posbírej kousky vzkazu!')
-      : stage('<span class="lives"></span><span class="count"></span><span class="meter"><i></i></span>', 'Šipkami jdeš, Skok skáče, Hoď hází.');
+      : stage('<span class="lives"></span><span class="count"></span><span class="meter"><i></i></span>', 'Šipkami jdeš a skrčíš se, Skok skáče, Hoď hází.');
     if (LIST || NOTE) s.tipAt = 1.5;                                                             // the advice goes once the walk is under way
     const steer = () => { s.dir = (s.held.right ? 1 : 0) - (s.held.left ? 1 : 0); };
     const keys = pad([
       { id: 'left', side: 'left', press: () => { s.held.left = true; steer(); s.me.busyAt = s.t; if (out(who) && !s.over) blub(); }, release: () => { s.held.left = false; steer(); } },
+      { id: 'duck', side: 'left', press: () => { s.held.down = true; s.me.busyAt = s.t; if (out(who) && !s.over) blub(); }, release: () => { s.held.down = false; } },   // ▼ down: a crouch, as long as it is held
       { id: 'right', side: 'left', press: () => { s.held.right = true; steer(); s.me.busyAt = s.t; if (out(who) && !s.over) blub(); }, release: () => { s.held.right = false; steer(); } },
       { id: 'throw', label: 'Hoď', press: () => throwIt() },
       { id: 'jump', label: 'Skok', big: true, press: () => { s.jumpKey = true; jump(); }, release: () => { s.jumpKey = false; cut(); } },
@@ -993,10 +995,11 @@
       m.cool = 0.45;
       const air = !m.ground, rel = powered() || air || m.walking ? 0.06 : 0.09;               // walking or in the air: quicker, so the run is hardly cut
       m.act = throwing(s.t, rel, air, !!m.walking);
-      const shot = shoot(who, m.x + m.face * 8, m.y + 28, m.face, true);
+      const hand = s.duck ? 14 : 28;                                                            // crouched: thrown low, along the ground
+      const shot = shoot(who, m.x + m.face * 8, m.y + hand, m.face, true);
       if (who === 'kel') aim(shot);
       shot.rel = s.t + rel; s.shots.push(shot); beep(who === 'ken' ? 330 : 660);
-      Net.send({ type: 'fx', k: 'throw', x: Math.round(shot.x), y: Math.round(m.y + 28), f: m.face, vy: Math.round(shot.vy), rel });   // the hand, as shoot() takes it; vy: the arc
+      Net.send({ type: 'fx', k: 'throw', x: Math.round(shot.x), y: Math.round(m.y + hand), f: m.face, vy: Math.round(shot.vy), rel });   // the hand, as shoot() takes it; vy: the arc
     }
     // A throw: wound up until `rel` seconds in, then let go and followed through (shorter walking, in the air, or with the drumstick).
     function throwing(at, rel, air, walk) { return { name: 'throw', at, rel, end: rel + (rel < 0.08 && !air ? 0.16 : air ? 0.25 : 0.28), walk, air }; }
@@ -1082,8 +1085,11 @@
       if (s.pull) return hauled();                                                              // being pulled up by the hand
       const wasAir = !m.ground, x0 = m.x, wasWalking = m.walking, load = carrying();
       if (s.grab && !load && s.dir) letGoEnd();                                                // walking off lets go of the end held
+      const duck = s.held.down && m.ground && !load && !s.grab;                                  // ▼ held, on one's feet: crouched down low, not walking
+      if (duck && !s.duck) { m.duckAt = s.t; m.busyAt = s.t; }
+      s.duck = duck;
       // walking, and the things in the way: a low step is walked up, anything taller stops you
-      const walk = (SOFT && s.t - m.hurt < 0.3) || s.t - s.wetAt < 0.5 ? 0 : s.dir;            // forgiving: a knock (or a wave) stops you for a moment
+      const walk = (SOFT && s.t - m.hurt < 0.3) || s.t - s.wetAt < 0.5 || s.duck ? 0 : s.dir;  // forgiving: a knock (or a wave) stops you for a moment
       let pushed = m.x + (m.push || 0) * dt;
       if (m.push < 0 && s.washTo !== undefined) pushed = Math.max(pushed, Math.min(m.x, s.washTo));   // a wave washes you back only as far as is safe
       if (m.on && m.ground) pushed += s.mate.x - s.mateX0;                                     // standing on the partner's head: carried along
@@ -1222,7 +1228,7 @@
         if (p.hidden) continue;                                                                // dug into the sand: eyes only
         if ((k === 'crab' || k === 'jelly') && swept()) continue;                              // in a wave's water nothing on the sand bites
         const lo = flying ? p.y - h : p.y, hi = flying ? p.y + h : p.y + h;
-        if (Math.abs(p.x - m.x) > hw + HALF - 2 || m.y > hi || m.y + TALL < lo) continue;
+        if (Math.abs(p.x - m.x) > hw + HALF - 2 || m.y > hi || m.y + (s.duck ? DUCK : TALL) < lo) continue;   // crouched: what flies low goes over
         if (k === 'puddle') { if (m.ground && m.y < 1) hurt(p); continue; }
         if (k === 'jelly') { if (m.ground && m.y < 3) hurt(p); continue; }                    // a jellyfish is jumped over, never on
         if (powered()) { beat(p, 'whack'); m.act = { name: 'whack', at: s.t }; tell('whack'); continue; }   // the drumstick: everything in the way is knocked flying
@@ -1307,7 +1313,7 @@
     // ---- a hand up: kneeling at a high edge, a hand held down to the partner below ----
     function handOut() {
       const m = s.me, b = s.mate;
-      if (!mateHere() || out(mate()) || m.done || !m.ground || m.on || (s.dir && !s.teeter) || carrying() || s.grab || s.pull) return null;
+      if (!mateHere() || out(mate()) || m.done || !m.ground || m.on || (s.dir && !s.teeter) || s.duck || carrying() || s.grab || s.pull) return null;
       const dir = Math.sign(b.x - m.x); if (!dir || b.y > m.y - 30 || AIRS.includes(b.pose) && b.y > m.y - 8) return null;
       for (let k = 3; k <= 13; k++) {
         if (floorAt(m.x + dir * k, m.y).f > m.y - 30) continue;                                 // still on top here
@@ -1373,11 +1379,23 @@
     }
     // What the hero is doing together with the other, if anything (the word sent to the other phone): pulled up, carrying
     // (walking with it), holding an end, holding out a hand, standing on the partner's head, holding the partner up.
+    // A bird flying low, at head height, coming at the hero: the ▼ button lights up (and the first few times, it is said).
+    function lowBird() {
+      const m = s.me, near = !m.done && m.ground && foesNow().some((p) => {
+        const k = kindOf(p.id); if (!['flyer', 'crow'].includes(k) || p.hidden) return false;
+        const lo = p.y - SIZE[k][1], dx = p.x - m.x;
+        return lo > m.y + DUCK && lo < m.y + TALL && Math.abs(dx) < 64 && (Math.abs(dx) < 20 || p.dir * dx < 0 || s.dir * dx > 0);
+      });
+      if (near !== !!s.lowNear) { s.lowNear = near; keys.mark('duck', near && !s.duck); }
+      else if (near) keys.mark('duck', !s.duck);
+      if (near && !s.duck && (s.lowTold || 0) < 3 && s.t - (s.lowSaid || -9) > 6) { s.lowSaid = s.t; s.lowTold = (s.lowTold || 0) + 1; say('Nízko letí pták! Skrč se ▼'); }
+    }
     function coPose(m) {
       if (s.pull) return 'pulled';
       const c = carrying(); if (c) return m.walking ? 'haulrun' : 'haul';
       if (s.grab) return 'grip';
       if (m.reach) return 'reach';
+      if (s.duck) return 'duck';
       if (m.on) return 'ride';
       if (perched()) return 'boost';
       return null;
@@ -1437,13 +1455,13 @@
     }
     return {
       s, kind: 'platform',
-      control: { hold(dir) { s.held.left = dir < 0; s.held.right = dir > 0; steer(); }, jump, cut, throwIt },
+      control: { hold(dir) { s.held.left = dir < 0; s.held.right = dir > 0; steer(); }, duck(on) { s.held.down = !!on; }, jump, cut, throwIt },
       peek: () => ({ x: s.me.x, y: s.me.y, ground: s.me.ground, done: s.me.done, out: out(who), mateOut: mateHere() && out(mate()), face: s.me.face,
-        foes: foesNow().map((p) => ({ dx: p.x - s.me.x, y: p.y, kind: kindOf(p.id), hidden: !!p.hidden })), wall: solids().filter((b) => b.x - s.me.x > -4 && b.x - s.me.x < 26 && b.h > s.me.y + STEP).map((b) => b.h)[0] || 0,
+        foes: foesNow().map((p) => ({ dx: p.x - s.me.x, y: p.y, dir: p.dir, kind: kindOf(p.id), hidden: !!p.hidden })), wall: solids().filter((b) => b.x - s.me.x > -4 && b.x - s.me.x < 26 && b.h > s.me.y + STEP).map((b) => b.h)[0] || 0,
         // together: on the partner's head, holding a hand out, being pulled up, the end held, what is carried, a wall too
         // high for one in front, the heavy things, the partner (as seen here), the button's word
         on: !!s.me.on, reach: s.me.reach || null, pull: !!s.pull, grab: s.grab, carry: carrying() ? { id: carrying().h.id, side: carrying().side, x: heavyX(carrying().h), to: carrying().h.to } : null,
-        tall: tallAhead(), perched: perched(), word: s.word, mate: mateHere() ? { x: s.mate.x, y: s.mate.y, pose: s.mate.pose, hand: s.mate.hand } : null,
+        tall: tallAhead(), perched: perched(), word: s.word, duck: !!s.duck, mate: mateHere() ? { x: s.mate.x, y: s.mate.y, pose: s.mate.pose, hand: s.mate.hand } : null,
         heavy: HEAVY.map((h) => ({ id: h.id, kind: h.kind, x: heavyX(h), to: h.to, as: h.as, set: isSet(h), up: upNow(h), half: half(h) })),
         hold: live.hold || null, ledges: LEDGES.map((e) => ({ x: e.x, w: e.w, h: e.h })), streams: STREAMS.map((q) => [q.x0, q.x1]),
         duo: mateHere(), teeter: !!s.teeter, walls: WALLS.map((b) => ({ x: b.x, w: b.w, h: b.h })), blocks: solids().map((b) => ({ x: b.x, w: b.w, h: b.h, kind: b.kind })),
@@ -1522,7 +1540,7 @@
         const m = s.me;
         if (m.inv > 0) m.inv -= dt;
         if (m.cool > 0) m.cool -= dt;
-        if (s.t >= 0 && !out(who)) { move(dt); touch(); }
+        if (s.t >= 0 && !out(who)) { move(dt); touch(); lowBird(); }
         together();
         if (m.wantThrow && m.cool <= 0) { m.wantThrow = false; throwIt(); }
         acts();
@@ -1729,6 +1747,12 @@
       // together: heaving the partner up by the hand, kneeling at the edge with a hand down (or holding an end, waiting
       // for the other), carrying a heavy thing over the head (the gear on the back), holding the partner up, pulled up
       const co = mine ? coPose(b) : b.pose;
+      if (co === 'duck') {                                                                      // crouched (▼): squatting low, a throw from down there
+        const a = b.act, t = a ? tt - a.at : 9, threw = a && a.name === 'throw' && t < a.rel + 0.2, d = mine ? tt - (b.duckAt || -9) : 9;
+        if (threw) { pick(t < a.rel ? 'aim' : 'shoot', 0); o.flash = t >= a.rel && t < a.rel + 0.08 && w === 'ken'; o.swoosh = t >= a.rel && t < a.rel + 0.08 && w === 'kel'; }
+        else pick('surf', 0);
+        o.sx = 1.05; o.sy = d < 0.06 ? 0.8 : 0.62; if (pw) drum(); else if (bun) o.gear = 'none'; return o;
+      }
       if (b.act && b.act.name === 'haul' && tt - b.act.at < ACT.haul) { const v = tt - b.act.at; pick(v < 0.15 ? 'heave' : 'lift', 1); if (v >= 0.15) o.dy = -1; drum(); return o; }
       if (co === 'reach' || co === 'grip') { pick('heave', 0); if (bun) o.gear = 'none'; else o.gear = 'feet'; return o; }
       if (co === 'haul' || co === 'haulrun') { const k = co === 'haulrun' ? Math.floor(tt * 6) % 2 : 1; pick('lift', k); if (co === 'haulrun' && !k) o.dy = -1; drum(); return o; }
@@ -2195,6 +2219,7 @@
       if (k === 'jelly') return jellyDraw(x, y, p, tt);
       if (k === 'puddle') { if (K.has('prague', 'puddle')) K.figure('prague', x, y + 2, 'puddle', 0, false, 0.36); else { rect(x - 9, y - 2, 18, 3, '#7CC6F2'); } return; }
       if (k === 'pigeon') { const bob = Math.round(Math.abs(Math.sin(tt * 8 + p.x))) ; if (K.has('prague', 'pigeon')) K.figure('prague', x, y + 1 - bob, 'pigeon', tt, p.dir < 0, 0.36); else rect(x - 6, y - 12, 12, 12, '#8A8F9C'); return; }
+      if (k === 'flyer' && NOTE && K.has('bondilife', 'gullup')) { const up = Math.floor(tt * 7 + p.x / 9) % 2; K.figure('bondilife', x, y + (up ? 10 : 7), up ? 'gullup' : 'gulldown', 0, p.dir < 0, 0.5); return; }   // on the beach: a gull
       if (k === 'flyer') { if (K.has('prague', 'pigeonfly')) K.figure('prague', x, y + 9, 'pigeonfly', tt, p.dir < 0, 0.36); return; }
       if (k === 'crow') { if (K.has('strahov', 'crow')) K.figure('strahov', x, y + 9, 'crow', tt, p.dir > 0, 0.36); else rect(x - 7, y - 4, 14, 8, INK); return; }
       if (k === 'ibis') {                                                                          // it turns to watch whoever comes close
