@@ -277,7 +277,7 @@
   // play the whole level again. ----
   const Gate = (place, index) => {
     const l = levelOf(place, index), need = Room.needOf(LEVELS, l.g, WORLD), from = Room.prevOf(WORLD, LEVELS, l.g), info = WORLD.things[need] || { name: need, lock: '' };
-    let t = 0, held = null, shake = -9, opened = -9, sent = false, text = null, strip = null, bagBtn = null, find = null, away = null;
+    let t = 0, held = null, shake = -9, opened = -9, sent = false, text = null, strip = null, bagBtn = null, find = null, away = null, duo = null;
     const LX = W / 2, LY = 150;                                          // where the lock hangs on the picture
     const say = (s) => { if (text) text.textContent = s; };
     function fillStrip() {
@@ -292,9 +292,12 @@
         strip.appendChild(b);
       }
     }
+    // Left behind, the thing is named: the lock's own words do not always say what it waits for ("Zkušebna je
+    // zamčená."). The name is said as it stands (Vizitka, Plány, Trsátko), so it is the one doing something: "leží"
+    // fits every gender and number. To both of them, or to the one playing alone.
     function hint() {
       if (bag().includes(need)) return say(`${info.lock} Vyberte něco z batohu a klepněte na zámek.`);
-      say(`${info.lock} Nechali jste to v úrovni ${from.sc.name}. Dojděte si pro to!`);
+      say(`${info.lock} ${info.name} pořád leží v úrovni ${from.sc.name}. ${mateHere() ? 'Dojděte' : 'Dojdi'} si pro to!`);
     }
     // The way to the thing left behind, while they do not have it: a button with its picture on it, for whoever cannot
     // read yet. Not once it is used either: on opening, the thing goes from the bag to the collection, and the button
@@ -315,14 +318,15 @@
         find.prepend(thingIcon(need, 1.6));
         find.addEventListener('click', () => { beep(520, 780); Net.send({ type: 'look' }); });   // the room takes both of them to where it lies
         bagBtn = bagButton();
-        fillStrip(); showFind(); hint();
+        fillStrip(); showFind(); duo = mateHere(); hint();
         draft(l.sc.bg);
       },
       sync(s) {
         if (bagBtn) bagBtn.count();
         if (held && !bag().includes(held)) held = null;
         fillStrip();
-        if (showFind() && !held && opened < 0) hint();
+        if ((showFind() || duo !== mateHere()) && !held && opened < 0) hint();            // fetched, or one of them came or went
+        duo = mateHere();
         const o = s.opened;
         if (o && o.key === `${place.id}:${index}` && opened < 0 && Net.now() - o.at < 5000) {      // it opened (here, or on the other phone)
           opened = t; held = null; fillStrip(); say(`Odemčeno! ${l.sc.name}, jdeme na to!`); beep(784, 988, 1175); cheer('Odemčeno!');
