@@ -7404,7 +7404,11 @@
         // her sheet faces right: turned round while she runs left out of the door, and once there, to the kids on the left
         const flip = there ? x > 40 : FREE[0] < hx;
         K.figure(RESCUE, x, y - hop, !there ? 'run' : u < after + 0.6 ? 'stand' : hop > 2 ? 'joy' : 'cheer', u * 0.8, flip, 0.4);   // out through the door, then turned to the kids
-        if (u < after) cookbook(x + (there ? -7 : -4), y - 22);                                       // the thing in her hands, until it flies into the bag
+        if (u < after) {                                                                                // the thing in her hands, until it flies into the bag:
+          const bx = x + (there ? -7 : -4), by = y - 22, fr = (sc.thing && sc.thing.from) || [bx, by];   // just before, she holds it up
+          const k = clamp((u - after + 0.4) / 0.3, 0, 1);                                               // where its flight starts (`from`)
+          cookbook(bx + (fr[0] - bx) * k, by + (fr[1] - by) * k);
+        }
       }
       if (u > 1.5 && !s.freeSaid && SAY.free) { s.freeSaid = true; say(SAY.free); }
       const kids = mateHere() ? [who, mate()] : [who];
