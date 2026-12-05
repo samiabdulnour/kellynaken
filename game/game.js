@@ -5386,6 +5386,9 @@
   // room's (Room.kitchen). The food, the dishes and the stations have no pictures yet: they are drawn here, pixel by
   // pixel, in the colours the cookbook gives them.
   const BOOK = WORLD.cookbook, K8 = Room.kitchen;
+  for (const p of WORLD.places) for (const sc of p.scenes) if (sc.play === 'kitchen' && sc.kitchen.mode === 'serve') {   // a level put together wrong says so (the console), once
+    const bad = K8.check(BOOK, sc); if (bad.length) console.warn(`kitchen ${sc.id}: ${bad.join('; ')}`);
+  }
   const kTint = (hex, k) => '#' + [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).map((v) => Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)).toString(16).padStart(2, '0')).join('');   // lighter (k > 0) or darker
   const KPAL = {};
   const kPal = (col) => KPAL[col] || (KPAL[col] = { '#': INK, o: col, '+': kTint(col, 0.4), '-': kTint(col, -0.3), w: '#FFF8E7', g: '#2E8B4E', y: '#FFE58A', p: '#8D8C96', b: '#6E8FC9', r: '#CC2233' });
@@ -5909,7 +5912,7 @@
       perform('shrug', st && st.x < s.me.x ? -1 : 1);
       const text = {
         wrong: h ? (nx === 'pass' ? 'Hotovo! Nes to na okénko.' : `${kCap(kName(h))} patří ${KTO[nx]}.`) : 'Tam to nepatří.',
-        full: 'Tady už něco leží.', nobody: 'Tohle si teď nikdo neobjednal. Dej to na pult.', hands: 'Ruce máš plné. Polož to, nebo Pustit.',
+        full: 'Tady už něco leží.', nobody: 'Tohle si teď nikdo neobjednal. Dej to na pult.', hands: 'Ruce máš plné. Polož to, nebo klepni na Pustit.',
         busy: `Na tom už pracuje ${heroName(mate())}.`, cooking: st && st.k === 'oven' ? 'Ještě se to peče.' : 'Ještě se to vaří.', empty: 'Tady nic není.', pass: 'Sem se nosí hotové jídlo.',
       }[why] || 'To teď nejde.';
       say(text);
