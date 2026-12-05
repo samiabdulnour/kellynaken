@@ -99,6 +99,51 @@
     rect(x - 2 * k, y - 7 * k, 4 * k, 1 * k, INK); rect(x - 3 * k, y - 6 * k, 1 * k, 3 * k, INK); rect(x + 2 * k, y - 6 * k, 1 * k, 3 * k, INK);   // the shackle
     rect(x - 4 * k, y - 3 * k, 8 * k, 6 * k, INK); rect(x - 3 * k, y - 2 * k, 6 * k, 4 * k, '#FFD43A'); rect(x - 1 * k, y - 1 * k, 2 * k, 2 * k, INK);
   };
+  // A place that opens at Christmas stands on the map as a little Christmas tree instead of a flag: a star on top,
+  // fairy lights that twinkle and snow falling round it.
+  const TREE = [1, 2, 3, 2, 3, 4, 3, 4, 5, 6];                                    // half the width of each row, from the top
+  const LIGHTS = [[-1, 2], [1, 4], [-2, 5], [2, 7], [0, 6], [-3, 8], [3, 9], [-1, 9], [-4, 9]];
+  const SNOW = Array.from({ length: 11 }, (_, k) => [((k * 37) % 31) - 15, (k * 53) % 34, 9 + (k % 4) * 3, k * 1.7]);   // across, how far down, speed, sway
+  const xmasTree = (x, y, t) => {
+    x = Math.round(x); y = Math.round(y);
+    const top = y - 14;
+    SNOW.forEach(([dx, dy, v, ph], k) => {                                        // behind the tree; every third flake a bigger one
+      const fx = x + dx + Math.round(Math.sin(t * 1.3 + ph)), fy = top - 14 + Math.floor((dy + t * v) % 34);
+      if (k % 3 === 0) { rect(fx - 1, fy, 3, 1, '#C9D8E8'); rect(fx, fy - 1, 1, 3, '#C9D8E8'); }
+      else rect(fx + 1, fy + 1, 1, 1, '#C9D8E8');
+      rect(fx, fy, 1, 1, '#FFFFFF');
+    });
+    rect(x - 1, top - 4, 3, 5, INK); rect(x - 2, top - 3, 5, 3, INK);           // the star
+    TREE.forEach((hw, i) => rect(x - hw - 1, top + i, 2 * hw + 3, 1, INK));
+    rect(x - 7, top + TREE.length, 15, 1, INK);
+    rect(x - 2, top + TREE.length, 5, 4, INK);                                  // the trunk
+    rect(x - 1, top + TREE.length, 3, 3, '#8A5A34');
+    for (const [px, c] of [[-7, '#3D7BD9'], [4, '#E8505B']]) {                    // two presents under it, with yellow ribbons
+      rect(x + px - 1, y - 5, 6, 5, INK); rect(x + px, y - 4, 4, 3, c); rect(x + px + 1, y - 4, 1, 3, '#FFD43A'); rect(x + px, y - 3, 4, 1, '#FFD43A');
+    }
+    TREE.forEach((hw, i) => { rect(x - hw, top + i, 2 * hw + 1, 1, '#2E8B4E'); if (hw > 1) rect(x - hw, top + i, 1, 1, '#1C6B3A'); });   // needles, a darker edge on the left
+    const shine = Math.floor(t * 2.5);
+    LIGHTS.forEach(([dx, dy], k) => rect(x + dx, top + dy, 1, 1, ['#FFD43A', '#FF5A6E', '#7FD3FF', '#FFF8E7'][(k + shine) % 4]));
+    const tw = Math.floor(t * 3) % 2;
+    rect(x - 1, top - 2, 3, 1, '#FFD43A'); rect(x, top - 3, 1, 3, '#FFD43A'); if (tw) rect(x, top - 2, 1, 1, '#FFF8E7');
+  };
+  // How long until a place opens, said for children: "za 19 dní" on its pin, and in full when it is tapped.
+  const plural = (n, one, few, many) => (n === 1 ? one : n >= 2 && n <= 4 ? few : many);
+  const untilOpen = (l) => (l && l.opens ? Date.parse(l.opens) - Net.now() : 0);
+  const shortWait = (ms) => {
+    if (ms <= 0) return 'už brzy';
+    const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
+    if (d) return `za ${d} ${plural(d, 'den', 'dny', 'dní')}`;
+    if (h) return `za ${h} h ${m} min`;
+    return `za ${m}:${String(s % 60).padStart(2, '0')}`;
+  };
+  const longWait = (ms) => {
+    if (ms <= 0) return '';
+    const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60, sec = s % 60;
+    const say = (n, w) => `${n} ${plural(n, ...w)}`, D = ['den', 'dny', 'dní'], Hr = ['hodina', 'hodiny', 'hodin'], Mi = ['minuta', 'minuty', 'minut'], Se = ['sekunda', 'sekundy', 'sekund'];
+    const two = d ? [say(d, D), h && say(h, Hr)] : h ? [say(h, Hr), m && say(m, Mi)] : [m && say(m, Mi), say(sec, Se)];
+    return `Ještě ${two.filter(Boolean).join(' a ')}.`;
+  };
   const pinAt = ([x, y]) => `left:${(x / W) * 100}%;top:${(y / H) * 100}%`;    // a name next to its pin, in the UI layer
   // Praise in big letters across the middle of the screen for a moment ("Perfektní!"), or a little "+1" rising from a
   // spot in the picture: for every game to cheer with.
@@ -453,9 +498,13 @@
     const state = (pin) => (pin.region ? regionState(pin.region) : 'soon');
     const allDone = () => M.pins.every((pin) => !pin.region || regionState(pin.region) === 'done');
     const TIP = 'Klepni na místo na mapě.';
-    let t = 0;
+    const xmas = (pin) => !pin.region && !!(laterOf(pin) || {}).xmas;
+    let t = 0, wait = null, waitText = '';                                        // wait: the Christmas place whose countdown the tip is showing
     const say = (text) => { const tip = K.ui.querySelector('.tip'); if (tip) tip.textContent = text; };
+    const xmasSay = (l) => `${l.name} se otevře na Boží hod ráno. ${longWait(untilOpen(l))}`.trim();
     function pick(pin) {
+      wait = null;
+      if (xmas(pin) && untilOpen(laterOf(pin)) > 0) { beep(784, 988); wait = laterOf(pin); waitText = xmasSay(wait); return say(waitText); }
       if (!pin.region) { beep(180); return say(`${fullName(laterOf(pin))} se teprve otevře.`); }
       if (state(pin) === 'locked') { beep(180); return say('Nejdřív dokonči předchozí místo.'); }
       beep(660, 520); Net.send({ type: 'zoom', to: pin.region });
@@ -463,11 +512,12 @@
     return {
       where(id) { const pin = M.pins.find((q) => (q.region || q.later) === id); return { x: pin.at[0], y: pin.at[1] }; },
       enter() {
-        t = 0;
+        t = 0; wait = null;
         menu(M.name, { label: 'Svět >', glow: allDone(), go: () => { beep(520, 660); Net.send({ type: 'zoom', to: 'planet' }); } });
         for (const pin of M.pins) {
           const name = pin.region ? WORLD.regions[pin.region].name : laterOf(pin).name;
-          add(`<button class="pin ${pin.label || 'below'} ${state(pin)}" data-id="${pin.region || pin.later}" style="${pinAt(pin.at)}">${esc(name)}</button>`).addEventListener('click', () => pick(pin));
+          const count = xmas(pin) ? `<span class="st">${esc(shortWait(untilOpen(laterOf(pin))))}</span>` : '';
+          add(`<button class="pin ${pin.label || 'below'} ${state(pin)}${xmas(pin) ? ' xmas' : ''}" data-id="${pin.region || pin.later}" style="${pinAt(pin.at)}">${esc(name)}${count}</button>`).addEventListener('click', () => pick(pin));
         }
         add(`<p class="tip map">${allDone() ? 'Česko máte za sebou. Klepněte na Prahu a hrajte znovu, nebo jeďte do světa.' : TIP}</p>`);
         draft(M.bg);
@@ -480,8 +530,16 @@
         }
         if (hit) pick(hit);
       },
-      update(dt) { t += dt; holdPins(M.bg); },
-      draw() { zoomIn(t, () => { K.background(M.bg, 0, PAPER); if (K.picture(M.bg)) for (const pin of M.pins) flag(pin.at[0], pin.at[1], state(pin), t); }); },
+      update(dt) {
+        t += dt; holdPins(M.bg);
+        for (const pin of M.pins) {                                                 // the countdown ticks on
+          if (!xmas(pin)) continue;
+          const el = K.ui.querySelector(`.pin[data-id="${pin.later}"] .st`), text = shortWait(untilOpen(laterOf(pin)));
+          if (el && el.textContent !== text) el.textContent = text;
+        }
+        if (wait) { const text = xmasSay(wait), tip = K.ui.querySelector('.tip'); if (!tip || tip.textContent !== waitText) wait = null; else if (text !== waitText) { waitText = text; tip.textContent = text; } }
+      },
+      draw() { zoomIn(t, () => { K.background(M.bg, 0, PAPER); if (K.picture(M.bg)) for (const pin of M.pins) (xmas(pin) ? xmasTree(pin.at[0], pin.at[1], t) : flag(pin.at[0], pin.at[1], state(pin), t)); }); },
     };
   })();
 

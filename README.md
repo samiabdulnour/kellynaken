@@ -22,7 +22,8 @@ be rescued is a surprise: the game never names them before they are free, and le
 | Kadeřnictví (Praha 5) | Mamka (Leila) | pexeso with hairdressing things in front of the locked salon (one turns the first card, the other the second; under the last pair is the key), running the salon together (wash, cut, dye, dry, take the money) |
 | Strahov (Praha 6) | Alan | a dash up the hill, the locks on the stadium gate, repeating Alan's rhythms in the rehearsal room, the concert; the drumstick is this saga's item |
 | Australia, where both great-grandfathers lived (Václav, who came on a refugee ship after the war, worked two years in the interior, became an Australian citizen and then lived in Brisbane, and Georges) | Sami and Žofia, who came to see where Václav lived | a short film of Václav's story, the torn message on Bondi, surfing with the boomerang, koalas hidden in the bush, the lifebuoys at the shark reef, building Sami's house in Sydney with the crane |
-| Zimní stadion (Praha 7, Sparta), Ostrov (near Karlovy Vary) | later | on the map of Czechia, locked |
+| Ostrov, Karlovy Vary, Jáchymov | later | opens on Christmas Day at 8:00 Prague time (`opens` in `game/world.js`); until then its pin on the map of Czechia is a Christmas tree with presents and falling snow, counting down on the room's clock |
+| Zimní stadion (Praha 7, Sparta) | later | on the map of Prague, locked |
 | Cyprus, Lebanon, Thailand | later | on the planet, locked |
 
 Kendrick shoots a puck with his hockey stick; Kellyn throws her white bunny and stars.
@@ -45,6 +46,7 @@ sofa and the bookshelf need both kids too: one takes an end and waits until the 
 | `game/engine.js` | The pixel screen (192 x 288, scaled by whole numbers), scenes, input, saving, art loading. |
 | `game/game.js` | Title, the map of Czechia, the planet, places, the games inside a scene, the album. Shows the room's state and reports what its own hero does. |
 | `art/CHATGPT-PACK.md` | The prompts for drawing the scenes and objects in the style of the character sheets. |
+| `art/CHATGPT-CHARACTERS.md` | The prompts for turning photos of a family member into a character in the same style: a row of five standing figures and a sheet of eight. |
 | `art/scenes.json` | Which picture is which scene, and its size in the game. |
 | `tools/maps.py` | Draws the maps: Czechia and Australia from the real borders and coast (`art/source/geo/`, Natural Earth), and a picture map of Prague. Prints where the pins go. |
 | `art/source/` | The pictures as they come back from ChatGPT, named by code: `S3.png`. |
