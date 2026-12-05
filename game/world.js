@@ -37,6 +37,13 @@
 //           come from `every` to `fast` seconds apart; after `need` a big golden padlock comes down at `gold` [x, y], to be hit by both at once
 //   flat    moving in: drag the furniture from the heap to its silhouette in the rooms, tap a piece to turn it round,
 //           before the sun goes down in the windows
+//   kitchen cooking from the great-grandmothers' recipes (`kitchen`, with the dishes in `cookbook` below). mode 'learn':
+//           one dish after another: read its card, pick what goes in from the shelf (with two, each sees half of the
+//           shelf, so they have to tell each other), then chop, stir, pound, roll or crumb it, and take it out of the
+//           pot, pan or oven while its bar is green; never lost. `book`: the recipes they cook from, as the grown-up says
+//           it: "Otevřeme <acc>!", "Další recept <from>.". mode 'serve': a busy kitchen, orders hang at the top;
+//           take food from a crate, carry it from station to station (the hands do the work while one stands there,
+//           Pracuj held makes it quicker; pot, pan and oven cook by themselves and burn if left), and put it on the pass
 //   stub    not built yet: shows a card and lets you carry on
 //
 // `pickup` puts one of the `items` into a scene, to grab like a power-up: jump into it in a dash, hit it in a shot,
@@ -89,6 +96,64 @@ window.WORLD = {
   },
   // People the story only remembers (they speak, or are spoken of, but are not rescued): their names for the lines.
   people: { vaclav: 'Praděda Václav', dalal: 'Prababi Dalal', maruska: 'Prababi Maruška' },
+  // The recipes of both kitchens (play 'kitchen'): prababi Dalal's Lebanese ones and prababi Maruška's Czech ones.
+  // `food`: what lies on a shelf or in a crate. Until there is a picture of it (a pose of the same name on a 'food'
+  // sheet), it is drawn from `look`: [colour, shape], the shapes being round, pile, tomato, berry, lemon, leaf, long,
+  // jar, bag, block, drop, flat, dough, meat, fish, bottle.
+  // `parts` (serve mode): what is made from one food out of a crate (`from`), by taking it through stations in order
+  // (`steps`): by hand at a board, bowl, pound (a mortar, or a mallet for meat), roll or crumb; by itself in a pot, pan
+  // or oven (which burn it if it is left there too long). `look` is its colour once ready, `name` what it is called. In one level no two parts on
+  // the menu may come from the same crate.
+  // `dishes`: what is ordered (serve: its parts, put together on one plate at the pass) and taught (learn): `with` goes
+  // in (it is on the shelf with `not`, which does not), `do` is the work in order, `dips` the bowls a piece is
+  // dipped in, in order (crumb), `fact` one true line about it.
+  cookbook: {
+    food: {
+      cizrna: { name: 'cizrna', look: ['#E2C27A', 'pile'] }, tahini: { name: 'sezamová pasta', look: ['#C99A5B', 'jar'] },
+      citron: { name: 'citron', look: ['#FFD43A', 'lemon'] }, petrzel: { name: 'petrželka', look: ['#1FA463', 'leaf'] },
+      rajce: { name: 'rajče', look: ['#E0412F', 'tomato'] }, bulgur: { name: 'bulgur', look: ['#D9B26A', 'bag'] },
+      chleb: { name: 'placka', look: ['#E6B873', 'flat'] }, okurka: { name: 'okurka', look: ['#4E9A3A', 'long'] },
+      testo: { name: 'těsto', look: ['#F2DDB0', 'dough'] }, mouka: { name: 'mouka', look: ['#FFF8E7', 'bag'] },
+      voda: { name: 'voda', look: ['#7CC6F2', 'drop'] }, drozdi: { name: 'droždí', look: ['#C9A46A', 'block'] },
+      maso: { name: 'maso', look: ['#C4574A', 'meat'] }, cibule: { name: 'cibule', look: ['#E9D3A6', 'round'] },
+      ryze: { name: 'rýže', look: ['#FFFDF5', 'bag'] }, skorice: { name: 'skořice', look: ['#8A5A2B', 'long'] },
+      ryba: { name: 'ryba', look: ['#8A9AB0', 'fish'] }, jogurt: { name: 'jogurt', look: ['#FFFFFF', 'jar'] },
+      sul: { name: 'sůl', look: ['#E8E8EE', 'jar'] }, olej: { name: 'olivový olej', look: ['#B8A33A', 'bottle'] },
+      vejce: { name: 'vejce', look: ['#FFF1D6', 'round'] }, strouhanka: { name: 'strouhanka', look: ['#D9A441', 'bag'] },
+      brambory: { name: 'brambory', look: ['#C99A5B', 'round'] }, mrkev: { name: 'mrkev', look: ['#E0862E', 'long'] },
+      tvaroh: { name: 'tvaroh', look: ['#FFFDF5', 'block'] }, jahody: { name: 'jahody', look: ['#E2324A', 'berry'] },
+      cukr: { name: 'cukr', look: ['#FFFFFF', 'bag'] }, mak: { name: 'mák', look: ['#3B3A55', 'bag'] },
+      kakao: { name: 'kakao', look: ['#6B3F2A', 'jar'] }, orechy: { name: 'ořechy', look: ['#A4703A', 'pile'] },
+      maslo: { name: 'máslo', look: ['#FFE58A', 'block'] }, mleko: { name: 'mléko', look: ['#F4F4FF', 'bottle'] },
+      cokolada: { name: 'čokoláda', look: ['#5A3420', 'block'] }, banan: { name: 'banán', look: ['#FFE04A', 'long'] },
+      kecup: { name: 'kečup', look: ['#D02A2A', 'bottle'] },          // the last three only ever as what does not belong
+    },
+    parts: {
+      hummus: { name: 'hummus', from: 'cizrna', steps: ['pound'], look: '#E2C27A' }, tabule: { name: 'tabule', from: 'petrzel', steps: ['board', 'bowl'], look: '#3DAA55' },
+      chleb: { name: 'chleba', from: 'testo', steps: ['roll', 'oven'], look: '#E6B873' }, ryze: { name: 'rýže', from: 'ryze', steps: ['pot'], look: '#FFFDF5' },
+      maso: { name: 'maso', from: 'maso', steps: ['pan'], look: '#8A4A32' },
+      babovka: { name: 'bábovka', from: 'mouka', steps: ['bowl', 'oven'], look: '#B9783A' }, knedliky: { name: 'knedlíky', from: 'jahody', steps: ['roll', 'pot'], look: '#F4EEDC' },
+      strudl: { name: 'štrúdl', from: 'mak', steps: ['pound', 'roll', 'oven'], look: '#D9A441' }, rizek: { name: 'řízek', from: 'maso', steps: ['pound', 'crumb', 'pan'], look: '#D99A3A' },
+      salat: { name: 'salát', from: 'brambory', steps: ['pot', 'bowl'], look: '#F0E2A0' },
+    },
+    dishes: {
+      hummus: { name: 'Hummus', parts: ['hummus'], learn: { with: ['cizrna', 'tahini', 'citron'], not: ['jahody', 'cokolada'], do: ['pound'], fact: 'Hummus je kaše z cizrny a sezamové pasty. Nabírá se chlebem.' } },
+      tabule: { name: 'Tabule', parts: ['tabule'], learn: { with: ['petrzel', 'rajce', 'bulgur'], not: ['banan', 'cukr'], do: ['board', 'bowl'], fact: 'Tabule je salát a nejvíc je v něm petrželky. Krájí se hodně najemno.' } },
+      fattus: { name: 'Fattúš', parts: ['fattus'], learn: { with: ['chleb', 'okurka', 'rajce'], not: ['cokolada', 'kakao'], do: ['board', 'oven'], fact: 'Fattúš je salát a křupou v něm kousky opečeného chleba.' } },
+      chleb: { name: 'Libanonský chléb', parts: ['chleb'], learn: { with: ['mouka', 'voda', 'drozdi'], not: ['kecup', 'jahody'], do: ['roll', 'oven'], fact: 'Je to tenká placka. V horké troubě se nafoukne jako balón.' } },
+      kibbe: { name: 'Kibbe', parts: ['kibbe'], learn: { with: ['bulgur', 'maso', 'cibule'], not: ['banan', 'cukr'], do: ['roll', 'pan'], fact: 'Kibbe jsou šišky z bulguru a mletého masa.' } },
+      ryzesmasem: { name: 'Rýže s masem', parts: ['ryze', 'maso'], learn: { with: ['ryze', 'maso', 'skorice'], not: ['jahody', 'kakao'], do: ['pan', 'pot'], fact: 'Rýže s masem voní skořicí.' } },
+      ryba: { name: 'Ryba', parts: ['ryba'], learn: { with: ['ryba', 'mouka', 'citron'], not: ['cokolada', 'banan'], do: ['crumb', 'pan'], dips: ['mouka'], fact: 'Libanon leží u moře, a tak se tam jí hodně ryb.' } },
+      labne: { name: 'Labne', parts: ['labne'], learn: { with: ['jogurt', 'sul', 'olej'], not: ['kakao', 'jahody'], do: ['bowl'], fact: 'Labne je jogurt, který celou noc odkapává. Je hustý jako sýr.' } },
+      rizek: { name: 'Řízek', parts: ['rizek'], learn: { with: ['maso', 'vejce', 'strouhanka'], not: ['jahody', 'cukr'], do: ['pound', 'crumb', 'pan'], dips: ['mouka', 'vejce', 'strouhanka'], fact: 'Maso se naklepe a obalí v mouce, vejci a strouhance.' } },
+      salat: { name: 'Bramborový salát', parts: ['salat'], learn: { with: ['brambory', 'mrkev', 'okurka'], not: ['cokolada', 'banan'], do: ['board', 'bowl'], fact: 'Na Štědrý večer se jí kapr nebo řízek s bramborovým salátem.' } },
+      knedliky: { name: 'Ovocné knedlíky', parts: ['knedliky'], learn: { with: ['jahody', 'tvaroh', 'mouka'], not: ['kecup', 'cibule'], do: ['roll', 'pot'], fact: 'Ovoce se zabalí do těsta a uvaří. Knedlíky se sypou tvarohem s cukrem.' } },
+      strudl: { name: 'Makový štrúdl', parts: ['strudl'], learn: { with: ['mak', 'mleko', 'cukr'], not: ['cibule', 'kecup'], do: ['pound', 'roll', 'oven'], fact: 'Mák se nejdřív umele. Pak se zabalí do těsta a upeče.' } },
+      babovka: { name: 'Bábovka', parts: ['babovka'], learn: { with: ['mouka', 'vejce', 'kakao'], not: ['cibule', 'okurka'], do: ['bowl', 'oven'], fact: 'Mramorová bábovka je napůl světlá a napůl kakaová.' } },
+      rohlicky: { name: 'Vanilkové rohlíčky', parts: ['rohlicky'], learn: { with: ['orechy', 'maslo', 'mouka'], not: ['cibule', 'kecup'], do: ['roll', 'oven'], fact: 'Vanilkové rohlíčky se pečou na Vánoce. Nakonec se obalí v cukru.' } },
+      rizeksalat: { name: 'Řízek se salátem', parts: ['rizek', 'salat'] },                    // serve only: two parts on one plate
+    },
+  },
   // Czechia, close up: Prague under the glass (tapping anywhere on the glass opens it), and Ostrov.
   map: {
     bg: 'czech-map', name: 'Česko',
@@ -441,10 +506,38 @@ window.WORLD = {
       scenes: [
         { id: 'jachymov-pergola', name: 'Pergola', at: [84, 102], label: 'right', bg: 'jachymov-hotel', play: 'stub', code: 'PERGOLA', thing: { id: 'receptar', win: true },
           talk: [['', 'Před hotelem v Jáchymově leží hromada trámů a prken.'], ['', 'Někdo tu chce stavět. A docela rychle…']] },
-        { id: 'jachymov-dalal', name: 'Dalalina kuchyně', at: [62, 92], label: 'left', bg: 'jachymov-kitchen', play: 'kitchen', code: 'TABULE', thing: { id: 'zastera', win: true },
-          talk: [['', 'V hotelové kuchyni vařila prababi Dalal libanonská jídla.'], ['', 'Podle jejích receptů se naučíte tabule, hummus i kibbe.']] },
-        { id: 'jachymov-hoste', name: 'Hotel plný hostů', at: [70, 112], label: 'below', bg: 'jachymov-restaurant', play: 'kitchen', code: 'HUMMUS', thing: { id: 'skipas', win: true },
-          talk: [['', 'Hotel je plný hostů a všichni mají hlad!'], ['', 'Vařte a noste na stůl, co si objednají.']] },
+        // Prababi Dalal's recipes, one dish after another (play 'kitchen', mode 'learn'), with prateta Kladis reading from
+        // her notebook. It opens with a short film of Dalal in her kitchen, in old-photo colours ('dalal', game.js).
+        // TODO: the user will send two or three sentences of Dalal's story; they replace the two film lines below, which
+        // say only what is known so far.
+        { id: 'jachymov-dalal', name: 'Dalalina kuchyně', at: [62, 92], label: 'left', bg: 'jachymov-kitchen', play: 'kitchen', code: 'TABULE', thing: { id: 'zastera', win: true }, cast: ['kladis'],
+          kitchen: { mode: 'learn', dishes: ['hummus', 'tabule', 'fattus', 'chleb', 'kibbe', 'ryzesmasem', 'ryba', 'labne'], book: { acc: 'sešit prababi Dalal', from: 'ze sešitu prababi Dalal' } },
+          say: { won: ['Hostina!', 'Uvařili jste všech osm jídel podle receptů prababi Dalal.'] },
+          talk: [['', 'Prababi Dalal vařila v malém rodinném hotelu tady v Jáchymově.', 'dalal', 'dalal'],
+            ['', 'Vařila libanonská jídla. Bydlela tu s prastrýcem Fadim a pratetou Kladis.', 'dalal', 'dalal'],
+            ['kladis', 'Tohle je sešit s recepty prababi Dalal. Uvaříme podle něj všechno, co vařila!'],
+            ['kladis', ['Co do jídla patří, je na poličce. Každý z vás vidí jen půlku, tak si to řekněte!', 'Co do jídla patří, je na poličce. Vyber to správné!']]] },
+        // The hotel full of guests (mode 'serve'): their orders come in from the restaurant (the bar built like a ship's
+        // bow, the white stone chimney over the brick fireplace) through the hatch at the top, which is the pass.
+        // Stations are drawn in the game (game.js), wherever they stand: `x`, `y` the middle of the top of a crate, a
+        // unit of the stove along the right wall (the cook stands to its left), or a place on the island worktop (the
+        // cook stands behind it); [sx, sy] moves where the cook stands. Kellyn's corner is the crates and the island (by
+        // hand, nothing burns); Kendrick's the stove and the pass; the counters at the island's end, by the stove, are
+        // where they hand things over. `host`: who keeps an eye on the restaurant above the pass. The skipas lies on the bar.
+        { id: 'jachymov-hoste', name: 'Hotel plný hostů', at: [70, 112], label: 'below', bg: 'jachymov-restaurant', play: 'kitchen', code: 'HUMMUS', thing: { id: 'skipas', at: [34, 54], px: 10 }, cast: ['kladis', 'fadi'],
+          kitchen: { mode: 'serve', seconds: 210, need: [7, 11], lives: [3, 4], tickets: [3, 4], patience: 50, every: [15, 21], host: ['kladis', 'fadi'],
+            first: ['hummus', 'hummus'], menu: [['hummus', 0], ['tabule', 0], ['chleb', 30], ['ryzesmasem', 70]],
+            stations: [
+              { k: 'pass', x: 140, y: 90 },
+              { k: 'crate', of: 'cizrna', x: 14, y: 122 }, { k: 'crate', of: 'petrzel', x: 36, y: 122 }, { k: 'crate', of: 'testo', x: 58, y: 122 },
+              { k: 'crate', of: 'ryze', x: 80, y: 122 }, { k: 'crate', of: 'maso', x: 102, y: 122 },
+              { k: 'pot', x: 176, y: 128 }, { k: 'pan', x: 176, y: 160 }, { k: 'oven', x: 176, y: 196 },
+              { k: 'pound', x: 18, y: 192 }, { k: 'board', x: 40, y: 192 }, { k: 'bowl', x: 62, y: 192 }, { k: 'roll', x: 84, y: 192 },
+              { k: 'counter', x: 106, y: 192 }, { k: 'counter', x: 128, y: 192 }] },
+          say: { won: ['Všichni se najedli!', 'Takovou hostinu hotel dlouho neviděl.'] },
+          talk: [['', 'Hotel je plný hostů a všichni mají hlad!'], ['kladis', 'Co si hosté objednali, visí nahoře. Hotové jídlo dejte na okénko.'],
+            ['fadi', 'Hosté čekají! Rychle, rychle!'],
+            ['', ['Kellyn bere věci z beden a připravuje je. Kendrick hlídá sporák a nosí na okénko.', 'Ber věci z beden, připrav je a nos hotové na okénko.']]] },
       ],
       done: [['', 'Hotel je zachráněný!']],
     },
@@ -469,10 +562,32 @@ window.WORLD = {
       saves: [],
       look: { sky: '#BFD8EE', far: '#E8F0F8', far2: '#9DB6CF', ground: '#EEF3F9', line: '#B9C9DB' },
       scenes: [
-        { id: 'vaclav-kuchyne', name: 'Maruščina kuchyně', at: [108, 180], label: 'left', bg: 'maruska-kitchen', play: 'kitchen', code: 'RIZEK', thing: { id: 'fotka', win: true },
-          talk: [['', 'Prababi Maruška vařila nejlepší řízky v Ostrově.'], ['', 'Podle její kuchařky se naučíte bramborový salát, knedlíky i bábovku.']] },
-        { id: 'vaclav-tabor', name: 'Tábor v Manětíně', at: [148, 252], label: 'left', bg: 'manetin-camp', play: 'kitchen', code: 'TABOR', thing: { id: 'stetec', win: true },
-          talk: [['', 'Na staré fotce je letní tábor v Manětíně.'], ['', 'Prababi Maruška tam vařila pro všechny děti. Teď pomůžete vy!']] },
+        // Prababi Maruška's kuchařka (mode 'learn'), read out by Babi Monika. Maruška is remembered: an old photo of her
+        // kitchen opens it ('maruska', game.js; there is no picture of her yet).
+        { id: 'vaclav-kuchyne', name: 'Maruščina kuchyně', at: [108, 180], label: 'left', bg: 'maruska-kitchen', play: 'kitchen', code: 'RIZEK', thing: { id: 'fotka', win: true }, cast: ['monika'],
+          kitchen: { mode: 'learn', dishes: ['rizek', 'salat', 'knedliky', 'strudl', 'babovka', 'rohlicky'], book: { acc: 'kuchařku prababi Marušky', from: 'z kuchařky prababi Marušky' } },
+          say: { won: ['Hostina!', 'Uvařili jste všechno z kuchařky prababi Marušky.'] },
+          talk: [['', 'Prababi Maruška vařila v Ostrově česká jídla.', 'maruska', 'maruska'],
+            ['', 'A v létě vařila pro celý dětský tábor v Manětíně.', 'maruska', 'maruska'],
+            ['monika', 'Tohle je kuchařka prababi Marušky. Uvaříme podle ní řízek, salát, knedlíky, štrúdl i bábovku!'],
+            ['monika', ['Co do jídla patří, je na poličce. Každý z vás vidí jen půlku, tak si to řekněte!', 'Co do jídla patří, je na poličce. Vyber to správné!']]] },
+        // The summer camp in Manětín, as an old photo comes to life (mode 'serve'): hungry campers at the tables in
+        // the meadow, the field kitchen under its canopy, prababi Maruška's dishes on the menu.
+        { id: 'vaclav-tabor', name: 'Tábor v Manětíně', at: [148, 252], label: 'left', bg: 'manetin-camp', play: 'kitchen', code: 'TABOR', thing: { id: 'stetec', win: true }, cast: ['monika'],
+          kitchen: { mode: 'serve', seconds: 240, need: [6, 10], lives: [3, 4], tickets: [3, 4], patience: 55, every: [17, 23], guests: 'campers',
+            first: ['babovka', 'babovka'], menu: [['babovka', 0], ['knedliky', 0], ['strudl', 40], ['rizeksalat', 80]],
+            stations: [
+              { k: 'pass', x: 140, y: 90 },
+              { k: 'crate', of: 'mouka', x: 14, y: 122 }, { k: 'crate', of: 'jahody', x: 36, y: 122 }, { k: 'crate', of: 'mak', x: 58, y: 122 },
+              { k: 'crate', of: 'maso', x: 80, y: 122 }, { k: 'crate', of: 'brambory', x: 102, y: 122 },
+              { k: 'pot', x: 176, y: 118 }, { k: 'pot', x: 176, y: 146 }, { k: 'pan', x: 176, y: 174 }, { k: 'oven', x: 176, y: 204 }, { k: 'oven', x: 176, y: 236 },
+              { k: 'pound', x: 18, y: 192 }, { k: 'crumb', x: 40, y: 192 }, { k: 'bowl', x: 62, y: 192 }, { k: 'roll', x: 84, y: 192 },
+              { k: 'counter', x: 106, y: 192 }, { k: 'counter', x: 128, y: 192 }] },
+          say: { won: ['Tábor je najedený!', 'Táborníci volají: Ještě! Ještě!'] },
+          talk: [['', 'Stará fotka z léta: dětský tábor v Manětíně.', '', 'tabor'],
+            ['', 'Hlavní kuchařkou tábora byla prababi Maruška.', 'maruska', 'tabor'],
+            ['monika', 'Táborníci přišli z lesa a mají hlad jako vlci! Pomozte v kuchyni.'],
+            ['', ['Kellyn bere věci z beden a připravuje je. Kendrick hlídá sporák a nosí na okénko.', 'Ber věci z beden, připrav je a nos hotové na okénko.']]] },
         { id: 'vaclav-malovani', name: 'Malování', at: [128, 180], label: 'right', bg: 'maruska-flat', play: 'paint', code: 'OBRAZ',
           talk: [['', 'Praděda Václav rád maloval. Na stěně visí jeho obraz hor.'], ['', 'Namalujte spolu zimní krajinu, jako to dělal on.']] },
       ],

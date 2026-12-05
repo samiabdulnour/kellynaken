@@ -330,3 +330,12 @@ button{font:inherit;color:inherit}
 .gate .slot{padding:.25em;background:#F2E4BE;border:.2em solid var(--ink);cursor:pointer}
 .gate .slot canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 .gate .slot.held{background:var(--yellow);transform:translateY(-.4em);box-shadow:0 .4em 0 var(--dim)}
+/* The kitchen: the recipe card (the dish, and what goes in), and its tips along the bottom, by the table at the front
+   (learning: the grown-up's face and words on the left, clear of Ven!) or between Pustit and Pracuj (serving). */
+.card .kdish{line-height:0}
+.card .kdish canvas,.card .kfoods canvas{image-rendering:pixelated;image-rendering:crisp-edges}
+.card .kfoods{display:flex;gap:.9em;justify-content:center;flex-wrap:wrap}
+.card .kfoods span{display:grid;justify-items:center;gap:.2em;font-size:.85em}
+.tip.up.klearn{inset:auto auto .6em .6em;margin:0;max-width:64%;text-align:left}
+.tip.up.kserve{inset:auto 0 .6em;max-width:calc(100% - 15em)}
+.roomy .tip.up.kserve{max-width:calc(100% - 1.5em)}
