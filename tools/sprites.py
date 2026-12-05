@@ -595,7 +595,7 @@ def scale2x(img):
 # ---- the grown-ups: a sheet each of eight figures on a transparent background, from art/source/people/<id>.webp ----
 PEOPLE = os.path.join(SOURCE, 'people')
 PEOPLE_POSES = ['front', 'three', 'side', 'back', 'walk', 'run', 'cheer', 'act']    # top row: from four sides; bottom row: walking, running, a jump for joy, their own thing
-PEOPLE_HEIGHT = {'sami': 146, 'alan': 146, 'vaclav': 138, 'leila': 131, 'zofia': 131}   # standing height in sprite pixels: Sami and Alan the biggest, then Václav, then Mamka and Žofia; all well above the heroes
+PEOPLE_HEIGHT = {'sami': 146, 'alan': 146, 'vaclav': 138, 'leila': 131, 'zofia': 131, 'monika': 131}   # standing height in sprite pixels: Sami and Alan the biggest, then Václav, then Mamka, Žofia and Monika; all well above the heroes
 GRADE = set()                                    # sheets whose colours need lifting to the heroes' (the first, darker sheets did)
 
 
@@ -676,7 +676,8 @@ def people_figures(name, path, rows):
     row by row. `rows` says how many figures each row holds; the first row stands, and sets the size."""
     a = np.asarray(Image.open(path).convert('RGBA')).copy()
     r, g, b = a[..., 0].astype(int), a[..., 1].astype(int), a[..., 2].astype(int)
-    a[((r + b) / 2 - g > 70) & (r > 140) & (b > 140) & (abs(r - b) < 90)] = 0     # a magenta background, where there is one
+    if a[[0, 0, -1, -1], [0, -1, 0, -1], 3].min() == 255:                           # a magenta background, where there is one (on a transparent
+        a[((r + b) / 2 - g > 70) & (r > 140) & (b > 140) & (abs(r - b) < 90)] = 0  # sheet, pink and purple clothes stay as they are)
     a[a[..., 3] < 128] = 0
     a[..., 3] = np.where(a[..., 3] > 0, 255, 0)
     rough = shrink(a, 4.0); first = pieces(rough[..., 3] > 0, 150)[:rows[0]]
@@ -793,7 +794,7 @@ def main():
     print('star', star.size)
     b = bunny()
     if b: info['bunny'] = b; print('bunny', b['w'], 'x', b['h'])
-    for name in ('vaclav',):                          # people who are only on sheets of their own
+    for name in ('vaclav', 'monika'):                 # people who are only on sheets of their own (Monika: the kids' grandmother, Ostrov)
         p = people_sheet(name)
         if p: info[name] = p
     for code in OBJECT_ROWS:

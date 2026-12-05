@@ -105,10 +105,14 @@ window.WORLD = {
   },
   // Places that will open later. They show on the maps, locked, with their names. To open one, give it scenes
   // and move it into `places` (and on its pin from `later` to `place`, or `places` on the planet).
+  // `opens` makes a place wait for its moment, on the room's clock: its pin counts down to it, and `xmas` makes the
+  // pin a Christmas tree till Tři králové. Here, with no levels yet, it only counts down. Put on a region in `regions`
+  // (or on a place), the room also keeps every level there shut until that moment, and then its first level is new
+  // whatever has been played before: so the region can go live early and open by itself on both phones.
   later: [
     { id: 'zimni', name: 'Zimní stadion', area: 'Praha 7' },
-    // Ostrov opens on Christmas Day at 8 in the morning, Prague time (7:00 UTC). Until then its pin is a little
-    // Christmas tree on the map of Czechia, counting down on the room's clock.
+    // Ostrov opens on Christmas Day at 8 in the morning, Prague time (7:00 UTC). When its levels are built, it becomes
+    // a region with this same `opens` and `xmas`.
     { id: 'ostrov', name: 'Ostrov', area: 'u Karlových Varů', opens: '2026-12-25T07:00:00Z', xmas: true },
     { id: 'kypr', name: 'Kypr' },
     { id: 'libanon', name: 'Libanon' },

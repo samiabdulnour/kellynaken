@@ -25,7 +25,10 @@ From you, for each person, 3 to 6 photos:
 - a clear photo of the face, from the front, in good light;
 - a full-length photo in clothes she typically wears;
 - the hair from the side or back, if you have one;
-- anything that makes her *her*: glasses, a scarf, jewellery, a hat, a bag, a dog.
+- anything that makes her *her*: glasses, a scarf, jewellery, a hat, a bag.
+
+Pets and other people stay off these sheets: each sheet must hold only her figures, or the cutting breaks. If she has a
+dog or a cat the kids know, tell me. It gets a small sheet of its own later.
 
 ## How to use this
 
@@ -55,7 +58,7 @@ PALETTE. Warm, natural and slightly muted, taken from the character sheet. The d
 
 LIKENESS. Each person is drawn from my photos so that the children recognise them at once: face shape, hairstyle and hair colour, glasses, skin tone, build, and their typical clothes and accessories. Keep the face as simple as the faces in the examples.
 
-LAYOUT. Every figure is full-body and separate, with clear space around it, nothing cut off at the edges, and the feet of each row on one straight line. Transparent background. No shadows, no ground, no text, no labels, no names, no border, no watermark.
+LAYOUT. Every figure is full-body and separate, with clear space around it, nothing cut off at the edges, and the feet of each row on one straight line. Only the person: no pets, no other people, no objects standing on their own. Transparent background. No shadows, no ground, no text, no labels, no names, no border, no watermark.
 
 Reply "ready" and wait for the photos.
 ```
@@ -89,7 +92,8 @@ Anything she holds is in her hand and touches her. Each figure separate, none to
 ```
 
 Ideas for her own pose, if nothing better comes to mind: the spa cup from Karlovy Vary, a watering can, a cake on a
-plate, a book, holding a hand out to help someone, or the thing she is always doing when the kids visit.
+plate, a book, a bunch of flowers, or the thing she is always doing when the kids visit. Whatever it is, she holds it: no
+second person or animal in the pose.
 
 ---
 
@@ -99,7 +103,7 @@ plate, a book, holding a hand out to help someone, or the thing she is always do
 - **It has black outlines:** reply `Same image, but with no black outlines: edge each shape with a darker shade of its own colour, like the character sheet.`
 - **She doesn't look like herself:** say what is off in plain words (`her hair is shorter and lighter`, `she wears glasses`, `rounder face`) and ask for the same image again with that change, the rest unchanged.
 - **The figures are different sizes, touch each other, or one is cut off:** ask for it again from scratch.
-- **There is extra stuff** (a name, a shadow, a floor, a separate object floating next to her): reply `Same image, with only the figures on a transparent background: no text, no shadow, no ground, nothing else.`
+- **There is extra stuff** (a name, a shadow, a floor, a pet, a separate object floating next to her): reply `Same image, with only the figures on a transparent background: no text, no shadow, no ground, nothing else.`
 - **The background isn't transparent:** ask for a plain bright magenta background (#FF00FF) instead. That works too, unless
   she wears pink or purple. Then keep asking for transparent.
 - **C2 drifted from C1** (other clothes, other face): attach the C1 image again and say `Exactly this character.`

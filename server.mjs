@@ -21,11 +21,13 @@ const CORS = { 'Access-Control-Allow-Origin': '*' };
 globalThis.window = globalThis;                      // the game's files hang their things on `window`
 await import('./game/world.js');
 await import('./game/room.js');
+// The build the site serves, sent with the room's state: a page left open from before an update then loads the new one.
+const BUILD = (() => { try { return (fs.readFileSync(path.join(SITE, 'index.html'), 'utf8').match(/window\.BUILD = '(\w+)'/) || [])[1] || ''; } catch (e) { return ''; } })();
 const seats = { ken: null, kel: null };              // who is connected: { res, id }
 const leaving = {};
 const game = globalThis.Room.create({
   world: globalThis.WORLD, solo: false, now: () => Date.now(),
-  emit: (to, msg) => { const line = `data: ${JSON.stringify(msg)}\n\n`; for (const w of WHO) if ((to === 'all' || to === w) && seats[w]) seats[w].res.write(line); },
+  emit: (to, msg) => { const line = `data: ${JSON.stringify(msg.type === 'state' && BUILD ? { ...msg, build: BUILD } : msg)}\n\n`; for (const w of WHO) if ((to === 'all' || to === w) && seats[w]) seats[w].res.write(line); },
 });
 setInterval(() => { for (const w of WHO) if (seats[w]) seats[w].res.write(': ping\n\n'); }, 15000);
 setInterval(() => game.tick(), 250);                 // games that run on their own between messages (the salon)
