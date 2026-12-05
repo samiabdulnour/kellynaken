@@ -286,7 +286,7 @@
   const KITCHEN = {
     HAND: ['board', 'bowl', 'pound', 'roll', 'crumb'], COOK: ['pot', 'pan', 'oven'],
     WORK: { board: 3, bowl: 2.5, pound: 3, roll: 3, crumb: 2.5, pot: 7, pan: 6, oven: 9 }, KEEP: 8, WARN: 6,
-    LEARN: { board: [12, 16], pound: [14, 20], bowl: [4, 6], roll: [6, 8] }, COOKLEN: 6, GREEN: { ken: [0.6, 0.9], kel: [0.55, 0.93] },
+    LEARN: { board: [12, 16], pound: [14, 20], bowl: [4, 6], roll: [6, 8] }, COOKLEN: 6, GREEN: { ken: [0.6, 0.9], kel: [0.55, 0.93] }, IDLE: 15,
     work: (sc, k) => (sc.kitchen.work && sc.kitchen.work[k]) || KITCHEN.WORK[k],
     // where something being cooked goes next: a station kind, or 'pass' once all its steps are done
     next: (book, it) => { const steps = book.parts[it.part].steps; return it.step < steps.length ? steps[it.step] : 'pass'; },
@@ -295,7 +295,9 @@
     // how much a step of a dish being learnt takes (crumb: every piece through every bowl; with two, a piece each)
     amount: (k, two, learn) => (k === 'crumb' ? ((learn && learn.dips) || ['mouka']).length * (two ? 2 : 1) : KITCHEN.LEARN[k][two ? 1 : 0]),
     // The shelf of a dish being learnt: what goes in and what does not, shuffled by the seed (the same on both phones).
-    // With two each sees only half of it (`who`), and each half has at least one thing that goes in.
+    // With two each sees only half of it (`who`), and each half has at least one thing that goes in. One who has done
+    // nothing for IDLE seconds while their half still holds something that goes in: the room opens the whole shelf
+    // to both (`open`, whose half it was), so the other one is never stuck waiting.
     shelf(seed, d, learn, two) {
       const r = rng((seed + d * 7919) >>> 0), foods = [...learn.with, ...learn.not].map((f) => [f, r()]).sort((a, b) => a[1] - b[1]).map((q) => q[0]);
       const who = foods.map((f, i) => (!two ? null : i % 2 ? 'kel' : 'ken'));
@@ -458,7 +460,8 @@
       // The kitchen. Serving: the orders open now (`orders`, at most `tickets`), what lies on each station (`st`) and in
       // each hand (`hand`), where each works (`at`), when each last did something (`last`, for fairness), what went
       // wrong (`no`: the refusal, for the phone that asked). Learning: which dish and which part of it (`stage`: its
-      // card, picking from the shelf, a step by hand, cooking, done), what is in the bowl, the work done on the step.
+      // card, picking from the shelf, a step by hand, cooking, done), what is in the bowl, the work done on the step,
+      // when each last did something (`busy`).
       if (sc.play === 'kitchen' && sc.kitchen.mode === 'serve') {
         const cfg = sc.kitchen, k = two ? 1 : 0;
         Object.assign(sn, { mode: 'serve', two, lives: cfg.lives[k], need: cfg.need[k], served: 0, burnt: 0, left: 0, trash: 0, tt: 0, next: 0, serial: 0, orders: [],
@@ -466,7 +469,7 @@
       }
       if (sc.play === 'kitchen' && sc.kitchen.mode !== 'serve')
         Object.assign(sn, { mode: 'learn', two, dish: 0, stage: 'card', step: 0, in: [], n: 0, need: 0, cookAt: 0, doneAt: 0, wrong: 0, burnt: 0, ok: {}, no: null, got: null, cooked: null,
-          by: { ken: 0, kel: 0 }, lastTug: null, lastTugAt: 0, tugAt: { ken: 0, kel: 0 }, turns: 0, combo: 0, comboAt: 0, made: [] });
+          by: { ken: 0, kel: 0 }, lastTug: null, lastTugAt: 0, tugAt: { ken: 0, kel: 0 }, turns: 0, combo: 0, comboAt: 0, made: [], busy: { ken: 0, kel: 0 }, pickAt: 0, open: null });
       if (sn.lives !== undefined) sn.maxLives = sn.lives;                                   // for the stars: how many they started with
     }
     // The echo game: a rhythm to repeat, Simon-style. `tune` makes the whole rhythm once; each round plays one stroke
@@ -547,11 +550,16 @@
       const t = (now() - sn.startAt) / 1000; if (t < 0) return false;
       const cfg = sc.kitchen, book = world.cookbook, K8 = KITCHEN;
       if (sn.mode === 'learn') {
+        if (sn.stage === 'pick' && sn.two && !sn.open) {                                       // one has gone quiet with their half still full
+          const learn = book.dishes[cfg.dishes[sn.dish]].learn, half = K8.shelf(sn.seed, sn.dish, learn, true);
+          const gone = ['ken', 'kel'].find((w) => t - Math.max(sn.pickAt, sn.busy[w]) > K8.IDLE && half.some((q) => q.who === w && learn.with.includes(q.food) && !sn.in.includes(q.food)));
+          if (gone) { sn.open = gone; return true; }
+        }
         if (sn.stage === 'cook' && t >= sn.cookAt + K8.COOKLEN) { sn.burnt++; sn.cooked = { ok: false, late: true, n: (sn.cooked ? sn.cooked.n : 0) + 1 }; learnOn(sc, sn, t); return true; }
         if (sn.stage === 'done' && t >= sn.doneAt + 2.5) {
           sn.made.push(cfg.dishes[sn.dish]);
           if (sn.dish + 1 >= cfg.dishes.length) sn.phase = 'won';
-          else Object.assign(sn, { dish: sn.dish + 1, stage: 'card', step: 0, in: [], n: 0, need: 0, ok: {}, got: null });
+          else Object.assign(sn, { dish: sn.dish + 1, stage: 'card', step: 0, in: [], n: 0, need: 0, ok: {}, got: null, open: null });
           return true;
         }
         return false;
@@ -714,9 +722,10 @@
       const learn = world.cookbook.dishes[sc.kitchen.dishes[sn.dish]].learn, t = (now() - sn.startAt) / 1000, other = who === 'ken' ? 'kel' : 'ken';
       if (m.d !== undefined && m.d !== sn.dish) return;
       const no = (why, food) => { sn.no = { who, why, food: food || null, n: (sn.no ? sn.no.n : 0) + 1 }; };
+      if (['ok', 'put', 'work', 'out'].includes(m.e)) sn.busy[who] = Math.max(0, t);
       if (m.e === 'ok' && sn.stage === 'card') {
         sn.ok = { ...sn.ok, [who]: true };
-        if (solo || !sn.two || !both() || (sn.ok.ken && sn.ok.kel)) { sn.stage = 'pick'; sn.ok = {}; }
+        if (solo || !sn.two || !both() || (sn.ok.ken && sn.ok.kel)) { sn.stage = 'pick'; sn.ok = {}; sn.pickAt = Math.max(0, t); sn.open = null; }
       }
       if (m.e === 'put' && sn.stage === 'pick') {
         const food = String(m.food);
