@@ -17,6 +17,7 @@
     const base = location.protocol === 'file:' || /github\.io$/.test(location.hostname) ? WORLD.server : '';
     if (!save.id) { save.id = Math.random().toString(36).slice(2, 10); write(); }      // this device, so it can take its seat again
     let who = null, state = null, off = null, es = null, room = null, again = 0, ticker = 0;
+    let heardAt = 0, tries = 0;                                          // when the stream last said anything (a ping too); errors since
     const hear = { state() {}, fx() {}, taken() {} };
     // A newer game went live while this page was open (the server says which build it serves, when it serves the page
     // too): load it, at once if the room is somewhere this page does not know (a place added since), otherwise as soon
@@ -41,13 +42,21 @@
     }
     function leave() { clearTimeout(again); if (es) es.close(); es = null; room = null; who = null; state = null; off = null; }
     // The stream to the server. If it breaks (a tunnel, a sleeping server) it is opened afresh, bringing along what this
-    // device remembers, so a server that has just woken up with an empty memory is told how far they had got.
+    // device remembers, so a server that has just woken up with an empty memory is told how far they had got. The first
+    // try comes at once (300 ms), later ones every 1.5 s.
     function listen() {
       const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}) };
       es = new EventSource(`${base}/api/stream?who=${who}&id=${save.id}&save=${encodeURIComponent(JSON.stringify(mine))}`);
-      es.onmessage = (e) => { let m = null; try { m = JSON.parse(e.data); } catch (err) {} if (m) take(m); };
-      es.onerror = () => { if (!es) return; es.close(); es = null; if (who) again = setTimeout(listen, 1500); };
+      heardAt = Date.now();
+      es.onmessage = (e) => { heardAt = Date.now(); tries = 0; let m = null; try { m = JSON.parse(e.data); } catch (err) {} if (m) take(m); };
+      es.addEventListener('ping', () => { heardAt = Date.now(); tries = 0; });
+      es.onerror = () => { if (!es) return; es.close(); es = null; if (who) again = setTimeout(listen, tries++ ? 1500 : 300); };
     }
+    // A stream can go quiet without breaking (a phone changing cells, a sleeping tab): the server says something at least
+    // every 10 s, so 20 s of nothing means it is gone. It is opened afresh (the same device takes back its own seat).
+    function reopen() { clearTimeout(again); if (es) es.close(); es = null; listen(); }
+    setInterval(() => { if (es && who && !room && Date.now() - heardAt > 20000) reopen(); }, 2000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && who && !room && !solo && Date.now() - heardAt > 5000) reopen(); });
     function join(w) {
       leave(); who = w;
       const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}) };

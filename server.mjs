@@ -29,7 +29,9 @@ const game = globalThis.Room.create({
   world: globalThis.WORLD, solo: false, now: () => Date.now(),
   emit: (to, msg) => { const line = `data: ${JSON.stringify(msg.type === 'state' && BUILD ? { ...msg, build: BUILD } : msg)}\n\n`; for (const w of WHO) if ((to === 'all' || to === w) && seats[w]) seats[w].res.write(line); },
 });
-setInterval(() => { for (const w of WHO) if (seats[w]) seats[w].res.write(': ping\n\n'); }, 15000);
+// Something on every stream at least every 10 s: a phone whose stream has gone quiet for 20 s opens it afresh. A named
+// event, so a page from before this ignores it.
+setInterval(() => { for (const w of WHO) if (seats[w]) seats[w].res.write('event: ping\ndata: 1\n\n'); }, 10000);
 setInterval(() => game.tick(), 250);                 // games that run on their own between messages (the salon)
 // In a walk (or the flat) a phone that drops out for a moment, in a tunnel or a lift, keeps its seat for 15 s: the
 // other waits for it (the walk says so) rather than the walk ending for both. Everywhere else 4 s, as always.
