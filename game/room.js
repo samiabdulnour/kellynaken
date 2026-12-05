@@ -12,7 +12,8 @@
 //   next                the next line of the story               done             leave a scene that has no game yet
 //   ev {e, ...}         something that counts: hurt, hit, miss, pick, finish, pad, find, flip, grab, pull, crane, drop (a storey, a salon customer let go,
 //                       or a piece of the message a seagull lets fall), beat (an enemy), got (a coin, a clue, a piece on the list or of the message),
-//                       revive (a partner out of their bubble), place (a piece of furniture put in), wave (the first wave on the beach), steal (a seagull's)
+//                       revive (a partner out of their bubble), place (a piece of furniture put in), wave (the first wave on the beach), steal (a seagull's),
+//                       coffee {id} (a cup for an official from the building office, Pergola)
 //   fx {...}            something only to show on the other device (a jump, a shot, a drum tap)
 //   cont / retry        after a scene is won / lost              home             back to the map after a rescue
 //   back                up one level: from a level to its map, from a region's map to the map around it
@@ -208,6 +209,18 @@
     sway(t, n, amp = 1) { const g = course.swing(n); return amp * g.a * Math.sin(t * g.w) + course.wind(t, n); },
     wind(t, n) { return n >= 8 ? (n - 7) * 1.6 * Math.sin(t * 0.35 + 1) : 0; },
     slack(base, n) { return Math.max(9, base - n * 0.4); },
+    // Pergola (world.js tower.officers): where an official from the building office is in his round at t (seconds into
+    // the game), the same in the room and on both phones. 'go': walking to the newest piece (from the street, or half as
+    // far from his seat), a look at it with his clipboard, reaching up, unscrewing it; at `due` he takes it off.
+    // 'sit': coffee and baklava at the table till `due`. 'away': gone, back at `due`. 'done': gone home for good.
+    cop(cfg, c, t, two) {
+      const u = t - c.at;
+      if (c.ph === 'sit') return { sub: u < 1.2 ? 'tosit' : 'sit', u, len: 1.2, due: c.at + cfg.sit[two ? 1 : 0] };
+      if (c.ph === 'away' || c.ph === 'done') return { sub: u < 3 ? 'leave' : 'gone', u, len: 3, due: c.ph === 'done' ? Infinity : c.at + cfg.away };
+      const [walk, look, reach, take] = cfg.go, w = c.from >= 0 ? walk / 2 : walk, ends = [w, w + look, w + look + reach, w + look + reach + take];
+      let i = ends.findIndex((e) => u < e); if (i < 0) i = 3;
+      return { sub: ['walk', 'look', 'reach', 'take'][i], u: u - (i ? ends[i - 1] : 0), len: i ? ends[i] - ends[i - 1] : w, due: c.at + ends[3] };
+    },
     // The shark at the reef, the same on both phones. During the throws it circles and now and then dashes at the jetty
     // (`lunges`, seconds into the game; a buoy thrown just then is knocked away): only once a buoy has been caught,
     // and more often for the last one (`late`). During the pull it bites the raft and drags it back (`surges`,
@@ -379,6 +392,8 @@
       if (sc.play === 'memory') { const first = two ? (Math.random() < 0.5 ? 'ken' : 'kel') : null; Object.assign(sn, { deck: course.memory(sn.seed, sc), open: [], done: [], misses: 0, maxMiss: sc.memory.miss + (two ? 2 : 0), first, turn: first, hideAt: 0 }); }
       // the tower: two build a little higher (`two`), and a flag every `check` storeys is where a lost game goes on from (see 'retry')
       if (sc.play === 'tower') Object.assign(sn, { floors: [96], crane: 96, need: two ? sc.tower.two || sc.tower.need : sc.tower.need, lives: two ? 5 : 4, n: 0, last: null, busyUntil: 0, endAt: 0, endPhase: null, holding: false, lifts: 0, check: 0, from: 0 });
+      // Pergola: the officials who have come so far (course.cop), the pieces they took, the cups given out
+      if (sc.play === 'tower' && sc.tower.officers) Object.assign(sn, { two, cops: [], taken: 0, served: 0, took: null });
       // the reef: each has lifebuoys of their own to lose (`left`), so one who runs out leaves the throwing to the other;
       // `lives` is all of them together. The pull: `tugs` counts each one's taps, `pull` how far the raft has come by `pullT`.
       if (sc.play === 'rescue') { const n = sc.rescue.lives[two ? 1 : 0]; Object.assign(sn, { two, stage: 'throw', hits: 0, needHits: Math.round(sc.rescue.hits * (two ? 1.5 : 1)), left: { ken: n, kel: n }, lives: two ? 2 * n : n, misses: 0,
@@ -480,6 +495,7 @@
         return true;
       }
       if (sc.play === 'rescue' && sn.stage === 'pull' && now() > sn.pullAt + sc.rescue.seconds * 1000) { sn.phase = 'lost'; return true; }
+      if (sc.play === 'tower' && sc.tower.officers && !sn.endAt && copsTick(sc, sn)) return true;   // Pergola: the officials come and go by the clock
       if (sc.play === 'tower' && sn.endAt && now() >= sn.endAt) { sn.phase = sn.endPhase; return true; }   // once the last storey has landed (or fallen)
       if (sc.play === 'flat') {
         if (now() >= sn.startAt + sn.seconds * 1000) { sn.phase = 'lost'; return true; }   // night fell first
@@ -491,6 +507,32 @@
         return freed;
       }
       return false;
+    }
+    // Pergola: the officials come and go by the clock. One comes the first time enough pieces stand (four seconds apart
+    // when several are due at once, as after a lost game goes on from its flag). At the end of his round he takes the
+    // newest piece off, back onto the pile, and goes away; never while a piece hangs on the hook or is falling (he
+    // waits for it), so the piece let go always lands where it was aimed. After `most` pieces he goes home for good.
+    // From the table, or back from away, he starts a new round. A flag whose piece he took is gone too.
+    function copsTick(sc, sn) {
+      const cfg = sc.tower.officers, t = (now() - sn.startAt) / 1000; if (t < 0) return false;
+      const list = (sn.two && cfg.comeTwo) || cfg.come;
+      let changed = false, k = 0;
+      while (sn.cops.length < list.length && sn.floors.length - 1 >= list[sn.cops.length]) { sn.cops.push({ id: sn.cops.length, ph: 'go', at: t + 4 * k++, from: -1, got: 0 }); changed = true; }
+      for (const c of sn.cops) {
+        if (c.ph === 'done' || t < course.cop(cfg, c, t, sn.two).due) continue;
+        if (c.ph === 'go') {
+          if (now() < sn.busyUntil || sn.holding) continue;
+          const built = sn.floors.length - 1;
+          if (built > 0) {
+            sn.floors.pop(); sn.taken++; c.got++;
+            sn.took = { n: (sn.took ? sn.took.n : 0) + 1, i: built, by: c.id };          // for both phones: it flies back onto the pile
+            const every = sc.tower.check || 5; if (sn.check > built - 1) sn.check = Math.floor((built - 1) / every) * every;
+          }
+          Object.assign(c, { ph: c.got >= cfg.most ? 'done' : 'away', at: t, from: -1 });
+        } else Object.assign(c, { ph: 'go', at: t, from: c.ph === 'sit' ? c.id : -1 });
+        changed = true;
+      }
+      return changed;
     }
     // A heavy thing on a walk (course.platform: heavy). Each phone says when its hero takes hold of an end ('grab',
     // with the side: -1 the left end, 1 the right), lets go ('let'), puts it down ('drop', where) or has carried it to
@@ -548,6 +590,7 @@
       if (k === 'flat') { const u = ((sn.wonAt || now()) - sn.startAt) / 1000 / sn.seconds; return u <= 0.5 ? 3 : u <= 0.8 ? 2 : 1; }   // how much daylight was left
       if (k === 'echo') return by(sn.misses + sn.hints, sn.two ? 4 : 3);                // slips, and strokes played only once the drum was shown
       if (k === 'rescue') return by(sn.misses, Math.floor(sn.maxLives / 2));               // buoys handed back do not undo a miss
+      if (k === 'tower' && sc.tower.officers) return Math.min(sn.from ? 2 : 3, by(sn.maxLives - sn.lives + sn.taken, Math.floor(sn.maxLives / 2)));   // Pergola: a piece the officials took counts like a heart lost
       if (k === 'tower' && sn.from) return Math.min(2, by(sn.maxLives - sn.lives, Math.floor(sn.maxLives / 2)));   // built on from a flag: not all of it cleanly
       if (sn.maxLives) return by(sn.maxLives - sn.lives, Math.floor(sn.maxLives / 2));
       return 3;
@@ -700,18 +743,22 @@
         if (sn.first) { sn.first = other(sn.first); sn.turn = sn.first; }                     // and the roles swap
       }
       // The tower: Kendrick moves the crane, Kellyn lets each storey go. It lands if it is over the top of the house.
+      // At the pergola (`parts`) every piece has a slot of its own; with `officers`, Kendrick works the hook too and
+      // Kellyn keeps the officials busy with coffee.
       if (kind === 'tower') {
-        const two = !solo && both();
+        const two = !solo && both(), hk = !two ? who : sc.tower.officers ? 'ken' : 'kel';   // who works the hook: Kellyn in Sydney, Kendrick at the pergola (alone: whoever plays)
         if (m.e === 'crane' && (!two || who === 'ken')) sn.crane = clamp(+m.x || 96, 12, 168);
         // the hook picks up a storey from the stack on the ground, if the crane is right above it (as her phone saw it)
-        if (m.e === 'pick' && (!two || who === 'kel') && !sn.holding && now() >= sn.busyUntil && !sn.endAt) {
+        if (m.e === 'pick' && who === hk && !sn.holding && now() >= sn.busyUntil && !sn.endAt) {
           const x = Number.isFinite(+m.x) ? +m.x : sn.crane;
           if (Math.abs(x - (sc.tower.stack || 24)) <= 12) { sn.holding = true; sn.lifts++; sn.busyUntil = now() + 1000; }
         }
-        if (m.e === 'drop' && (!two || who === 'kel') && sn.holding && now() >= sn.busyUntil && !sn.endAt) {
+        if (m.e === 'drop' && who === hk && sn.holding && now() >= sn.busyUntil && !sn.endAt) {
           sn.holding = false;
-          // where the storey hung when she let it go, as her phone saw it (the room hears the crane only now and then)
-          const t = (now() - sn.startAt) / 1000, seen = +m.x, hook = Number.isFinite(seen) ? clamp(seen, 0, 192) : sn.crane + course.sway(t, sn.floors.length - 1), off = hook - sn.floors[sn.floors.length - 1];
+          // where the storey hung when she let it go, as her phone saw it (the room hears the crane only now and then);
+          // it has to land on the top of the house, or at the pergola in its piece's own slot
+          const P = sc.tower.parts, n = sn.floors.length;
+          const t = (now() - sn.startAt) / 1000, seen = +m.x, hook = Number.isFinite(seen) ? clamp(seen, 0, 192) : sn.crane + course.sway(t, sn.floors.length - 1), off = hook - (P ? P[Math.min(n, P.length) - 1][1] : sn.floors[n - 1]);
           const ok = Math.abs(off) <= course.slack(sc.tower.slack, sn.floors.length - 1);
           sn.last = { n: ++sn.n, x: hook, x0: Number.isFinite(+m.x0) ? clamp(+m.x0, 0, 192) : hook, ok, perfect: ok && Math.abs(off) <= 2.5 };   // x0: where it hung when let go
           if (ok) sn.floors.push(hook); else sn.lives--;
@@ -721,6 +768,12 @@
           sn.busyUntil = now() + 700;                                                    // while it falls
           if (sn.floors.length >= sn.need) { sn.endAt = now() + 1000; sn.endPhase = 'won'; }
           else if (sn.lives <= 0) { sn.endAt = now() + 1000; sn.endPhase = 'lost'; }
+        }
+        // Pergola: coffee and baklava for an official on his round, once he has come (with two, Kellyn's job): he goes
+        // and sits at the table
+        if (m.e === 'coffee' && sc.tower.officers && (!two || who === 'kel') && !sn.endAt) {
+          const c = sn.cops.find((q) => q.id === (m.id | 0)), t = (now() - sn.startAt) / 1000;
+          if (c && c.ph === 'go' && t >= 0 && t >= c.at) { Object.assign(c, { ph: 'sit', at: t, from: -1 }); sn.served++; }
         }
       }
       // The reef. A caught buoy counts for both; a lost one (in the sea, or knocked away by the shark) is the thrower's
