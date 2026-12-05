@@ -142,6 +142,11 @@ button{font:inherit;color:inherit}
 .pin.todo,.pin.gate{background:var(--yellow)}
 .pin.done{background:var(--green);color:var(--paper)}
 .pin.locked,.pin.soon{background:#D8CFC4;color:var(--ink-soft);border-color:var(--ink-soft)}
+/* The place that opens at Christmas: red with a green edge and snow lying on top, its countdown in yellow under the name. */
+.pin.xmas{background:var(--red);color:var(--paper);border-color:#1C6B3A;text-align:center}
+.pin.xmas::before{content:'';position:absolute;left:-.17em;right:-.17em;top:-.3em;height:.6em;background:#FFFFFF;
+  clip-path:polygon(0 0,100% 0,100% 50%,92% 50%,92% 100%,85% 100%,85% 50%,62% 50%,62% 80%,55% 80%,55% 50%,28% 50%,28% 100%,21% 100%,21% 50%,0 50%)}
+.pin.xmas .st{color:var(--yellow);margin-top:.15em}
 @keyframes arrive{from{opacity:0}}
 .bar.hud{padding-left:2.75em}
 .quit{position:absolute;top:0;left:0;width:2.75em;height:2.75em;display:flex;align-items:center;justify-content:center;gap:.3em;padding:0;cursor:pointer;background:none;border:0}

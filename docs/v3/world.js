@@ -107,7 +107,9 @@ window.WORLD = {
   // and move it into `places` (and on its pin from `later` to `place`, or `places` on the planet).
   later: [
     { id: 'zimni', name: 'Zimní stadion', area: 'Praha 7' },
-    { id: 'ostrov', name: 'Ostrov', area: 'u Karlových Varů' },
+    // Ostrov opens on Christmas Day at 8 in the morning, Prague time (7:00 UTC). Until then its pin is a little
+    // Christmas tree on the map of Czechia, counting down on the room's clock.
+    { id: 'ostrov', name: 'Ostrov', area: 'u Karlových Varů', opens: '2026-12-25T07:00:00Z', xmas: true },
     { id: 'kypr', name: 'Kypr' },
     { id: 'libanon', name: 'Libanon' },
     { id: 'thajsko', name: 'Thajsko' },
