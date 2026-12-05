@@ -6310,7 +6310,7 @@
     // The pergola's own words (Sydney's stay inline below)
     const T = { solo: { fetch: 'Jeď pro další díl.', pick: 'Zvedni díl!', bring: 'Vez díl nad terasu.', aim: 'Když tlačítko svítí zeleně, pusť!' },
       over: 'Nejdřív jeď nad terasu.', last: 'Už jen cedule! Pozor, fouká vítr.', from: (k) => `Stavíte dál od ${k}. dílu.`,
-      come: { serve: 'Úředník! Klepni na něj.', solo: 'Úředník! Klepni na něj, nebo na Kávu.', build: () => `Úředník! ${mateName()} mu dá kávu.` },
+      come: { serve: 'Úředník! Klepni na něj.', solo: 'Úředník! Klepni na něj nebo na Kávu.', build: () => `Úředník! ${mateName()} mu dá kávu.` },
       hurry: 'Rychle, dej mu kávu!', took: 'Úředník sundal díl. Postav ho znovu.', tookServe: 'Příště mu dej kávu dřív.',
       nobody: 'Teď tu žádný úředník není.', watch: 'Hlídej, jestli nejde úředník.', wait: 'Počkej, úředník sundává díl.' };
     const TIPS = P ? { solo: T.solo } : {
