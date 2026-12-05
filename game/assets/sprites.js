@@ -1841,8 +1841,8 @@ window.SPRITES = {
   },
   "kladis": {
     "file": "kladis-poses.png",
-    "w": 52,
-    "h": 128,
+    "w": 86,
+    "h": 130,
     "scale": 0.5,
     "fps": 6,
     "poses": {
@@ -1882,6 +1882,53 @@ window.SPRITES = {
       "file": "kladis-heads.png",
       "w": 42,
       "h": 53,
+      "n": 5,
+      "scale": 0.36
+    }
+  },
+  "fadi": {
+    "file": "fadi-poses.png",
+    "w": 88,
+    "h": 138,
+    "scale": 0.5,
+    "fps": 6,
+    "poses": {
+      "front": [
+        0
+      ],
+      "three": [
+        1
+      ],
+      "side": [
+        2
+      ],
+      "back": [
+        3
+      ],
+      "walk": [
+        4
+      ],
+      "run": [
+        4,
+        5
+      ],
+      "cheer": [
+        0
+      ],
+      "act": [
+        7
+      ],
+      "stand": [
+        1
+      ],
+      "joy": [
+        6
+      ]
+    },
+    "faces": {
+      "file": "fadi-heads.png",
+      "w": 61,
+      "h": 57,
       "n": 5,
       "scale": 0.36
     }
