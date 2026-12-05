@@ -39,11 +39,12 @@
 //           before the sun goes down in the windows
 //   kitchen cooking from the great-grandmothers' recipes (`kitchen`, with the dishes in `cookbook` below). mode 'learn':
 //           one dish after another: read its card, pick what goes in from the shelf (with two, each sees half of the
-//           shelf, so they have to tell each other), then chop, stir, pound, roll or crumb it, and take it out of the
-//           pot, pan or oven while its bar is green; never lost. `book`: the recipes they cook from, as the grown-up says
-//           it: "Otevřeme <acc>!", "Další recept <from>.". mode 'serve': a busy kitchen, orders hang at the top;
-//           take food from a crate, carry it from station to station (the hands do the work while one stands there,
-//           Pracuj held makes it quicker; pot, pan and oven cook by themselves and burn if left), and put it on the pass.
+//           shelf, so they have to tell each other), then chop, stir, pound, roll or crumb it (or lay a chlebíček's
+//           toppings on its slice of veka), and take it out of the pot, pan or oven while its bar is green; never lost.
+//           `book`: the recipes they cook from, as the grown-up says it: "Otevřeme <acc>!", "Další recept <from>.".
+//           mode 'serve': a busy kitchen, orders hang at the top; take food from a crate, carry it from station to
+//           station (the hands do the work while one stands there, Pracuj held makes it quicker; pot, pan and oven
+//           cook by themselves and burn if left), and put it on the pass.
 //   paint   a winter picture painted together on an easel, layer by layer inside faint pencil lines (`paint`): drag to
 //           paint, tap for trees, the window, the chimney and snowflakes. Calm: no clock, nothing to lose
 //   stub    not built yet: shows a card and lets you carry on
@@ -101,14 +102,17 @@ window.WORLD = {
   // The recipes of both kitchens (play 'kitchen'): prababi Dalal's Lebanese ones and prababi Maruška's Czech ones.
   // `food`: what lies on a shelf or in a crate. Until there is a picture of it (a pose of the same name on a 'food'
   // sheet), it is drawn from `look`: [colour, shape], the shapes being round, pile, tomato, berry, lemon, leaf, long,
-  // jar, bag, block, drop, flat, dough, meat, fish, bottle.
+  // jar, bag, block, drop, flat, dough, meat, fish, bottle, bowl, loaf, disc, wedge, chive, bear, cone.
   // `parts` (serve mode): what is made from one food out of a crate (`from`), by taking it through stations in order
   // (`steps`): by hand at a board, bowl, pound (a mortar, or a mallet for meat), roll or crumb; by itself in a pot, pan
   // or oven (which burn it if it is left there too long). `look` is its colour once ready, `name` what it is called. In one level no two parts on
   // the menu may come from the same crate.
   // `dishes`: what is ordered (serve: its parts, put together on one plate at the pass) and taught (learn): `with` goes
   // in (it is on the shelf with `not`, which does not), `do` is the work in order, `dips` the bowls a piece is
-  // dipped in, in order (crumb), `fact` one true line about it.
+  // dipped in, in order (crumb), `fact` one true line about it. `lay`: a chlebíček, whose crumb step is laying its
+  // `dips` on a slice of veka, one after another (the same rule; the phone draws and says it so). `tip`: a step's own
+  // words, by station, instead of the usual ones (so a dish with a tip uses that station once). `burnt`: its own words
+  // when the cooking is taken out late.
   cookbook: {
     food: {
       cizrna: { name: 'cizrna', look: ['#E2C27A', 'pile'] }, tahini: { name: 'sezamová pasta', look: ['#C99A5B', 'jar'] },
@@ -129,6 +133,12 @@ window.WORLD = {
       maslo: { name: 'máslo', look: ['#FFE58A', 'block'] }, mleko: { name: 'mléko', look: ['#F4F4FF', 'bottle'] },
       cokolada: { name: 'čokoláda', look: ['#5A3420', 'block'] }, banan: { name: 'banán', look: ['#FFE04A', 'long'] },
       kecup: { name: 'kečup', look: ['#D02A2A', 'bottle'] },          // the last three only ever as what does not belong
+      // prababi Maruška's chlebíčky (vaclav-kuchyne); salat and pomazanka are also toppings, made earlier, laid on in `dips`
+      veka: { name: 'veka', look: ['#E2B26A', 'loaf'] }, salat: { name: 'bramborový salát', look: ['#F0E2A0', 'bowl'] },
+      pomazanka: { name: 'vajíčková pomazánka', look: ['#F6DD7A', 'bowl'] }, sunka: { name: 'šunka', look: ['#F2A0A8', 'meat'] },
+      vysocina: { name: 'salám vysočina', look: ['#B8434A', 'disc'] }, eidam: { name: 'eidam', look: ['#FFD45A', 'wedge'] },
+      majoneza: { name: 'majonéza', look: ['#FFF6D8', 'jar'] }, pazitka: { name: 'pažitka', look: ['#3FA34D', 'chive'] },
+      medvidci: { name: 'gumoví medvídci', look: ['#E2324A', 'bear'] }, zmrzlina: { name: 'zmrzlina', look: ['#F6B8D0', 'cone'] },   // these two never belong
     },
     parts: {
       hummus: { name: 'hummus', from: 'cizrna', steps: ['pound'], look: '#E2C27A' }, tabule: { name: 'tabule', from: 'petrzel', steps: ['board', 'bowl'], look: '#3DAA55' },
@@ -154,6 +164,18 @@ window.WORLD = {
       babovka: { name: 'Bábovka', parts: ['babovka'], learn: { with: ['mouka', 'vejce', 'kakao'], not: ['cibule', 'okurka'], do: ['bowl', 'oven'], fact: 'Mramorová bábovka je napůl světlá a napůl kakaová.' } },
       rohlicky: { name: 'Vanilkové rohlíčky', parts: ['rohlicky'], learn: { with: ['orechy', 'maslo', 'mouka'], not: ['cibule', 'kecup'], do: ['roll', 'oven'], fact: 'Vanilkové rohlíčky se pečou na Vánoce. Nakonec se obalí v cukru.' } },
       rizeksalat: { name: 'Řízek se salátem', parts: ['rizek', 'salat'] },                    // serve only: two parts on one plate
+      // prababi Maruška's chlebíčky (vaclav-kuchyne, learn only): toppings laid on a slice of veka in order (`lay`)
+      sunkovy: { name: 'Šunkový chlebíček', parts: ['sunkovy'], learn: { with: ['veka', 'salat', 'sunka'], not: ['jahody', 'cokolada'], do: ['board', 'crumb'], dips: ['salat', 'sunka', 'okurka'], lay: true,
+        tip: { board: 'Nakrájej veku našikmo na plátky! Klepej rychle na prkénko.' }, fact: 'Chlebíčky prý vymyslel pan Paukert v Praze před víc než sto lety.' } },
+      vajickovy: { name: 'Vajíčkový chlebíček', parts: ['vajickovy'], learn: { with: ['vejce', 'majoneza', 'pazitka'], not: ['banan', 'kakao'], do: ['pot', 'bowl', 'crumb'], dips: ['pomazanka', 'vejce', 'pazitka'], lay: true,
+        tip: { pot: 'Vajíčka do hrnce! Vytáhni je, až bude ručička v zeleném.', bowl: 'Rozmačkej vajíčka s majonézou! Kruž prstem po míse dokola.' }, burnt: 'Vajíčka se převařila! Příště je vytáhni dřív.',
+        fact: 'Vajíčka se vaří natvrdo asi deset minut. Pak se oloupou a rozmačkají.' } },
+      syrovy: { name: 'Sýrový chlebíček', parts: ['syrovy'], learn: { with: ['eidam', 'maslo', 'rajce'], not: ['medvidci', 'cukr'], do: ['board', 'crumb'], dips: ['maslo', 'eidam', 'rajce'], lay: true,
+        tip: { board: 'Nakrájej sýr na plátky! Klepej rychle na prkénko.' }, fact: 'Eidam se jmenuje podle městečka Edam v Holandsku.' } },
+      salamovy: { name: 'Salámový chlebíček', parts: ['salamovy'], learn: { with: ['vysocina', 'vejce', 'okurka'], not: ['zmrzlina', 'cokolada'], do: ['board', 'crumb'], dips: ['salat', 'vysocina', 'vejce', 'okurka'], lay: true,
+        tip: { board: 'Nakrájej salám na kolečka! Klepej rychle na prkénko.' }, fact: 'Salám vysočina poprvé udělali v jedné vesnici na Vysočině.' } },
+      sevsim: { name: 'Chlebíček se vším', parts: ['sevsim'], learn: { with: ['sunka', 'eidam', 'vejce'], not: ['medvidci', 'zmrzlina'], do: ['crumb'], dips: ['salat', 'sunka', 'eidam', 'vejce', 'okurka'], lay: true,
+        fact: 'Chlebíčky se dělají na oslavy, na Vánoce i na Silvestra.' } },
     },
   },
   // Czechia, close up: Prague under the glass (tapping anywhere on the glass opens it), and Ostrov.
