@@ -81,9 +81,9 @@ Same pixel-art style and palette as set up. No people, no text.
 ```text
 S23, a ski slope on the highest mountain of a snowy range, for a skiing level. Landscape, 3:2 (1536x1024).
 
-Seen side-on. The top 60% is a clear winter sky with a few soft clouds. Far away, on the highest summit, an old round stone lookout tower and the thin line of a chairlift. Snowy spruce forest covers the hills in the distance, in soft blue-grey layers.
+Seen side-on. The top 60% is a clear winter sky with a few soft clouds. In the left third rises the highest summit, with an old round stone lookout tower on top and the thin line of a chairlift running down from it to the right. Snowy spruce forest covers the hills in the distance, in soft blue-grey layers. Near the right edge, in the last third of the image and far below the summit, a small town lies in a clearing at the foot of the hills: white houses with snowy red roofs and a church tower with a green spire.
 
-The snow surface runs perfectly straight across the whole image at 60% from the top. Below it is smooth groomed snow in soft blue-grey and white bands with faint corduroy lines, with nothing on it: no trees, rocks, skiers or poles. The game adds those. Make the left and right edges look alike, because the game repeats this image side by side.
+The snow surface runs perfectly straight across the whole image at 60% from the top. Below it is smooth groomed snow in soft blue-grey and white bands with faint corduroy lines, with nothing on it: no trees, rocks, skiers or poles. The game adds those. The game slides this image by once, from left to right, while the kids ski down: the summit at the start, the town at the end. The two edges do not need to match.
 
 Same pixel-art style and palette as set up. No people, no text.
 ```

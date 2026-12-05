@@ -690,8 +690,11 @@
       const held = K.ui.querySelector('.card.pause');
       if (sn.paused && sn.phase === 'play' && !held) {                                    // paused, by either of them: both see it
         const by = sn.pausedBy && sn.pausedBy !== who && mateHere() ? `${heroName(sn.pausedBy)} dal${sn.pausedBy === 'kel' ? 'a' : ''} pauzu.` : 'Hra stojí.';
-        const card = add(`<div class="card pause"><h2>Pauza</h2><p>${esc(by)}</p><div class="two"><button class="btn" data-a="resume">Hrát dál</button><button class="btn red" data-a="back">Zpět na mapu</button></div></div>`);
-        card.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) { beep(520); Net.send({ type: b.dataset.a }); } });
+        // Up at the top, clear of the middle where the other one may still be tapping away at the game (to jump), with
+        // Zpět na mapu small under Hrát dál; and, like the card at the end, deaf for a moment after it appears.
+        const card = add(`<div class="card pause top"><h2>Pauza</h2><p>${esc(by)}</p><button class="btn" data-a="resume">Hrát dál</button><button class="btn red" data-a="back">Zpět na mapu</button></div>`);
+        const shownAt = Date.now();
+        card.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || Date.now() - shownAt < 700) return; beep(520); Net.send({ type: b.dataset.a }); });
       } else if (held && (!sn.paused || sn.phase !== 'play')) held.remove();
       was = sn.phase; line = sn.line;
     }
@@ -752,6 +755,8 @@
         K.background(sc.bg, 0, place.look);
         if (sc.play === 'paint') PAINT.easel(12, 134, 46, 226, PAINT.sketch(sc, 46));          // Malování: the easel waiting, the picture in pencil on it
         if (sc.play === 'flat' && sc.flat.pile) FLAT.pile(sc, sn.seed, t);                   // the cellar: the heap already there, and the hand in the door
+        const ski = sc.run && sc.run.skin === 'ski';                            // the ski run: its piste here too, where the two stand (a little further back)
+        if (ski) skiSlope((sc.ground || GROUND) - 10, 0);
         if (hid && gotAt === 0) { thingAt(hid.id, hid.at[0], hid.at[1], hid.px || 12); glint(hid.at[0] + 4, hid.at[1] - 5, t + 0.7, t > 10 ? 1.4 : 2.6); }   // the longer they look, the more it twinkles
         for (const r of rings) { const u = (t - r.at) / 0.4; if (u < 1) { const k = Math.round(4 + u * 8); ctx.strokeStyle = `rgba(255,248,231,${1 - u})`; ctx.lineWidth = 1; ctx.strokeRect(Math.round(r.x - k) + 0.5, Math.round(r.y - k) + 0.5, 2 * k, 2 * k); } }
         const gy = (sc.ground || GROUND) - 10;                                // a little further back, clear of the speech box
@@ -772,13 +777,14 @@
         const e = Math.min(1, t / 1.2), came = 1 - (1 - e) * (1 - e), on = e < 1, landed = t - 1.2, joy = t - Math.max(saidAt, 1.26);    // walking in from the left as the scene opens
         const at = (x) => Math.round(-26 + (x + 26) * came), jobs = crane >= 0 && said && sn.line >= crane;
         const kid = (w, x, lag) => {
-          let pose = K.pose(w, gear ? 'idle' : 'stand', 'stand'), f = K.loop(t + lag, 1.5), y = gy, squash = !on && landed < 0.06;
+          let pose = K.pose(w, gear ? 'idle' : 'stand', 'stand'), f = K.loop(t + lag, 1.5), y = ski ? slopeY(gy, x) : gy, squash = !on && landed < 0.06;
           const n = t - nods[w];
-          if (on) { pose = board ? 'surf' : gear ? K.pose(w, 'carry', 'run') : 'run'; f = (x + 26) / 90; }   // a step every 10 px: no running on the spot as they slow down
+          if (on) { pose = board || ski ? 'surf' : gear ? K.pose(w, 'carry', 'run') : 'run'; f = (x + 26) / 90; }   // a step every 10 px: no running on the spot as they slow down
           else if (key === 'hero' && joy >= 0 && joy < 0.5) { pose = 'cheer'; f = 0; y -= Math.round(Math.sin((joy / 0.5) * Math.PI) * 3); }
           else if (n < 0.05) squash = true;                                                                // the nod (read it, on we go): a dip,
           else if (n < 0.3) y -= Math.round(Math.sin(((n - 0.05) / 0.25) * Math.PI) * 4);                    // then a hop
           if (board) K.figure('aussie', x - 2, gy + 4, 'surfboard', 0, true, 0.48);
+          if (ski) { const fy = slopeY(gy, x); skiGear(w, x - 2, fy, false, 26); if (pose === 'surf') skiPoles(w, x, fy, 'surf', 1, 1); }
           if (gear && pose === 'cheer') gearAtFeet(w, x, gy, false);
           if (squash) { ctx.save(); ctx.translate(x, y); ctx.scale(1.08, 0.92); K.hero(w, 0, 0, pose, f); ctx.restore(); }   // the landing squash, the nod's dip
           else K.hero(w, x, y, pose, f);
@@ -897,6 +903,68 @@
     if (art && K.has(art[0], art[1])) { const sp = K.sprites[art[0]]; return K.figure(art[0], x, y + 7, art[1], 0, false, 14 / Math.max(sp.w, sp.h) * 1.15); }
     if (kind === 'drumstick') { for (let i = 0; i < 8; i++) rect(x - 5 + i, y + 3 - i, 2, 2, '#B98850'); rect(x + 2, y - 6, 4, 4, '#8A5A2B'); }
     else { rect(x - 5, y - 4, 10, 3, '#D2A064'); rect(x - 5, y - 4, 3, 9, '#D2A064'); rect(x + 2, y - 4, 3, 3, '#CC2233'); rect(x - 5, y + 2, 3, 3, '#CC2233'); }
+  }
+
+  // ---- the ski run: a skin of the surf (world.js run.skin 'ski'), down Klínovec ----
+  // The piste falls to the right, `tilt` px down per px across, crossing the run's ground line at x = `at` (where the
+  // front skier stands), so the jump and the hit rule stay the surf's. The picture goes by slowly, once across (Runner).
+  const SLOPE = { at: 50, tilt: 0.08 };
+  const slopeY = (ground, x) => ground + Math.round((x - SLOPE.at) * SLOPE.tilt);
+  const SKI_HANDS = { ken: { surf: [[-20, -19], [16, -20]], jump: [[8, -18]] }, kel: { surf: [[-16, -20], [18, -20]], jump: [[10, -18]] } };   // measured on the pose sheets (engine HANDS has no surf)
+  const SKIS = { ken: ['#3E7BD6', '#2E5EA8'], kel: ['#F07CA0', '#C96A80'] };
+  // The piste over the bottom of the picture: groomed snow with a white lip, corduroy going by (`off`: how far the run
+  // has gone, may be negative in the countdown), orange poles along its edge.
+  function skiSlope(ground, off) {
+    for (let x = 0; x < W; x += 2) { const y = slopeY(ground, x); rect(x, y - 1, 2, 1, '#FFFFFF'); rect(x, y, 2, H - y, '#F4F8FC'); }
+    for (let k = 1; k <= 12; k++) {
+      const P = 24, o = (((off * (1 + k * 0.04) + k * 11) % P) + P) % P;        // the nearer lines go by a little faster
+      for (let x = -Math.round(o); x < W; x += P) for (let j = 0; j < 12; j += 6) rect(x + j, slopeY(ground, x + j) + k * 7, 6, 1, '#E3ECF6');
+    }
+    for (let x = 30 - Math.round(((off % 64) + 64) % 64); x < W + 4; x += 64) {
+      const y = slopeY(ground, x) - 3;
+      for (let r = 0; r < 10; r += 2) rect(x, y - 10 + r, 1, 2, (r >> 1) % 2 ? INK : '#E8742A');
+    }
+  }
+  // Skis `len` long, centred on x (whole px) under feet at `foot`: along the slope, level in the air.
+  function skiGear(w, x, foot, air, len) {
+    const [c1, c2] = SKIS[w] || SKIS.ken;
+    for (const [dx, dy, c] of [[2, -1, c2], [0, 0, c1]]) {                      // the far ski a little ahead and higher, then the near one
+      const xa = x - (len >> 1) + dx, at = (xx) => foot + dy + (air ? 0 : Math.round((xx - x) * SLOPE.tilt));
+      for (let xx = xa; xx < xa + len; xx += 2) { rect(xx, at(xx), 2, 1, c); rect(xx, at(xx) + 1, 2, 1, INK); }
+      const xe = xa + len; rect(xe, at(xe) - 1, 1, 1, c); rect(xe + 1, at(xe) - 2, 1, 1, INK);   // the tip curls up
+    }
+  }
+  // The poles from the hands: planted behind the boots while skiing, tucked back under the arm in the air.
+  function skiPoles(w, x, foot, pose, sx, sy) {
+    for (const [hx0, hy0] of ((SKI_HANDS[w] || SKI_HANDS.ken)[pose] || [])) {
+      const hx = x + Math.round(hx0 * sx), hy = foot + Math.round(hy0 * sy);
+      const tx = hx - (pose === 'surf' ? 8 : 16), ty = pose === 'surf' ? foot - 2 : hy + 14, n = Math.max(Math.abs(tx - hx), Math.abs(ty - hy), 1);
+      for (let k = 0; k <= n; k++) rect(Math.round(hx + (tx - hx) * k / n), Math.round(hy + (ty - hy) * k / n), 1, 1, '#5B524E');
+      rect(tx - 1, ty - 1, 3, 1, INK);                                            // the basket
+    }
+  }
+  // What stands on the slope until its art comes (the 'slope' sheet, P33): x its middle, y the snow under it (crow: its body).
+  function skiThing(kind, x, y, t) {
+    x = Math.round(x); y = Math.round(y);
+    if (kind === 'shadow') return rect(x - 7, y, 14, 2, '#C9D8E8');
+    if (kind === 'rock') { rect(x - 7, y - 6, 14, 6, INK); rect(x - 6, y - 7, 11, 1, INK); rect(x - 6, y - 6, 12, 5, '#8A8F9C'); rect(x - 5, y - 6, 6, 2, '#B8BEC6'); rect(x - 4, y - 7, 7, 2, '#FFFFFF'); rect(x + 2, y - 3, 3, 2, '#6E737F'); return; }
+    if (kind === 'snowman') {
+      rect(x - 6, y - 8, 12, 8, INK); rect(x - 5, y - 7, 10, 7, '#FFFFFF'); rect(x - 4, y - 7, 2, 6, '#E3ECF6');
+      rect(x - 4, y - 14, 8, 7, INK); rect(x - 3, y - 13, 6, 5, '#FFFFFF');
+      rect(x - 4, y - 17, 8, 3, '#8C5A2B'); rect(x - 3, y - 18, 6, 1, '#8C5A2B');                // a pot for a hat
+      rect(x - 2, y - 12, 1, 1, INK); rect(x - 6, y - 11, 3, 1, '#E8742A'); rect(x, y - 5, 1, 1, INK); rect(x, y - 3, 1, 1, INK);   // eye, carrot towards them, buttons
+      return;
+    }
+    if (kind === 'spruce') {
+      rect(x - 1, y - 3, 2, 3, '#6E4420');
+      for (let i = 0; i < 3; i++) { const wd = 13 - i * 4, ty = y - 7 - i * 4; rect(x - (wd >> 1), ty, wd, 4, '#2F6B3A'); rect(x - (wd >> 1) + 1, ty, wd - 2, 1, '#FFFFFF'); }
+      rect(x - 1, y - 17, 2, 2, '#2F6B3A'); rect(x - 1, y - 18, 2, 1, '#FFFFFF');
+      return;
+    }
+    if (kind === 'crow') {                                                      // flies left, flapping
+      rect(x - 5, y - 2, 10, 4, '#2B2F38'); rect(x - 8, y - 3, 4, 4, '#2B2F38'); rect(x - 10, y - 2, 2, 1, '#4A4F5C'); rect(x - 7, y - 2, 1, 1, '#FFF8E7'); rect(x + 5, y - 1, 4, 2, '#2B2F38');
+      if (Math.floor(t * 6) % 2) rect(x - 3, y - 7, 6, 5, '#3A3F4C'); else rect(x - 3, y + 2, 6, 4, '#3A3F4C');
+    }
   }
 
   // The walk: a street (or a hill) to get along on foot, like the stories' trails. ◀ ▶ walk, Skok jumps (hold it to
@@ -2709,10 +2777,17 @@
   // The boomerang, picked up by jumping into it, knocks out the next thing for both of them.
   function Runner(sc, place, sn) {
     const cfg = sc.run, G = 560, JUMP = 200, X = 50, BEHIND = 30, GY = sc.ground || GROUND, who = me(), T = cfg.seconds;
+    const SKI = cfg.skin === 'ski' ? SLOPE : null, SAY = cfg.say || {};          // the ski skin: the same run down a snowy slope, in its own words
+    const gy = SKI ? (x) => slopeY(GY, x) : () => GY;                            // where the snow (or the water) is at screen x
     const V = cfg.speed || [86, 86], vAt = (t) => V[0] + (V[1] - V[0]) * clamp(t / T, 0, 1);
     const D = (t) => (t <= 0 ? V[0] * t : t <= T ? V[0] * t + (V[1] - V[0]) * t * t / (2 * T) : D(T) + V[1] * (t - T));   // how far the sea has gone by
     const { obs, pickAt, heartAt, finale } = Room.course.run(sn.seed, sc);
     obs.forEach((o, i) => { o.i = i; o.d = D(o.at); });
+    if (SKI) {                                                                   // what each thing to jump is: a rock first, never the same twice running
+      const r = Room.rng(sn.seed + 7), KINDS = ['rock', 'snowman', 'spruce'];
+      let last = '';
+      for (const o of obs) if (!o.high) { const can = last ? KINDS.filter((k) => k !== last) : ['rock']; o.kind = last = can[Math.floor(r() * can.length)]; }
+    }
     const how = sc.pickup && WORLD.items[sc.pickup].use;                    // 'hit' (the drumstick) or 'throw' (the boomerang)
     const s = { t: 0, y: 0, vy: 0, inv: 0, over: false, lost: false, obs, pickAt, asked: false, told: false, sent: 0, how, mateOutAt: -9,
       mate: { y: 0, vy: 0, hurt: -9, hop: -9, up: -9, land: -9, press: -9, trick: -9, gotAt: -9, throwAt: -9, caught: -9, nope: -9, throws: 0 },
@@ -2816,7 +2891,7 @@
       if (out(who) || o.ko || o.smashed !== undefined || s.inv > 0) return;
       s.learnt[o.high ? 'parrot' : 'fin'] = true; s.streak++;
       beep(1175);
-      const praise = { 5: 'Super!', 10: 'Paráda!', 15: 'Skvělá jízda!', 20: 'Mistr vln!' }[s.streak]; if (praise) cheer(praise);
+      const praise = { 5: 'Super!', 10: 'Paráda!', 15: 'Skvělá jízda!', 20: SAY.best || 'Mistr vln!' }[s.streak]; if (praise) cheer(praise);
     }
     // Where a surfer stands (x on the screen before the camera, y above the water): on their own board, or riding at
     // the back of the partner's. A change of board is a hop across.
@@ -2844,8 +2919,8 @@
       if (pickAt !== null && !live.picked && !s.asked && xOf({ d: D(pickAt) }) < W && xOf({ d: D(pickAt) }) > X - 10) return 'Skoč pro bumerang!';
       if (s.throws && !s.threw && live.picked && WORLD.items[sc.pickup].dash && s.t - s.gotAt < 3) return WORLD.items[sc.pickup].dash;   // then the blinking Hoď says it
       if (wantHeart() && xOf({ d: D(heartAt) }) < W && xOf({ d: D(heartAt) }) > X - 10) return 'Skoč pro srdíčko!';
-      if (next && !next.high && !s.learnt.fin && xOf(next) < W) return 'Skoč přes žraloka!';
-      if (next && next.high && !s.learnt.parrot && next.at - s.t < 1.4) return 'Papoušek! Zůstaň dole.';
+      if (next && !next.high && !s.learnt.fin && xOf(next) < W) return (SAY.fin && SAY.fin[next.kind]) || 'Skoč přes žraloka!';
+      if (next && next.high && !s.learnt.parrot && next.at - s.t < 1.4) return SAY.high || 'Papoušek! Zůstaň dole.';
       return '';
     }
     return {
@@ -2856,7 +2931,7 @@
         live = n;
         for (const i of live.ko || []) { const o = obs[i]; if (o && !o.ko) { o.ko = true; o.koAt = s.t; } }   // knocked out by the partner
         if (!was.me && out(who)) { swap(who, from.me); s.outAt = s.t; note(mateHere() ? 'Došla srdíčka. Svezeš se!' : 'Došla srdíčka.', 3); }
-        if (was.me && !out(who)) { swap(who, from.me); s.inv = 1.5; s.y = 0; s.vy = 0; note('Zase na prkně!', 2); beep(523, 784, 1047); }
+        if (was.me && !out(who)) { swap(who, from.me); s.inv = 1.5; s.y = 0; s.vy = 0; note(SAY.back || 'Zase na prkně!', 2); beep(523, 784, 1047); }
         if (mateHere() && !was.mate && out(mate())) {
           const o = live.outAt && obs[live.outAt[mate()]];                       // what knocked them out has yet to reach them here
           s.mateOutAt = Math.max(s.t, o ? o.at + BEHIND / vAt(o.at) : s.t);
@@ -2879,7 +2954,7 @@
       over(won) {
         s.over = true; s.lost = !won; paint();
         const two = mateHere();
-        view.end(won, won ? 'Zvládnuto!' : 'Au!', won ? (two ? 'Jste na místě.' : 'Jsi na místě.') : (two ? 'Zkuste to ještě jednou.' : 'Zkus to ještě jednou.'));
+        view.end(won, won ? 'Zvládnuto!' : SAY.oops || 'Au!', won ? (SAY.won ? SAY.won[two ? 0 : 1] : two ? 'Jste na místě.' : 'Jsi na místě.') : (two ? 'Zkuste to ještě jednou.' : 'Zkus to ještě jednou.'));
       },
       down() { jump(); },
       update(dt) {
@@ -2923,9 +2998,9 @@
           if (powered() && d > 0 && d < 16) { smash(o); s.whack = t; continue; }   // the drumstick: whack it before it reaches you
           if (d < -10) { passed(o); continue; }
           if (Math.abs(d) <= 8 && s.inv <= 0 && (o.high ? s.y > 12 : s.y < 9)) hurt(o);
-          else if (o.high && !o.chirped && o.at - t < 1.25) { o.chirped = true; beep(1568, 1318); }   // a parrot is coming: it squawks
+          else if (o.high && !o.chirped && o.at - t < 1.25) { o.chirped = true; if (SKI) beep(330, 262); else beep(1568, 1318); }   // a parrot is coming: it squawks
         }
-        if (!s.cheered && t > finale - 1.6) { s.cheered = true; cheer('Poslední vlny!'); }
+        if (!s.cheered && t > finale - 1.6) { s.cheered = true; cheer(SAY.last || 'Poslední vlny!'); }
         if (t >= T && Net.now() - s.sent > 1000) { s.sent = Net.now(); Net.send({ type: 'ev', e: 'finish' }); }
         s.cam += ((riding() ? BEHIND : 0) - s.cam) * Math.min(1, dt * 4);          // riding: the camera moves to the board I am on
         const next = obs.find((o) => !o.passed && !o.hit && !o.ko && o.smashed === undefined), soon = (o) => o && o.at - t > 0.15 && o.at - t < 0.6;
@@ -2937,15 +3012,17 @@
       },
       draw() {
         const t = Math.max(0, s.t), sx = t - s.shake < 0.25 ? (Math.floor(t * 30) % 2 ? 2 : -2) : 0, cam = Math.round(s.cam) + sx;   // a hit shakes the picture
-        K.background(sc.bg, D(s.t) - cam, place.look, sc.tile === 'repeat');                // already moving during 2, 1, Start!
+        const pic = SKI && K.picture(sc.bg), span = pic ? Math.max(0, pic.naturalWidth - W) : 0;   // the ski run: the far picture goes by slowly, once across: its left edge (the summit) at the start, its right edge (Ostrov) at the finish
+        K.background(sc.bg, SKI ? clamp((D(s.t) - cam) / D(T), 0, 1) * span : D(s.t) - cam, place.look, sc.tile === 'repeat');   // already moving during 2, 1, Start!
+        if (SKI) skiSlope(GY, D(s.t) - cam);
         const at = (o) => Math.round(xOf(o)) + cam, signs = [], bounce = Math.round(Math.abs(Math.sin(t * 7)) * 3);
         // a parrot about to arrive: its shadow on the water grows, and a sign under it says stay down
         for (const o of obs) {
           const u = o.at - t;
           if (!o.high || o.hit || o.ko || o.smashed !== undefined || u > 1.25 || u < -0.2) continue;
           const x = at(o), w = 8 + Math.round(clamp(1 - u / 1.25, 0, 1) * 12);
-          rect(x - (w >> 1), GY + 2, w, 3, 'rgba(18,48,92,.45)'); rect(x - (w >> 1) + 2, GY + 1, w - 4, 5, 'rgba(18,48,92,.3)');
-          if (u > 0.12 && !out(who)) signs.push([x, GY - 42 + bounce, true]);   // riding along, there is nothing to do
+          rect(x - (w >> 1), gy(x) + 2, w, 3, 'rgba(18,48,92,.45)'); rect(x - (w >> 1) + 2, gy(x) + 1, w - 4, 5, 'rgba(18,48,92,.3)');
+          if (u > 0.12 && !out(who)) signs.push([x, gy(x) - 42 + bounce, true]);   // riding along, there is nothing to do
         }
         goal(Math.round(xOf({ d: D(T) })) + cam, t);
         for (const o of obs) {
@@ -2958,6 +3035,27 @@
           }
           const look = cfg.art && cfg.art[o.high ? 'high' : 'low'];
           let dx = 0, dy = 0;
+          if (SKI) {                                                            // the ski run: things stand on the slope; a rock stays put when bumped
+            const y = gy(x), u = o.knock === undefined ? -1 : t - o.knock;
+            if (o.high) {
+              if (u > 0.7) continue;
+              if (u >= 0) { dy = -Math.round(u * 70); dx = Math.round(u * 40); }
+              const k = clamp((W + 12 - x) / (W - X - 38), 0, 1);
+              dy += Math.round(Math.sin(t * 8 + o.at) * 2) - Math.round((1 - k) * (1 - k) * 22) - (x < X - 14 ? Math.round((X - 14 - x) * 0.6) : 0);   // the parrot's swoop
+              const art = cfg.art && cfg.art.high;
+              if (art && K.has(art[0], art[1])) K.figure(art[0], x + dx, y - 54 + dy, art.length > 2 && Math.floor(t * 6) % 2 ? art[2] : art[1], t, false, 0.36);
+              else skiThing('crow', x + dx, y - 60 + dy, t);
+            } else {
+              if (o.kind !== 'rock' && u > 0.7) continue;                       // a snowman or a spruce knocked over flies off
+              if (u >= 0) { if (o.kind === 'rock') dx = u < 0.3 ? (Math.floor(u * 20) % 2 ? 1 : -1) : 0; else { dy = -Math.round(u * 70); dx = Math.round(u * 40); } }
+              const art = cfg.art && cfg.art[o.kind];
+              skiThing('shadow', x, y, t);
+              if (art && K.has(art[0], art[1])) K.figure(art[0], x + dx, y + 1 + dy, art[1], t, false, 0.36);
+              else skiThing(o.kind, x + dx, y + dy, t);
+              if (!s.learnt.fin && !out(who) && o === obs.find((q) => !q.high && !q.passed && !q.hit && !q.ko)) signs.push([x, y - 30 - bounce, false]);
+            }
+            continue;
+          }
           if (o.knock !== undefined) { const u = t - o.knock; if (u > 0.7) continue; dy = -Math.round(u * 70); dx = Math.round(u * 40); }   // bumped into: knocked away
           if (o.high) {
             const k = clamp((W + 12 - x) / (W - X - 38), 0, 1);
@@ -2979,19 +3077,27 @@
           if (x > -12 && x < W + 12) { item(sc.pickup, x, GY - 50 + Math.round(Math.sin(t * 5) * 2), t); if (!out(who) && !live.picked) signs.push([x, GY - 30 - bounce, false]); }
         }
         if (heartHere()) {
-          const x = Math.round(xOf({ d: D(heartAt) })) + cam, y = GY - 50 + Math.round(Math.sin(t * 5) * 2), sz = K.has('street', 'heart') && (K.sprites.street.sizes || {}).heart;
+          const x = Math.round(xOf({ d: D(heartAt) })) + cam, y = gy(x) - 50 + Math.round(Math.sin(t * 5) * 2), sz = K.has('street', 'heart') && (K.sprites.street.sizes || {}).heart;
           if (x > -12 && x < W + 12) {
             if (sz) K.figure('street', x, y + 6, 'heart', 0, false, 12 / sz[1] * (1 + Math.sin(t * 6) * 0.08));   // beating
             else { rect(x - 5, y - 4, 4, 4, '#CC2233'); rect(x + 1, y - 4, 4, 4, '#CC2233'); rect(x - 4, y, 8, 3, '#CC2233'); }
-            if (wantHeart()) signs.push([x, GY - 30 - bounce, false]);
+            if (wantHeart()) signs.push([x, gy(x) - 30 - bounce, false]);
           }
         }
         // the surfers: the partner's board behind, mine in front; one out of hearts rides at the back of the other's
         const joy = (k) => (s.over && !s.lost ? Math.round(Math.abs(Math.sin(s.end * 6 + k)) * 4) : 0);   // won: hopping for joy
-        const wave = (k) => Math.round(Math.sin(t * 3 + k));                    // the boards rock on the swell
+        const wave = (k) => (SKI ? 0 : Math.round(Math.sin(t * 3 + k)));        // the boards rock on the swell (skis do not)
         const height = (p, k) => Math.round(p.y) + (p.y > 0 ? 0 : wave(k)) + joy(k);
         function surfer(w, back) {
           const mine = w === who, k = mine ? 0 : 2, own = spot(w), p = placed(w), bx = Math.round(own.x) + cam, by = height(own, k);
+          if (SKI) {                                                            // the ski run: skis along the slope (level in the air), snow kicked up behind
+            const foot = gy(bx) - Math.max(0, by) - 1;
+            if (by <= 0) for (let j = 0; j < 3; j++) if ((Math.floor(t * 12) + j) % 3) { const qx = bx - 16 - j * 4 - (back ? 6 : 0); rect(qx, gy(qx) - 2 - (j % 2), 2, 1, '#C9D8E8'); }
+            skiGear(w, bx - 2 - (back ? 6 : 0), foot, by > 0, back ? 34 : 26);   // with a passenger: longer skis, like the longer board
+            if (back) rider(back, true);
+            rider(w, false);
+            return;
+          }
           if (by <= 0) for (let j = 0; j < 3; j++) if ((Math.floor(t * 12) + j) % 3) rect(bx - 16 - j * 4 - (back ? 6 : 0), GY + 3 + (j % 2), 3, 1, '#FFFFFF');   // the wake
           const sz = back ? 0.66 : 0.48, len = Math.round(62 * sz), bfx = bx - 2 - (back ? 6 : 0), bfy = GY - Math.max(0, by) + 4;
           if (K.has('aussie', 'surfboard') && (mine ? s : s.mate).vy > 0) {       // rising: the nose up a pixel
@@ -3005,14 +3111,14 @@
           const mine = w === who, p = placed(w), x = Math.round(p.x) + cam, hurtAt = mine ? s.hurt : s.mate.hurt;
           if (behind) {                                                       // sitting at first, then surfing along; a tap is a hop
             const hop = t - (mine ? s.hop : s.mate.hop) < 0.35, y = height(p, mine ? 3 : 1) + (hop ? 4 : 0);
-            act(w, x, GY - y - 1, s.over ? (s.lost ? 'dizzy' : 'cheer') : hop ? 'cheer' : t - (mine ? s.outAt : s.mateOutAt) < 0.9 ? 'dizzy' : 'surf', false, mine ? 3 : 1);
-            if (!s.over && !(s.swap && s.swap.w === w && s.t - s.swap.at < 0.45)) dots(x, GY - y - 58, (live.ride && live.ride[w]) || 0);
+            act(w, x, gy(x) - y - 1, s.over ? (s.lost ? 'dizzy' : 'cheer') : hop ? 'cheer' : t - (mine ? s.outAt : s.mateOutAt) < 0.9 ? 'dizzy' : 'surf', false, mine ? 3 : 1);
+            if (!s.over && !(s.swap && s.swap.w === w && s.t - s.swap.at < 0.45)) dots(x, gy(x) - y - 58, (live.ride && live.ride[w]) || 0);
             return;
           }
           const safe = mine ? s.inv > 0 : t - hurtAt < 1.1 || t - (s.mate.back || -9) < 1.5;            // can't be hurt for a moment (after a stumble, or back on the board): blinks
           const y = height(p, mine ? 0 : 2), blink = !s.over && safe && Math.floor(t * 14) % 2;
           const pose = s.over ? (s.lost ? 'dizzy' : 'cheer') : t - hurtAt < 0.45 ? 'dizzy' : mine && powered() && t - s.whack < 0.25 ? 'drum' : p.y > 0 ? 'jump' : 'surf';
-          if (!blink) act(w, x, GY - y - 1, pose, p.y > 0, mine ? 0 : 2);
+          if (!blink) act(w, x, gy(x) - y - 1, pose, p.y > 0, mine ? 0 : 2, !!SKI);
         }
         // One surfer acting it out, feet at (x, foot). `pose` is what the board says; while it is free (surf, or jump in
         // the air) the latest press still going takes over: the boomerang just got or caught (held up in the fist), a throw
@@ -3020,7 +3126,7 @@
         // the one still flying, or a shrug); stunned, only a press after the knock does. A take-off, a landing and the
         // partner's press squash the surf for a moment; at the top of each swell the knees give a little (the feet stay on
         // the board). A boomerang still to throw rides on the back.
-        function act(w, x, foot, pose, air, wk) {
+        function act(w, x, foot, pose, air, wk, poles) {
           const b = w === who ? s : s.mate, now = s.t, on = (at, d) => now - at >= 0 && now - at < d;
           let k = t, dx = 0, dy = 0, sx = 1, sy = 1, hd = null, a = null;
           if (pose === 'surf' || pose === 'jump' || (pose === 'dizzy' && !s.over)) {
@@ -3044,6 +3150,7 @@
           const fx = x + dx, fy = foot + dy, bk = BACK[w] && BACK[w][pose], up = hd && a[0] !== 'throw';   // held up: behind the fist that grips it
           if (bk && b.throws > 0 && now >= b.gotAt && !hd && !(w === who ? s.fly : s.mateFly)) boom(fx + Math.round(bk[0] * sx), fy + Math.round(bk[1] * sy), 0.22, 'boomerang', 0.35);
           if (up) boom(fx + Math.round(hd.x), fy + Math.round(hd.y), 0.3, 'boomerang');
+          if (poles && (pose === 'surf' || pose === 'jump')) skiPoles(w, fx, fy, pose, sx, sy);   // the ski run: poles behind the skier
           if (sx === 1 && sy === 1) K.hero(w, fx, fy, pose, k);
           else { ctx.save(); ctx.translate(fx, fy); ctx.scale(sx, sy); K.hero(w, 0, 0, pose, k); ctx.restore(); }
           if (hd && !up) boom(fx + Math.round(hd.x), fy + Math.round(hd.y), 0.3, 'boomerang');
@@ -3054,7 +3161,7 @@
         for (const [x, y, down] of signs) arrow(x, y, down);                    // the signs go over everything
         for (const p of s.parts) rect(Math.round(p.x) + cam, Math.round(p.y), p.c === '#FFFFFF' || p.c === '#BFE8FF' ? 1 : 2, p.c === '#FFFFFF' || p.c === '#BFE8FF' ? 1 : 2, p.c);
         const stumble = t - s.hurt < 0.45;
-        if (stumble && !out(who)) { const u = (t - s.hurt) / 0.45, hy = Math.round(GY - s.y - 62 - u * 14); rect(X + cam - 4, hy, 3, 3, '#CC2233'); rect(X + cam + 1, hy, 3, 3, '#CC2233'); rect(X + cam - 3, hy + 2, 6, 3, '#CC2233'); rect(X + cam - 1, hy + 5, 2, 2, '#CC2233'); }   // a heart flies off
+        if (stumble && !out(who)) { const u = (t - s.hurt) / 0.45, hy = Math.round(gy(X + cam) - s.y - 62 - u * 14); rect(X + cam - 4, hy, 3, 3, '#CC2233'); rect(X + cam + 1, hy, 3, 3, '#CC2233'); rect(X + cam - 3, hy + 2, 6, 3, '#CC2233'); rect(X + cam - 1, hy + 5, 2, 2, '#CC2233'); }   // a heart flies off
         const left = (live.power - Net.now()) / 1000;
         if (powered() && t - s.whack >= 0.25 && (left > 1.5 || Math.floor(t * 8) % 2)) item(sc.pickup, X + cam + 8, GY - s.y - 60);   // held up; blinks when nearly spent
         for (const f of [s.fly, s.mateFly]) {                                    // the boomerang spinning through the air (once let go)
@@ -3091,6 +3198,11 @@
     // The finish: a buoy with a chequered flag, waving.
     function goal(x, tt) {
       if (x < -24 || x > W + 24) return;
+      if (SKI) {                                                                // the finish: two poles and a chequered banner between them
+        rect(x, gy(x) - 40, 2, 40, INK); rect(x + 26, gy(x + 26) - 40, 2, 40, INK);
+        for (let c = 0; c < 12; c++) { const wv = Math.round(Math.sin(tt * 6 - c * 0.7)), yc = gy(x + 2 + c * 2) - 40; for (let r = 0; r < 3; r++) rect(x + 2 + c * 2, yc + r * 2 + wv, 2, 2, (r + c) % 2 ? INK : '#FFF8E7'); }
+        return;
+      }
       rect(x - 5, GY - 3, 11, 6, '#CC2233'); rect(x - 4, GY - 4, 9, 1, '#CC2233'); rect(x - 5, GY - 1, 11, 2, '#FFF8E7');
       rect(x, GY - 42, 1, 38, INK);
       for (let c = 0; c < 6; c++) { const wv = Math.round(Math.sin(tt * 6 - c * 0.9)); for (let r = 0; r < 4; r++) rect(x + 1 + c * 2, GY - 42 + r * 2 + wv, 2, 2, (r + c) % 2 ? INK : '#FFF8E7'); }
