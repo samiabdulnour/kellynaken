@@ -8205,8 +8205,11 @@
     // ---- taking, dragging and letting go ----
     // The piece under the finger: one in the heap, one left standing at its place, or one the partner holds (to say so);
     // pieces already in only bob. A finger near the heap takes the nearest piece there, so small fingers never miss.
+    // A heavy piece the partner holds by one end comes first: a finger anywhere on it takes the other end, even where
+    // a smaller piece in the heap lies across it.
     function pick(x, y) {
       const box = (id) => { const v = V[id], [w, h] = FLAT.size(P[id].k, placed(id)), pad = v.k < 0.3 ? 6 : 3; return [v.x - w * v.k / 2 - pad, v.x + w * v.k / 2 + pad, v.y - h * v.k - pad - 3, v.y + pad]; };
+      for (let id = 0; id < N; id++) if (waiting(id)) { const [x0, x1, y0, y1] = box(id); if (x >= x0 && x <= x1 && y >= y0 && y <= y1) return id; }
       for (const loose of [true, false]) {
         let best = null, bd = 1e9;
         for (let id = 0; id < N; id++) {
