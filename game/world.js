@@ -93,7 +93,7 @@ window.WORLD = {
     zastera: { name: 'Zástěra', lock: 'Do kuchyně se bez zástěry nechodí!' },
     skipas: { name: 'Skipas na Klínovec', lock: 'Na vlek na Klínovci pustí jen se skipasem.' },
     klicsklep: { name: 'Klíč od sklepa', lock: 'Dveře do sklepa jsou zamčené.' },
-    kucharka: { name: 'Kuchařka prababi Marušky', lock: 'Jak se dělají řízky a bramborový salát? Chybí kuchařka.' },
+    kucharka: { name: 'Kuchařka prababi Marušky', lock: 'Jak se dělají chlebíčky? Chybí kuchařka.' },
     fotka: { name: 'Fotka z tábora', lock: 'Kde byl ten tábor? Bez staré fotky ho nenajdete.' },
     stetec: { name: 'Pradědův štětec', lock: 'Bez štětce se malovat nedá.' },
   },
@@ -586,14 +586,14 @@ window.WORLD = {
       saves: [],
       look: { sky: '#BFD8EE', far: '#E8F0F8', far2: '#9DB6CF', ground: '#EEF3F9', line: '#B9C9DB' },
       scenes: [
-        // Prababi Maruška's kuchařka (mode 'learn'), read out by Babi Monika. Maruška is remembered: an old photo of her
-        // kitchen opens it ('maruska', game.js; there is no picture of her yet).
-        { id: 'vaclav-kuchyne', name: 'Maruščina kuchyně', at: [108, 180], label: 'left', bg: 'maruska-kitchen', play: 'kitchen', code: 'RIZEK', thing: { id: 'fotka', win: true }, cast: ['monika'],
-          kitchen: { mode: 'learn', dishes: ['rizek', 'salat', 'knedliky', 'strudl', 'babovka', 'rohlicky'], book: { acc: 'kuchařku prababi Marušky', from: 'z kuchařky prababi Marušky' } },
-          say: { won: ['Hostina!', 'Uvařili jste všechno z kuchařky prababi Marušky.'] },
+        // Prababi Maruška's chlebíčky from her kuchařka (mode 'learn'), read out by Babi Monika at Christmas. Maruška is
+        // remembered: an old photo of her kitchen opens it ('maruska', game.js; there is no picture of her yet).
+        { id: 'vaclav-kuchyne', name: 'Maruščina kuchyně', at: [108, 180], label: 'left', bg: 'maruska-kitchen', play: 'kitchen', code: 'CHLEBA', thing: { id: 'fotka', win: true }, cast: ['monika'],
+          kitchen: { mode: 'learn', dishes: ['sunkovy', 'vajickovy', 'syrovy', 'salamovy', 'sevsim'], book: { acc: 'kuchařku prababi Marušky', from: 'z kuchařky prababi Marušky' } },
+          say: { won: ['Plný tác!', 'Udělali jste všech pět chlebíčků z kuchařky prababi Marušky.'] },
           talk: [['', 'Prababi Maruška vařila v Ostrově česká jídla.', 'maruska', 'maruska'],
             ['', 'A v létě vařila pro celý dětský tábor v Manětíně.', 'maruska', 'maruska'],
-            ['monika', 'Tohle je kuchařka prababi Marušky. Uvaříme podle ní řízek, salát, knedlíky, štrúdl i bábovku!'],
+            ['monika', 'Tohle je kuchařka prababi Marušky. Na Vánoce vždycky dělala chlebíčky. Uděláme je podle ní!'],
             ['monika', ['Co do jídla patří, je na poličce. Každý z vás vidí jen půlku, tak si to řekněte!', 'Co do jídla patří, je na poličce. Vyber to správné!']]] },
         // The summer camp in Manětín, as an old photo comes to life (mode 'serve'): hungry campers at the tables in
         // the meadow, the field kitchen under its canopy, prababi Maruška's dishes on the menu.
