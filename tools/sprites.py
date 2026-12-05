@@ -676,7 +676,8 @@ def people_figures(name, path, rows):
     row by row. `rows` says how many figures each row holds; the first row stands, and sets the size."""
     a = np.asarray(Image.open(path).convert('RGBA')).copy()
     r, g, b = a[..., 0].astype(int), a[..., 1].astype(int), a[..., 2].astype(int)
-    a[((r + b) / 2 - g > 70) & (r > 140) & (b > 140) & (abs(r - b) < 90)] = 0     # a magenta background, where there is one
+    if a[[0, 0, -1, -1], [0, -1, 0, -1], 3].min() == 255:                           # a magenta background, where there is one (on a transparent
+        a[((r + b) / 2 - g > 70) & (r > 140) & (b > 140) & (abs(r - b) < 90)] = 0  # sheet, pink and purple clothes stay as they are)
     a[a[..., 3] < 128] = 0
     a[..., 3] = np.where(a[..., 3] > 0, 255, 0)
     rough = shrink(a, 4.0); first = pieces(rough[..., 3] > 0, 150)[:rows[0]]

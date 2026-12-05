@@ -265,21 +265,30 @@
   //   'todo'   the one new level, open to play;
   //   'gate'   the one new level, still locked: it opens with the thing found in the level before it (its `thing`),
   //            taken out of the bag and used on the lock (see 'use');
-  //   'locked' later.
+  //   'locked' later;
+  //   'soon'   in a place that opens on a set day (`opens`), before that moment.
+  // A place that opens on its day (Ostrov at Christmas) is a story of its own: from that moment its first level is new,
+  // whatever has been played before it, and needs nothing from the bag. `now` is the room's clock.
   // `open` (the version for trying levels out): everything is open.
-  function status(world, save, open) {
+  function status(world, save, open, now) {
     const L = chain(world), used = (save && save.used) || [], prog = (id) => (save && save.places && save.places[id]) || { scene: 0, done: false };
-    let next = true;
+    let next = true; const own = {};                                                   // own: the same as next, for each place that opens on its day
     return L.map((l, g) => {
       const pr = prog(l.p.id);
       if (pr.done || l.i < (pr.scene | 0)) return 'done';
       if (open) return 'todo';
-      if (!next) return 'locked';
-      next = false;
-      const need = needOf(L, g);
+      const at = opensOf(world, l.p), key = at && timedKey(l.p);
+      if (at && !(now >= at)) return 'soon';
+      if (key && !(key in own)) own[key] = true;
+      if (!(key ? own[key] : next)) return 'locked';
+      if (key) own[key] = false; else next = false;
+      const need = key && L.findIndex((x) => opensOf(world, x.p) && timedKey(x.p) === key) === g ? null : needOf(L, g);
       return need && !used.includes(need) ? 'gate' : 'todo';
     });
   }
+  // When a place opens, if on a set day: its own `opens`, or its region's (a time such as '2026-12-25T07:00:00Z').
+  function opensOf(world, p) { const r = world.regions && world.regions[p.region], at = p.opens || (r && r.opens); return at ? Date.parse(at) || 0 : 0; }
+  const timedKey = (p) => (p.opens ? 'place:' + p.id : 'region:' + p.region);
   // The thing that opens level g: the one found in the level before it.
   function needOf(L, g) { const t = g > 0 && L[g - 1].sc.thing; return t ? t.id : null; }
 
@@ -290,9 +299,9 @@
     const S = { online: { ken: false, kel: false }, save: fresh(0), where: { screen: 'map' }, scene: null };
     let serial = 0;
     function fresh(round) { return { places: {}, album: [], round, stars: {}, things: [], used: [] }; }   // things: found, in the bag; used: used on a lock (kept, as a collection)
-    const L = chain(world), level = (p, i) => L.find((l) => l.p === p && l.i === i), states = () => status(world, S.save, open);
+    const L = chain(world), level = (p, i) => L.find((l) => l.p === p && l.i === i), states = () => status(world, S.save, open, now());
     const prog = (id) => (S.save.places[id] = S.save.places[id] || { scene: 0, done: false });
-    const stateOf = (l) => states()[l.g];                                                   // see status(): done, todo, gate, locked
+    const stateOf = (l) => states()[l.g];                                                   // see status(): done, todo, gate, locked, soon
     const playable = (l) => { const s8 = stateOf(l); return s8 === 'done' || s8 === 'todo'; };
     const both = () => S.online.ken && S.online.kel;
     const ready = () => !!solo || both();
@@ -340,7 +349,7 @@
     // stays open, so nobody is stopped at a lock they never had the chance to open. Earlier things can still be found
     // by playing the earlier levels again (they go straight to the collection).
     function legacy(theirs) {
-      const g = status(world, { places: upgrade(theirs) || {}, used: [] }, false).indexOf('gate');
+      const g = status(world, { places: upgrade(theirs) || {}, used: [] }, false, now()).indexOf('gate');
       if (g < 0 || states()[g] !== 'gate') return;
       const need = needOf(L, g);
       S.save.used.push(need); S.save.things = S.save.things.filter((id) => id !== need);
@@ -550,6 +559,7 @@
     function onFrom(l) {
       const next = l && L[l.g + 1];
       if (!next) { S.where = l ? regionOf(l.p) : { screen: 'map' }; return; }
+      if (stateOf(next) === 'soon' || stateOf(next) === 'locked') { S.where = regionOf(l.p); return; }   // not open yet (a place that opens on its day)
       if (stateOf(next) === 'gate') { S.where = { screen: 'gate', place: next.p.id, index: next.i, region: next.p.region }; return; }
       if (!ready()) { S.where = regionOf(next.p); return; }
       S.where = { screen: 'scene', place: next.p.id, region: next.p.region }; start(next.i);
@@ -839,7 +849,7 @@
       }
       else if (m.type === 'zoom') {                                                   // looking round the maps needs no partner
         const to = String(m.to), region = world.regions && world.regions[to];
-        if (S.where.screen !== 'scene' && S.where.screen !== 'rescued' && SCREENS.includes(to) && (!region || L.some((l) => l.p.region === to && stateOf(l) !== 'locked')))
+        if (S.where.screen !== 'scene' && S.where.screen !== 'rescued' && SCREENS.includes(to) && (!region || L.some((l) => l.p.region === to && stateOf(l) !== 'locked' && stateOf(l) !== 'soon')))
           S.where = region ? { screen: 'region', region: to } : { screen: to };
       }
       else if (!ready()) { /* nothing below may happen until both are here */ }
@@ -876,5 +886,5 @@
     };
   }
 
-  root.Room = { rng, course, create, chain, status, needOf };
+  root.Room = { rng, course, create, chain, status, needOf, opensOf };
 })(typeof window !== 'undefined' ? window : globalThis);

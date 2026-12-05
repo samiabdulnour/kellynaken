@@ -63,16 +63,17 @@
   // played again whenever they like), 'todo' (the one new level), 'gate' (the new level, locked until the thing found
   // in the level before it is used on it), 'locked' (later).
   const LEVELS = Room.chain(WORLD);
-  const states = () => Room.status(WORLD, st() && st().save, INSPECT);
+  const states = () => Room.status(WORLD, st() && st().save, INSPECT, Net.now());
   const levelOf = (p, i) => LEVELS.find((l) => l.p === p && l.i === i);
   const levelState = (p, i) => states()[levelOf(p, i).g];
   const fullName = (p) => (p.area ? `${p.name} · ${p.area}` : p.name);
   const inRegion = (r) => places.filter((p) => p.region === r);
   // A place or a region as one pin: 'todo' when the new level is in it (open, or waiting at its lock), 'done' when
-  // everything in it is won (or some of it, with the new level elsewhere), 'locked' when none of it is reached yet.
+  // everything in it is won (or some of it, with the new level elsewhere), 'locked' when none of it is reached yet,
+  // 'soon' when it opens on a day still to come.
   const groupState = (ps) => {
     const s8 = states(), mine = LEVELS.filter((l) => ps.includes(l.p)).map((l) => s8[l.g]);
-    if (!mine.length) return 'soon';
+    if (!mine.length || mine.every((x) => x === 'soon')) return 'soon';
     if (mine.some((x) => x === 'todo' || x === 'gate')) return 'todo';
     return mine.some((x) => x === 'done') ? 'done' : 'locked';
   };
@@ -104,9 +105,9 @@
   const TREE = [1, 2, 3, 2, 3, 4, 3, 4, 5, 6];                                    // half the width of each row, from the top
   const LIGHTS = [[-1, 2], [1, 4], [-2, 5], [2, 7], [0, 6], [-3, 8], [3, 9], [-1, 9], [-4, 9]];
   const SNOW = Array.from({ length: 11 }, (_, k) => [((k * 37) % 31) - 15, (k * 53) % 34, 9 + (k % 4) * 3, k * 1.7]);   // across, how far down, speed, sway
-  const xmasTree = (x, y, t) => {
+  const xmasTree = (x, y, state, t) => {
     x = Math.round(x); y = Math.round(y);
-    const top = y - 14;
+    const next = state === 'todo' || state === 'gate', top = y - 14 + (next ? Math.round(Math.sin(t * 5) * 2) : 0);   // it bobs, like a flag, when it is next
     SNOW.forEach(([dx, dy, v, ph], k) => {                                        // behind the tree; every third flake a bigger one
       const fx = x + dx + Math.round(Math.sin(t * 1.3 + ph)), fy = top - 14 + Math.floor((dy + t * v) % 34);
       if (k % 3 === 0) { rect(fx - 1, fy, 3, 1, '#C9D8E8'); rect(fx, fy - 1, 1, 3, '#C9D8E8'); }
@@ -126,24 +127,36 @@
     LIGHTS.forEach(([dx, dy], k) => rect(x + dx, top + dy, 1, 1, ['#FFD43A', '#FF5A6E', '#7FD3FF', '#FFF8E7'][(k + shine) % 4]));
     const tw = Math.floor(t * 3) % 2;
     rect(x - 1, top - 2, 3, 1, '#FFD43A'); rect(x, top - 3, 1, 3, '#FFD43A'); if (tw) rect(x, top - 2, 1, 1, '#FFF8E7');
+    if (state === 'gate') padlock(x + 6, y - 1, 1);
   };
-  // How long until a place opens, said for children: "za 19 dní" on its pin, and in full when it is tapped.
+  // How long until a place opens, said for children: "za 19 dní" on its pin, and in full when it is tapped. Days are
+  // counted on the calendar in Prague, as children count them (all of 23 December it is "za 2 dny"); the last day goes
+  // by the hour and the last hour by the second.
   const plural = (n, one, few, many) => (n === 1 ? one : n >= 2 && n <= 4 ? few : many);
-  const untilOpen = (l) => (l && l.opens ? Date.parse(l.opens) - Net.now() : 0);
+  const untilOpen = (l) => (l && l.opens ? (Date.parse(l.opens) || 0) - Net.now() : 0);
+  const pragueDay = (ms) => {
+    let d = '';
+    try { d = new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Europe/Prague' }); } catch (e) { /* an old phone */ }
+    return /^\d{4}-\d\d-\d\d$/.test(d) ? Date.parse(d) : Math.floor((ms + 36e5) / 864e5) * 864e5;   // without time zones: winter time, UTC+1
+  };
+  const daysTo = (ms) => Math.round((pragueDay(Net.now() + ms) - pragueDay(Net.now())) / 864e5);
   const shortWait = (ms) => {
-    if (ms <= 0) return 'už brzy';
-    const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
-    if (d) return `za ${d} ${plural(d, 'den', 'dny', 'dní')}`;
+    if (!(ms > 0)) return 'už brzy';
+    const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    if (ms >= 864e5) { const d = daysTo(ms); return d <= 1 ? 'zítra' : `za ${d} ${plural(d, 'den', 'dny', 'dní')}`; }
     if (h) return `za ${h} h ${m} min`;
     return `za ${m}:${String(s % 60).padStart(2, '0')}`;
   };
   const longWait = (ms) => {
-    if (ms <= 0) return '';
-    const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60, sec = s % 60;
-    const say = (n, w) => `${n} ${plural(n, ...w)}`, D = ['den', 'dny', 'dní'], Hr = ['hodina', 'hodiny', 'hodin'], Mi = ['minuta', 'minuty', 'minut'], Se = ['sekunda', 'sekundy', 'sekund'];
-    const two = d ? [say(d, D), h && say(h, Hr)] : h ? [say(h, Hr), m && say(m, Mi)] : [m && say(m, Mi), say(sec, Se)];
+    if (!(ms > 0)) return '';
+    const say = (n, w) => `${n} ${plural(n, ...w)}`;
+    if (ms >= 864e5) { const d = daysTo(ms); return d <= 1 ? 'Už zítra!' : `Ještě ${say(d, ['den', 'dny', 'dní'])}.`; }
+    const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60;
+    const Hr = ['hodina', 'hodiny', 'hodin'], Mi = ['minuta', 'minuty', 'minut'], Se = ['sekunda', 'sekundy', 'sekund'];
+    const two = h ? [say(h, Hr), m && say(m, Mi)] : [m && say(m, Mi), sec && say(sec, Se)];
     return `Ještě ${two.filter(Boolean).join(' a ')}.`;
   };
+  const XMAS_AFTER = (12 * 24 + 16) * 36e5;                                       // the Christmas tree stays up till Tři králové are over
   const pinAt = ([x, y]) => `left:${(x / W) * 100}%;top:${(y / H) * 100}%`;    // a name next to its pin, in the UI layer
   // Praise in big letters across the middle of the screen for a moment ("Perfektní!"), or a little "+1" rising from a
   // spot in the picture: for every game to cheer with.
@@ -293,7 +306,7 @@
         if (o && o.key === `${place.id}:${index}` && opened < 0 && Net.now() - o.at < 5000) {      // it opened (here, or on the other phone)
           opened = t; held = null; fillStrip(); say(`Odemčeno! ${l.sc.name}, jdeme na to!`); beep(784, 988, 1175); cheer('Odemčeno!');
         }
-        if (opened < 0 && Room.status(WORLD, s.save, INSPECT)[l.g] !== 'gate') { opened = t; say('Odemčeno!'); }
+        if (opened < 0 && Room.status(WORLD, s.save, INSPECT, Net.now())[l.g] !== 'gate') { opened = t; say('Odemčeno!'); }
       },
       tap(x, y) { if (Math.hypot(x - LX, y - LY) < 30) useOn(); else if (held) { beep(180); say('Klepni přímo na zámek.'); } },
       update(dt) {
@@ -496,28 +509,34 @@
   const Czechia = (() => {
     const M = WORLD.map, laterOf = (pin) => (WORLD.later || []).find((p) => p.id === pin.later);
     const state = (pin) => (pin.region ? regionState(pin.region) : 'soon');
-    const allDone = () => M.pins.every((pin) => !pin.region || regionState(pin.region) === 'done');
+    const allDone = () => M.pins.every((pin) => !pin.region || ['done', 'soon'].includes(regionState(pin.region)));   // a place still to open does not count
     const TIP = 'Klepni na místo na mapě.';
-    const xmas = (pin) => !pin.region && !!(laterOf(pin) || {}).xmas;
-    let t = 0, wait = null, waitText = '';                                        // wait: the Christmas place whose countdown the tip is showing
+    // A place that opens on a set day (`opens`, on the place still to come or on its region): its pin counts down to
+    // that moment, and one that opens at Christmas (`xmas`) is a Christmas tree till Tři králové. In the version for
+    // trying levels out, a region is open already.
+    const timed = (pin) => { const o = pin.region ? WORLD.regions[pin.region] : laterOf(pin); return o && o.opens ? o : null; };
+    const counting = (pin) => { const o = timed(pin); return !!o && untilOpen(o) > 0 && !(pin.region && INSPECT); };
+    const festive = (pin) => { const o = timed(pin); return !!o && !!o.xmas && untilOpen(o) > -XMAS_AFTER; };
+    const opened = () => M.pins.map((pin) => (counting(pin) ? 0 : 1)).join('');
+    let t = 0, wait = null, waitText = '', was = '';                              // wait: the place whose countdown the tip is showing
     const say = (text) => { const tip = K.ui.querySelector('.tip'); if (tip) tip.textContent = text; };
-    const xmasSay = (l) => `${l.name} se otevře na Boží hod ráno. ${longWait(untilOpen(l))}`.trim();
+    const waitSay = (o) => `${o.name} se otevře ${o.xmas ? 'na Boží hod ráno' : 'už brzy'}. ${longWait(untilOpen(o))}`.trim();
     function pick(pin) {
       wait = null;
-      if (xmas(pin) && untilOpen(laterOf(pin)) > 0) { beep(784, 988); wait = laterOf(pin); waitText = xmasSay(wait); return say(waitText); }
-      if (!pin.region) { beep(180); return say(`${fullName(laterOf(pin))} se teprve otevře.`); }
+      if (counting(pin)) { beep(784, 988); wait = timed(pin); waitText = waitSay(wait); return say(waitText); }
+      if (!pin.region || state(pin) === 'soon') { beep(180); return say(`${fullName(pin.region ? WORLD.regions[pin.region] : laterOf(pin))} se teprve otevře.`); }
       if (state(pin) === 'locked') { beep(180); return say('Nejdřív dokonči předchozí místo.'); }
       beep(660, 520); Net.send({ type: 'zoom', to: pin.region });
     }
     return {
       where(id) { const pin = M.pins.find((q) => (q.region || q.later) === id); return { x: pin.at[0], y: pin.at[1] }; },
       enter() {
-        t = 0; wait = null;
+        t = 0; wait = null; was = opened();
         menu(M.name, { label: 'Svět >', glow: allDone(), go: () => { beep(520, 660); Net.send({ type: 'zoom', to: 'planet' }); } });
         for (const pin of M.pins) {
-          const name = pin.region ? WORLD.regions[pin.region].name : laterOf(pin).name;
-          const count = xmas(pin) ? `<span class="st">${esc(shortWait(untilOpen(laterOf(pin))))}</span>` : '';
-          add(`<button class="pin ${pin.label || 'below'} ${state(pin)}${xmas(pin) ? ' xmas' : ''}" data-id="${pin.region || pin.later}" style="${pinAt(pin.at)}">${esc(name)}${count}</button>`).addEventListener('click', () => pick(pin));
+          const o = timed(pin), name = pin.region ? WORLD.regions[pin.region].name : laterOf(pin).name;
+          const count = counting(pin) ? shortWait(untilOpen(o)) : o && !pin.region ? 'už brzy' : '';   // past its day with nothing built yet: soon
+          add(`<button class="pin ${pin.label || 'below'} ${state(pin)}${festive(pin) ? ' xmas' : ''}" data-id="${pin.region || pin.later}" style="${pinAt(pin.at)}">${esc(name)}${count ? `<span class="st">${esc(count)}</span>` : ''}</button>`).addEventListener('click', () => pick(pin));
         }
         add(`<p class="tip map">${allDone() ? 'Česko máte za sebou. Klepněte na Prahu a hrajte znovu, nebo jeďte do světa.' : TIP}</p>`);
         draft(M.bg);
@@ -532,14 +551,21 @@
       },
       update(dt) {
         t += dt; holdPins(M.bg);
+        const now = opened();
+        if (now !== was) {                                                          // the moment came: the map again, with the place open
+          const pin = M.pins.find((p, k) => was[k] === '0' && now[k] === '1');
+          go(Czechia);
+          if (pin && pin.region && state(pin) !== 'soon') { beep(523, 784); say(`${timed(pin).xmas ? 'Veselé Vánoce! ' : ''}Je otevřeno, klepněte na ${WORLD.regions[pin.region].name}.`); }
+          return;
+        }
         for (const pin of M.pins) {                                                 // the countdown ticks on
-          if (!xmas(pin)) continue;
-          const el = K.ui.querySelector(`.pin[data-id="${pin.later}"] .st`), text = shortWait(untilOpen(laterOf(pin)));
+          if (!counting(pin)) continue;
+          const el = K.ui.querySelector(`.pin[data-id="${pin.region || pin.later}"] .st`), text = shortWait(untilOpen(timed(pin)));
           if (el && el.textContent !== text) el.textContent = text;
         }
-        if (wait) { const text = xmasSay(wait), tip = K.ui.querySelector('.tip'); if (!tip || tip.textContent !== waitText) wait = null; else if (text !== waitText) { waitText = text; tip.textContent = text; } }
+        if (wait) { const text = waitSay(wait), tip = K.ui.querySelector('.tip'); if (!tip || tip.textContent !== waitText) wait = null; else if (text !== waitText) { waitText = text; tip.textContent = text; } }
       },
-      draw() { zoomIn(t, () => { K.background(M.bg, 0, PAPER); if (K.picture(M.bg)) for (const pin of M.pins) (xmas(pin) ? xmasTree(pin.at[0], pin.at[1], t) : flag(pin.at[0], pin.at[1], state(pin), t)); }); },
+      draw() { zoomIn(t, () => { K.background(M.bg, 0, PAPER); if (K.picture(M.bg)) for (const pin of M.pins) (festive(pin) ? xmasTree : flag)(pin.at[0], pin.at[1], state(pin), t); }); },
     };
   })();
 
@@ -550,12 +576,12 @@
       ...(R.later || []).map((l) => ({ key: l.id, soon: (WORLD.later || []).find((x) => x.id === l.id), at: l.at, label: l.label }))];
     const state = (pin) => (pin.soon ? 'soon' : levelState(pin.p, pin.i));
     // A level not reached yet keeps its name to itself, like the rest of the story.
-    const name = (pin) => (pin.soon ? pin.soon.name : state(pin) === 'locked' ? '???' : pin.sc.name);   // the new level, even at its lock, has its name
+    const name = (pin) => (pin.soon ? pin.soon.name : state(pin) === 'locked' || state(pin) === 'soon' ? '???' : pin.sc.name);   // the new level, even at its lock, has its name
     let t = 0, tip = null;
     const say = (text) => { if (tip) tip.textContent = text; };
     function pick(pin) {
       const st8 = state(pin);
-      if (st8 === 'soon') { beep(180); return say(`${fullName(pin.soon)} se teprve otevře.`); }
+      if (st8 === 'soon') { beep(180); return say(pin.soon ? `${fullName(pin.soon)} se teprve otevře.` : 'Tohle místo se teprve otevře.'); }   // a place to come, or a level of a place that opens on its day
       if (st8 === 'locked') { beep(180); return say('Tam se dostanete později. Nejdřív to, co svítí červeně.'); }
       if (st8 === 'gate') { beep(520, 660); return Net.send({ type: 'gate', place: pin.p.id, index: pin.i }); }      // to its lock: a thing from the bag opens it
       if (!st().ready) { beep(180); return say(`Čekám na ${heroName(mate())}.`); }
