@@ -1254,8 +1254,10 @@
         if ((s.stuck > 0.35) !== !!s.nudged) { s.nudged = s.stuck > 0.35; keys.mark('jump', s.nudged); }
       }
       s.teeter = false;                                                                          // up on a high wall, the partner waiting below: stop at its edge, a hand down
-      // (and for a moment after heaving them up, so a finger still on the arrow does not walk off the edge after them)
-      if (m.ground && !m.on && walk && !load && nx !== m.x && (waitsBelow(walk) || (s.t - (s.heaveAt || -9) < 1.5 && onWall())) && floorAt(nx + walk * 8, m.y).f < m.y - 30) { nx = m.x; s.teeter = true; }
+      // (and after the hand has gone in, while the arrow that held it out is still held: a finger still on it does not
+      // walk off the edge after the partner was pulled up, however late their word that they were comes)
+      const keep = (s.keepEdge && walk === s.keepEdge) || s.t - (s.heaveAt || -9) < 1.5;
+      if (m.ground && !m.on && walk && !load && nx !== m.x && (waitsBelow(walk) || (keep && onWall())) && floorAt(nx + walk * 8, m.y).f < m.y - 30) { nx = m.x; s.teeter = true; }
       if (LIST && nx > L.goal - 26 && missing().length) { nx = L.goal - 26; if (s.dir > 0) knock(); }   // the door (at the goal) stays shut until the list is complete
       if (NOTE && nx > L.goal - 12 && missing().length) { nx = L.goal - 12; if (s.dir > 0) knock(); }   // and the bottle until the message is
       m.x = clamp(nx, 8, LEN - 8);
@@ -1554,8 +1556,10 @@
     // Every frame: the hand held out (or not), the end held (sent again in case the word was lost), the heavy thing
     // carried to its place, the button's word, and the advice.
     function together() {
-      const m = s.me, c = carrying();
-      m.reach = out(who) ? null : handOut(); if (m.reach) m.face = m.reach.dir;
+      const m = s.me, c = carrying(), r = out(who) ? null : handOut();
+      if (m.reach && !r && s.dir === m.reach.dir) s.keepEdge = s.dir;                           // the hand goes in, the arrow to the edge still held
+      if (s.dir !== s.keepEdge) s.keepEdge = 0;                                                   // let go of (or turned): free to walk off again
+      m.reach = r; if (m.reach) m.face = m.reach.dir;
       if (s.grab && !c && (!live.hold || !live.hold[who] || live.hold[who].id !== s.grab.id) && s.t - s.grab.sent > 1.2 && !live.carry) { s.grab.sent = s.t; Net.send({ type: 'ev', e: 'grab', id: s.grab.id, side: s.grab.side }); }
       if (s.grab && live.carry && !c) s.grab = null;                                           // put down, or in place (by either)
       if (c && Math.abs(heavyX(c.h) - c.h.to) <= 10 && s.t - (s.setSent || -9) > 1) { s.setSent = s.t; Net.send({ type: 'ev', e: 'set', id: c.h.id, x: Math.round(heavyX(c.h)) }); }
