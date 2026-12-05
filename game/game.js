@@ -5716,6 +5716,11 @@
         if (k === 'crumb') {
           const all = dips(), next = nextDip(), i = all.findIndex((d) => Math.abs(d.x - x) < 14 && y > d.y - 18 && y < d.y + 14);
           if (i < 0) return;
+          if (learn().lay) {                                                         // a chlebíček (the same rule, kinder to a finger)
+            const m = s.myDip;
+            if (m && m.dish === live.dish && m.step === live.step && m.n > (live.dips || 0) && Date.now() - m.at < 800) return;   // my last topping is still on its way: one at a time, or a quick second one could reach the room first and be lost
+            if (i !== next && i === (next + all.length - 1) % all.length && s.t - s.dipAt < 0.8) return;   // that one was laid a moment ago (by the other one, or a double tap): no telling off
+          }
           if (i !== next) { beep(180); s.shake = { food: 'dip' + i, at: s.t }; return say(`Nejdřív ${BOOK.food[all[next].food].name}!`, 2); }
           beep(660, 784); s.dipAt = s.t; crumbs(all[i].x, all[i].y - 4, BOOK.food[all[i].food].look[0], 5);
           s.myDip = { n: dipsDone() + 1, dish: live.dish, step: live.step, at: Date.now() }; work({ i });
