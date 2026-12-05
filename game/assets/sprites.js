@@ -654,6 +654,53 @@ window.SPRITES = {
       "scale": 0.36
     }
   },
+  "monika": {
+    "file": "monika-poses.png",
+    "w": 74,
+    "h": 131,
+    "scale": 0.5,
+    "fps": 6,
+    "poses": {
+      "front": [
+        0
+      ],
+      "three": [
+        1
+      ],
+      "side": [
+        2
+      ],
+      "back": [
+        3
+      ],
+      "walk": [
+        4
+      ],
+      "run": [
+        4,
+        5
+      ],
+      "cheer": [
+        0
+      ],
+      "act": [
+        7
+      ],
+      "stand": [
+        1
+      ],
+      "joy": [
+        6
+      ]
+    },
+    "faces": {
+      "file": "monika-heads.png",
+      "w": 45,
+      "h": 55,
+      "n": 5,
+      "scale": 0.36
+    }
+  },
   "koalas": {
     "file": "koalas.png",
     "w": 46,
