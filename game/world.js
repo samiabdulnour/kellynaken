@@ -594,7 +594,7 @@ window.WORLD = {
           talk: [['', 'Prababi Maruška vařila v Ostrově česká jídla.', 'maruska', 'maruska'],
             ['', 'A v létě vařila pro celý dětský tábor v Manětíně.', 'maruska', 'maruska'],
             ['monika', 'Tohle je kuchařka prababi Marušky. Na Vánoce vždycky dělala chlebíčky. Uděláme je podle ní!'],
-            ['monika', ['Co do jídla patří, je na poličce. Každý z vás vidí jen půlku, tak si to řekněte!', 'Co do jídla patří, je na poličce. Vyber to správné!']]] },
+            ['monika', ['Co na chlebíček patří, je na poličce. Každý z vás vidí jen půlku, tak si to řekněte!', 'Co na chlebíček patří, je na poličce. Vyber to správné!']]] },
         // The summer camp in Manětín, as an old photo comes to life (mode 'serve'): hungry campers at the tables in
         // the meadow, the field kitchen under its canopy, prababi Maruška's dishes on the menu.
         { id: 'vaclav-tabor', name: 'Tábor v Manětíně', at: [148, 252], label: 'left', bg: 'manetin-camp', play: 'kitchen', code: 'TABOR', thing: { id: 'stetec', win: true }, cast: ['monika'],
