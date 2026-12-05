@@ -282,10 +282,10 @@
         if (cabin(x, y)) put('cabin', c, 'ken');
       }
       for (const s of steps) s.at = new Map(s.cells.map((c, n) => [c, n]));
-      // where a tree may stand (its foot): on the snow in the band, off the ice and the cabin, `gap` from every other
+      // where a tree may stand (its foot): on the snow in the band, off the ice, off the cabin and out of its way, `gap` from every other
       const T = cfg.trees, near = (x, y, R, d) => x >= R[0] - d && x < R[0] + R[2] + d && y >= R[1] - d && y < R[1] + R[3] + d;
       const treeOk = (x, y, trees) => Number.isFinite(x) && Number.isFinite(y) && x >= 4 && x <= S - 4 && y >= T.band[0] && y <= T.band[1]
-        && ((x - lx) / (lw + 4)) ** 2 + ((y - ly) / (lh + 3)) ** 2 > 1 && !near(x, y, [cb.roof[0][0], cb.roof[1][1], cb.roof[2][0] - cb.roof[0][0], cb.walls[1] + cb.walls[3] - cb.roof[1][1]], 4)
+        && ((x - lx) / (lw + 4)) ** 2 + ((y - ly) / (lh + 3)) ** 2 > 1 && !near(x, y, [cb.roof[0][0], cb.roof[1][1], cb.roof[2][0] - cb.roof[0][0], S], 6)
         && !(trees || []).some((t) => Math.hypot(t.x - x, t.y - y) < T.gap);
       const out = { S, C, N, HOR, steps, mountain, lit, cap, lake, cabin, inPoly, inRect, treeOk };
       PAINTED.set(cfg, out);

@@ -330,3 +330,11 @@ button{font:inherit;color:inherit}
 .gate .slot{padding:.25em;background:#F2E4BE;border:.2em solid var(--ink);cursor:pointer}
 .gate .slot canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 .gate .slot.held{background:var(--yellow);transform:translateY(-.4em);box-shadow:0 .4em 0 var(--dim)}
+/* Malování: the layers done (gold for a clean one) and the one being painted, its name, how far it is (green once
+   Hotovo may be pressed). The line with the job and Babi Monika's words sits under the easel, clear of the canvas. */
+.dots i.gold{background:var(--yellow);box-shadow:0 0 0 .1em var(--paper)}
+.dots i.now{background:var(--paper)}
+.pname{flex:none;max-width:7em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.75em}
+.meter.ok i{background:var(--green)}
+#ui > .tip.paint{inset:auto 0 1em}
+:root:not(.roomy) #ui:has(.pad) .tip.paint:not(.up){inset:auto 0 5.75em}
