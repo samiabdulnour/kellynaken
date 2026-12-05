@@ -50,6 +50,7 @@ button{font:inherit;color:inherit}
 .logo{position:absolute;inset:3.5em 0 auto;text-align:center;font-size:2.6em;font-weight:700;line-height:.92;text-transform:uppercase;
   color:var(--yellow);text-shadow:.07em .07em 0 var(--red),.14em .14em 0 var(--blue)}
 .logo small{display:block;margin-top:.9em;font-size:.36em;letter-spacing:.12em;color:var(--paper);text-shadow:.12em .12em 0 var(--ink)}
+.logo small.credits{width:max-content;margin:1.3em auto 0;padding:.45em .8em;font-size:.26em;letter-spacing:.08em;line-height:1.55;text-transform:none;background:rgba(20,16,32,.72);text-shadow:none}   /* who made it */
 .pick{position:absolute;inset:auto 1em .75em;display:grid;gap:.5em;justify-items:center;text-align:center}
 .pick p{margin:0;font-weight:700;text-shadow:.125em .125em 0 var(--ink)}
 .pick div{display:flex;gap:1em}
