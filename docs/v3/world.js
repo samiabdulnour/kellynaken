@@ -63,6 +63,8 @@ window.WORLD = {
   // of the bag and used on it. A level says where its thing is (`thing` in its scene): `at` [x, y] hidden somewhere
   // on its picture before it starts (tap it), `path` [x, y] lying on the way in a walk (walk into it), or `win`: it
   // comes with winning (the key under the last pair). The pictures are the 'loot' sheet (art/source/objects/P24).
+  // One left behind is fetched from the lock: it lies there in that level's place, `at` or `path`, to be tapped
+  // (game.js: Look), and the level is not played again for it.
   things: {
     klice: { name: 'Klíče od domu', lock: 'Dveře z domu jsou zamčené. Čím je otevřete?' },
     vizitka: { name: 'Vizitka kadeřnictví', lock: 'Kde je to kadeřnictví? Bez adresy ho nenajdete.' },

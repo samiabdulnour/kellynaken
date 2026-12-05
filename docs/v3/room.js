@@ -17,6 +17,10 @@
 //   cont / retry        after a scene is won / lost              home             back to the map after a rescue
 //   back                up one level: from a level to its map, from a region's map to the map around it
 //   pause / resume      stop a game for both of them, and carry on from exactly where it stopped
+//   gate {place, index} the lock of the new level              use {id}         a thing from the bag, used on the lock
+//   thing {id}          a thing picked up (on a level's picture, on its way, or at the old level's place)
+//   look                from a lock whose thing was left behind in the level before: to that level's place, where it
+//                       still lies, to pick it up (thing, from: 'look'); then back to the lock (back, from: 'look')
 // The room answers everyone with its whole state after every change.
 (function (root) {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -311,7 +315,8 @@
     const place = () => places.find((p) => p.id === S.where.place);
     const regionOf = (p) => ({ screen: 'region', region: p.region });                       // the map a place's levels are on
     const SCREENS = ['planet', 'map', ...Object.keys(world.regions || {})];
-    const push = () => record() || emit('all', { type: 'state', now: now(), ready: ready(), solo: !!solo, online: S.online, save: S.save, where: S.where, scene: S.scene, opened: S.opened || null });
+    const push = () => { settle(); record(); emit('all', { type: 'state', now: now(), ready: ready(), solo: !!solo, online: S.online, save: S.save, where: S.where, scene: S.scene, opened: S.opened || null }); };
+    const gateOf = (l) => ({ screen: 'gate', place: l.p.id, index: l.i, region: l.p.region });   // the lock of level l, as the screen both are on
 
     // Praha 5 used to be one place of four scenes (pexeso, street, padlocks, salon). It is now two on the map of
     // Czechia: Domov (padlocks, street) and Kadeřnictví (pexeso, salon). Carry what was played over.
@@ -565,12 +570,12 @@
       const next = l && nextOf(world, L, l.g);                                          // the next level of the same story
       if (!next) { S.where = l ? regionOf(l.p) : { screen: 'map' }; return; }
       if (stateOf(next) === 'soon' || stateOf(next) === 'locked') { S.where = regionOf(l.p); return; }   // not open yet (a place that opens on its day)
-      if (stateOf(next) === 'gate') { S.where = { screen: 'gate', place: next.p.id, index: next.i, region: next.p.region }; return; }
+      if (stateOf(next) === 'gate') { S.where = gateOf(next); return; }
       if (!ready()) { S.where = regionOf(next.p); return; }
       S.where = { screen: 'scene', place: next.p.id, region: next.p.region }; start(next.i);
     }
-    // A thing found (on the picture, on the way, or for a win): into the bag, or straight into the collection when the
-    // level it opens is open already (found again, or found after that level was played).
+    // A thing found (on the picture, on the way, for a win, or picked up at the old level's place): into the bag, or
+    // straight into the collection when the level it opens is open already (found again, or found after that level was played).
     function found(id, l) {
       if (!l || !l.sc.thing || l.sc.thing.id !== id) return false;
       const sv = S.save; sv.things = sv.things || []; sv.used = sv.used || [];
@@ -578,6 +583,28 @@
       const next = nextOf(world, L, l.g), s8 = next && stateOf(next);
       (next && s8 !== 'gate' && s8 !== 'locked' && s8 !== 'soon' ? sv.used : sv.things).push(id);
       return true;
+    }
+    // The thing a lock waits for, left behind: the level before it, where the thing still lies (it is neither in the bag
+    // nor used). null when the lock does not wait (any more), or its thing is not lying anywhere to be picked up.
+    function leftAt(l) {
+      const need = l && stateOf(l) === 'gate' && needOf(L, l.g, world), from = need && prevOf(world, L, l.g), sv = S.save;
+      if (!from || !from.sc.thing || from.sc.thing.id !== need || (sv.things || []).includes(need) || (sv.used || []).includes(need)) return null;
+      return from;
+    }
+    // The lock the old level's place was opened from (`gate` on that screen).
+    function lockOf(w) { const p = w.gate && places.find((x) => x.id === w.gate.place); return p && p.scenes[w.gate.index | 0] ? level(p, w.gate.index | 0) : null; }
+    // Back from the old level's place: to its lock, or to the map if that lock has gone (opened some other way).
+    function toLock() { const l = lockOf(S.where); S.where = l && stateOf(l) === 'gate' ? gateOf(l) : regionOf(l ? l.p : place()); }
+    // The old level's place stays up only while its thing still lies there for the lock it was opened from. Picked up
+    // (`got`), it flies into the bag on both phones and a moment later the room takes both back to the lock (from tick(),
+    // or with the next message). Come into the bag some other way (a phone joining with it, a save code), or with the
+    // lock gone, they go back at once. True when it moved them.
+    const LOOK_BACK = 1600;
+    function settle() {
+      const w = S.where; if (w.screen !== 'look') return false;
+      const from = leftAt(lockOf(w));
+      if (w.got ? now() - w.got.at < LOOK_BACK : from && from.p.id === w.place && from.i === w.index) return false;
+      toLock(); return true;
     }
 
     // Something that counts, reported by a device while a game is on.
@@ -830,19 +857,38 @@
       // A new game: everything played is forgotten, on both phones.
       else if (m.type === 'restart' && S.where.screen !== 'scene') { S.save = fresh((S.save.round | 0) + 1); S.scene = null; S.where = { screen: 'map' }; }
       else if (m.type === 'back') {
-        if (S.where.screen === 'scene' || S.where.screen === 'rescued' || S.where.screen === 'gate') { S.scene = null; S.where = regionOf(place()); }
+        // A back that says where it was tapped (the old level's place says so) counts only there: a double tap, or a tap
+        // just as the room takes them back by itself, must not carry on from the lock to the map.
+        if (m.from && m.from !== S.where.screen) { /* tapped on a screen already gone */ }
+        else if (S.where.screen === 'look') toLock();                                  // from the old level's place: back to the lock
+        else if (S.where.screen === 'scene' || S.where.screen === 'rescued' || S.where.screen === 'gate') { S.scene = null; S.where = regionOf(place()); }
         else if (S.where.screen === 'region') S.where = { screen: world.regions[S.where.region].up };
       } else if (m.type === 'home') {
         const p = place();
         if (S.where.screen === 'rescued' && p) onFrom(level(p, p.scenes.length - 1));   // the people saved: on with the story
-        else S.where = p ? regionOf(p) : { screen: 'map' };
+        else if (S.where.screen !== 'look') S.where = p ? regionOf(p) : { screen: 'map' };   // (a late one, from the card, never takes them off the old level's place)
       }
       // A thing found: picked up on the level's picture or on its way (a level of theirs is on, the room checks it is its thing).
-      else if (m.type === 'thing') { if (sn && S.where.screen === 'scene') found(String(m.id), level(place(), sn.index)); }
+      // At the old level's place, by either of them: the first one to tap it has it (the room checks it is that level's
+      // thing; another tap, a late one, or a wrong one changes nothing), and both go back to the lock (see settle).
+      // Tapped there just as the other one went back to the lock (their back came first): it still counts, but only the
+      // thing this lock waits for, and only while it still lies there, so a repeated or stray one changes nothing.
+      else if (m.type === 'thing') {
+        if (sn && S.where.screen === 'scene') found(String(m.id), level(place(), sn.index));
+        else if (S.where.screen === 'look') { if (!S.where.got && found(String(m.id), level(place(), S.where.index | 0))) S.where.got = { id: String(m.id), by: who, at: now() }; }
+        else if (S.where.screen === 'gate' && m.from === 'look') { const p = place(), l = p && level(p, S.where.index | 0), from = l && leftAt(l); if (from) found(String(m.id), from); }
+      }
       // The lock of the new level, from its pin on a map.
       else if (m.type === 'gate') {
         const p = places.find((x) => x.id === m.place), l = p && p.scenes[m.index | 0] && level(p, m.index | 0);
-        if (l && S.where.screen !== 'scene' && stateOf(l) === 'gate') S.where = { screen: 'gate', place: p.id, index: l.i, region: p.region };
+        if (l && S.where.screen !== 'scene' && stateOf(l) === 'gate') S.where = gateOf(l);
+      }
+      // The thing for the lock left behind: from the lock to the place in the old level where it still lies. No story,
+      // no game, no clock; it needs no partner, like the lock itself (both phones follow), and the room remembers which
+      // lock to come back to. Playing that level again from its pin on the map still finds the thing as well.
+      else if (m.type === 'look') {
+        const p = place(), l = S.where.screen === 'gate' && p && level(p, S.where.index | 0), from = l && leftAt(l);
+        if (from) S.where = { screen: 'look', place: from.p.id, index: from.i, region: from.p.region, gate: { place: l.p.id, index: l.i }, got: null };
       }
       // A thing from the bag used on the lock: the right one opens it, and the level starts (with both of them there).
       else if (m.type === 'use') {
@@ -880,7 +926,7 @@
 
     return {
       state: S,
-      tick() { if (S.scene && S.scene.paused) return; const a = salonTick(), b = clockTick(); if (a || b) push(); },
+      tick() { if (S.scene && S.scene.paused) return; const a = salonTick(), b = clockTick(), c = settle(); if (a || b || c) push(); },
       join(who, save) { S.online[who] = true; merge(save); push(); },
       leave(who) {
         S.online[who] = false;
