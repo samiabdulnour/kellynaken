@@ -7335,8 +7335,8 @@
           if (y >= HOR + 1) return null;
           let v = skyCol(c, y);
           for (const [cy, ph] of [[30, 0], [47, 2], [66, 4.5], [84, 1.3]]) {                         // thin clouds lit from below
-            const dy = Math.abs(y - cy - Math.sin(x * 0.045 + ph) * 3), w = 0.5 + 0.5 * Math.sin(x * 0.06 + ph * 1.7);
-            if (dy < 2.2 && w > 0.3) v = mix(v, mix(c[1], [255, 240, 230], 0.45), (1 - dy / 2.2) * 0.45 * w);
+            const dy = Math.abs(y - cy - Math.sin(x * 0.045 + ph) * 3), w = clamp((Math.sin(x * 0.06 + ph * 1.7) + 0.2) / 0.9, 0, 1);
+            if (dy < 2.2 && w > 0) v = mix(v, mix(c[1], [255, 240, 230], 0.4), (1 - dy / 2.2) * 0.36 * w);
           }
           if (y < 34 && hash(p * 7 + 3) > 0.993) v = [236, 238, 250];                                 // the first stars
           return [v, 1];
@@ -7469,14 +7469,16 @@
     const covered = (g, A, c) => { const S = g.S, x = (c % g.N) * g.C + 1, y = Math.floor(c / g.N) * g.C + 1, p = y * S + x; return A[p] + A[p + 1] + A[p + S] + A[p + S + 1] >= 1800; };
     // A soft blob of paint on one cell, inside the lines (a cell the room has but this phone never saw painted).
     const blob = (g, A, s, c) => { const [x, y] = cellXY(g, c); return stamp(g, A, s, x, y, 4.6, 0, 0, 5, true); };
-    // When a layer is done its paint settles into the bits of its shape no cell counts (behind the mountains, the edges).
-    function settle(g, A, s) {
+    // When a layer is done its paint settles into the bits of its shape no cell counts (behind the mountains, the edges);
+    // a layer done well (`full`: gold, `cfg.gold` of it painted) flows into the last bare spots too and looks finished.
+    function settle(g, A, s, full) {
       const st = g.steps[s], S = g.S, N = g.N, C = g.C;
-      for (let p = 0; p < g.NP; p++) if (st.core[p] && !st.zone[Math.floor(Math.floor(p / S) / C) * N + Math.floor((p % S) / C)]) A[p] = 1000;
+      for (let p = 0; p < g.NP; p++) if (st.core[p] && (full || !st.zone[Math.floor(Math.floor(p / S) / C) * N + Math.floor((p % S) / C)])) A[p] = 1000;
     }
+    const wellDone = (g, s, pct) => pct >= g.cfg.gold && g.R.steps[s].cells.length > 0;
     // A layer painted back from the room's cells (a phone coming in, a reload, the painting kept in the save). In a
     // finished layer a thin line or a speck left between strokes (most cells round it painted) gets a thin coat, as it had.
-    function fill(g, A, s, bits, done) {
+    function fill(g, A, s, bits, done, full) {
       const rs = g.R.steps[s], N = g.N;
       rs.cells.forEach((c, i) => { if (bits[i]) blob(g, A, s, c); });
       if (!done) return;
@@ -7486,7 +7488,7 @@
         for (const [dx, dy] of NB) { const i2 = ci + dx, j2 = cj + dy; if (i2 < 0 || j2 < 0 || i2 >= N || j2 >= N) continue; const k = rs.at.get(j2 * N + i2); if (k !== undefined && bits[k]) n++; }
         if (n >= 5) { const [x, y] = cellXY(g, c); stamp(g, A, s, x, y, 4.6, 0, 0, 1.8, true); }
       });
-      settle(g, A, s);
+      settle(g, A, s, full !== undefined ? full : wellDone(g, s, bits.reduce((a, b) => a + b, 0) / Math.max(1, bits.length)));
     }
     // The picture as pixels into `out` (RGBA) for x0..x1, y0..y1: the linen, every layer by how much paint it has
     // (in quarters, dithered), the pencil lines of the layers still to paint (`pencil`: from that layer on), and a light
@@ -7595,7 +7597,7 @@
       rect(mid - 2, y - 8, 4, 6, '#7A4E2C');                                                          // the clamp on top
       if (pic) ctx.drawImage(pic, x, y, w, w); else rect(x, y, w, w, '#F3EDDF');
     }
-    return { geo, layers, stamp, stroke, covered, blob, settle, fill, compose, tree, treeH, extras, picture, small, sketch, easel, cellXY, fr };
+    return { geo, layers, stamp, stroke, covered, blob, settle, wellDone, fill, compose, tree, treeH, extras, picture, small, sketch, easel, cellXY, fr };
   })();
 
   // The level: the canvas on the easel fills the screen, the palette on a stool and the two of them with their brushes
@@ -7624,7 +7626,6 @@
     const keys = pad([{ id: 'done', label: 'Hotovo ✓', side: 'right', big: true, hidden: true, press: hotovo }]);
     const tip = (html) => { if (s.html !== html) { s.html = html; view.tip.innerHTML = html; } };
     const say = (text, mood) => { s.said = (mood !== undefined ? face('monika', mood) : '') + esc(text); s.sayAt = s.t; };
-    const cellOf = (x, y) => Math.floor(y / g.C) * N + Math.floor(x / g.C);
     const bare = (k, i) => !roomBits[i] && !PAINT.covered(g, L[k], R.steps[k].cells[i]);
     const dirty = (box) => { if (box) s.dirty = !s.dirty ? box.slice() : [Math.min(s.dirty[0], box[0]), Math.min(s.dirty[1], box[1]), Math.max(s.dirty[2], box[2]), Math.max(s.dirty[3], box[3])]; };
     const room = () => Room.course.paintStep(sc, live);
@@ -7634,7 +7635,7 @@
     function rebuild() {
       L.forEach((A, k) => {
         if (!A) return; A.fill(0);
-        if (k < live.step) PAINT.fill(g, A, k, unhexOf(k, live.done[k] || ''), true);
+        if (k < live.step) PAINT.fill(g, A, k, unhexOf(k, live.done[k] || ''), true, PAINT.wellDone(g, k, live.pct[k] || 0));
         else if (k === live.step) PAINT.fill(g, A, k, unhexOf(k, live.cov || ''), false);
       });
       s.full = true;
@@ -7830,7 +7831,7 @@
         if (live.step !== s.step) {
           const was = s.step;
           if (was >= 0 && live.step > was) {
-            for (let k = was; k < live.step && k < NS; k++) if (L[k]) { if (k > was) PAINT.fill(g, L[k], k, unhexOf(k, live.done[k] || ''), false); PAINT.settle(g, L[k], k); }
+            for (let k = was; k < live.step && k < NS; k++) if (L[k]) { if (k > was) PAINT.fill(g, L[k], k, unhexOf(k, live.done[k] || ''), false); PAINT.settle(g, L[k], k, PAINT.wellDone(g, k, live.pct[k] || 0)); }
             if (s.stroke) { sendFx(); s.stroke = null; }
             const gold = !!live.gold[was];
             s.dry = { at: s.t, k: was }; cheer(gold ? 'Zlatá tečka!' : 'Krásně!'); beep(...(gold ? [784, 988, 1319] : [523, 659, 784]));
@@ -7843,7 +7844,7 @@
       over() {
         if (s.over) return;
         s.over = true; s.endAt = s.t; s.stroke = null; keys.show('done', false); s.full = true;
-        for (let k = 0; k < NS; k++) if (L[k] && k < live.done.length) PAINT.settle(g, L[k], k);
+        for (let k = 0; k < NS; k++) if (L[k] && k < live.done.length) PAINT.settle(g, L[k], k, PAINT.wellDone(g, k, live.pct[k] || 0));
         beep(523, 659, 784, 1047);
       },
       fx(m) {
