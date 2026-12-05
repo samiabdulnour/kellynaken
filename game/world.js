@@ -170,7 +170,7 @@ window.WORLD = {
       vajickovy: { name: 'Vajíčkový chlebíček', parts: ['vajickovy'], learn: { with: ['vejce', 'majoneza', 'pazitka'], not: ['banan', 'kakao'], do: ['pot', 'bowl', 'crumb'], dips: ['pomazanka', 'vejce', 'pazitka'], lay: true,
         tip: { pot: 'Vajíčka do hrnce! Vytáhni je, až bude ručička v zeleném.', bowl: 'Rozmačkej vajíčka s majonézou! Kruž prstem po míse dokola.' }, burnt: 'Vajíčka se převařila! Příště je vytáhni dřív.',
         fact: 'Vajíčka se vaří natvrdo asi deset minut. Pak se oloupou a rozmačkají.' } },
-      syrovy: { name: 'Sýrový chlebíček', parts: ['syrovy'], learn: { with: ['eidam', 'maslo', 'rajce'], not: ['medvidci', 'cukr'], do: ['board', 'crumb'], dips: ['maslo', 'eidam', 'rajce'], lay: true,
+      syrovy: { name: 'Sýrový chlebíček', parts: ['syrovy'], learn: { with: ['eidam', 'maslo', 'rajce'], not: ['medvidci', 'banan'], do: ['board', 'crumb'], dips: ['maslo', 'eidam', 'rajce'], lay: true,
         tip: { board: 'Nakrájej sýr na plátky! Klepej rychle na prkénko.' }, fact: 'Eidam se jmenuje podle městečka Edam v Holandsku.' } },
       salamovy: { name: 'Salámový chlebíček', parts: ['salamovy'], learn: { with: ['vysocina', 'vejce', 'okurka'], not: ['zmrzlina', 'cokolada'], do: ['board', 'crumb'], dips: ['salat', 'vysocina', 'vejce', 'okurka'], lay: true,
         tip: { board: 'Nakrájej salám na kolečka! Klepej rychle na prkénko.' }, fact: 'Salám vysočina poprvé udělali v jedné vesnici na Vysočině.' } },
