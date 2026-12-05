@@ -59,9 +59,15 @@
       listen();
     }
     setInterval(() => { if (es) fetch(`${base}/api/ping`).catch(() => {}); }, 240000);        // the free server dozes off unless somebody knocks now and then
+    // Every message is a request of its own, and on a slow line they may arrive in any order or late. So each word to
+    // the other phone (fx) says which it is (`n`: counting up from when the page loaded, so on across a reload) and
+    // when it was sent (`w`, by the room's clock): the other phone keeps the newest and lets stale ones go.
+    let seq = Date.now();
     function send(m) {
       if (room) return room.act(who, m);
-      if (who) fetch(`${base}/api/act`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...m, who, key: save.id }) }).catch(() => {});      // `key` is this device; a message may carry an `id` of its own
+      if (!who) return;
+      if (m.type === 'fx') m = { ...m, n: ++seq, ...(off !== null ? { w: Math.round(Date.now() + off) } : {}) };
+      fetch(`${base}/api/act`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...m, who, key: save.id }) }).catch(() => {});      // `key` is this device; a message may carry an `id` of its own
     }
     return { hear, join, leave, send, solo, now: () => Date.now() + (off || 0), get who() { return who; }, get state() { return state; } };
   })();
@@ -1586,8 +1592,21 @@
       s.coachAt = s.t; say(text);
     }
     const t = () => s.t;
-    // How old the partner's newest word of where they are is, in seconds (Infinity before the first).
-    const mateAge = () => (s.mate.heard ? (Date.now() - s.mate.heard) / 1000 : Infinity);
+    // How old the partner's newest word of where they are is, in seconds (Infinity before the first): since it came,
+    // and how much longer than the quickest of late it took to come. Since anything at all was heard from them.
+    const mateAge = () => (s.mate.heard ? (Date.now() - s.mate.heard) / 1000 + (s.mate.late || 0) : Infinity);
+    const mateHeard = () => (s.heardAny ? (Date.now() - s.heardAny) / 1000 : Infinity);
+    // How much longer than usual a word from the other phone took to come, in seconds. Each word's delay is when it came
+    // (by the room's clock, as this phone reckons it) less when it was sent (by the room's clock, as theirs does), so
+    // the two reckonings differ by a steady amount; against the quickest delay of late (which creeps up 0.1 s a second,
+    // in case a reckoning moves), what is left is how long the word was held up. A word with no time (an older page): 0.
+    const ONCE = ['throw', 'act', 'wave', 'hurt', 'wet', 'heave'];                                // words that only show something happening
+    function late(m) {
+      if (!Number.isFinite(m.w)) return 0;
+      const d = (Net.now() - m.w) / 1000, now = Date.now() / 1000, quick = s.quick === undefined ? Infinity : s.quick + 0.1 * (now - s.quickAt);
+      if (d < quick) { s.quick = d; s.quickAt = now; return 0; }
+      return d - quick;
+    }
     function fly(dt) {
       const was = s.shots;
       s.shots = was.filter((sh) => {
@@ -1655,8 +1674,15 @@
         paint();
       },
       fx(m) {
-        const b = s.mate;
+        const b = s.mate, old = late(m);
+        s.heardAny = Date.now();
+        if (m.k === 'pos' && Number.isFinite(m.n)) {                                            // an older word of where they are, overtaken by a newer one: let go
+          if (s.lastN !== undefined && m.n <= s.lastN && s.lastN - m.n < 600000) return;       // (unless their clock jumped back a long way)
+          s.lastN = m.n;
+        }
+        if (ONCE.includes(m.k) && old > 1.5) return;                                            // something they did a while ago (held up on the way): only a picture, let go
         if (m.k === 'pos') {                                                                    // where they are, and how they stand: starting, stopping, taking off and landing show here too
+          b.late = old;
           const was = b.pose, now = m.p;
           b.heard = Date.now(); b.tx = m.x; b.ty = m.y; b.face = m.f; b.pose = now; b.bunny = !!m.b; b.hand = now === 'reach' ? { x: m.hx, y: m.hy, d: m.hd < 0 ? -1 : 1 } : null;
           if (WALKS.includes(now) && !WALKS.includes(was)) b.walkAt = s.t;
