@@ -112,7 +112,7 @@ Same pixel-art style and palette as set up. No people, no text.
 
 ## Part 3: Praděda Václav and prababi Maruška (4 scenes)
 
-### S25. Maruška's kitchen (learning Czech cooking)
+### S25. Maruška's kitchen (making chlebíčky)
 
 ```text
 S25, a Czech family kitchen from the 1970s, in winter. Portrait, 2:3 (1024x1536).
@@ -292,6 +292,32 @@ No shadows, no ground, no text, no labels, nothing cut off at the edges.
 
 ---
 
+### P36. Ingredients for chlebíčky
+
+Prababi Maruška's Czech open sandwiches: what goes on them, and two silly things that don't.
+
+```text
+P36, ingredients for Czech open sandwiches (chlebíčky). Landscape, 3:2 (1536x1024). Magenta background.
+
+Twelve separate small objects in three rows of four, each with clear magenta space around it, seen from the front at a slight angle from above so that flat slices show their tops, drawn large and simple so each one reads at a glance even when shrunk very small. Each object is one solid piece: where an object has several parts, they touch or overlap. Top row: a long Czech white bread loaf (veka) with a golden crust and diagonal cuts on top; one thick oval slice of that bread lying flat, soft white inside with a golden crust rim; a small white bowl heaped with chunky pale potato salad, orange carrot cubes and green peas showing; a small blue bowl of smooth bright yellow egg spread with chopped chives on top. Middle row: two slices of pale pink ham, folded and overlapping; a short log of dark red salami with two round slices leaning against its cut end, the cut faces dotted with tiny white bits of fat; a brick of deep golden-yellow Edam cheese with no rind, one thin slice leaning against it; a peeled hard-boiled egg cut in half, the two halves lying side by side and touching, white with a yellow middle. Bottom row: a small bunch of long thin dark-green chives tied in the middle with a red thread; a small pickled gherkin, dark olive green and bumpy, cut lengthways into a fan with the slices still joined at one end; five gummy bears in red, orange, yellow and green, piled touching in one small heap; an ice-cream cone with one scoop of pale vanilla ice cream and a red cherry on top.
+
+No magenta or purple anywhere on the objects. Same pixel-art style and palette as set up. No text, no labels.
+```
+
+### P37. Chlebíčky
+
+Prababi Maruška's chlebíčky, finished, and a festive tray of them.
+
+```text
+P37, finished Czech open sandwiches (chlebíčky). Landscape, 3:2 (1536x1024). Magenta background.
+
+Eight separate objects in two rows of four, each with clear magenta space around it, seen from the front at a slight angle from above, drawn large and simple with a few big, chunky toppings so each one reads at a glance even when shrunk very small. Each open sandwich is one thick oval slice of soft white bread with a golden crust rim, its toppings piled on top, with no plate under it; apart from the festive one, the six single sandwiches are all to one scale. Top row: one with a heap of potato salad, a folded slice of pale pink ham and two slices of pickled gherkin; one with smooth yellow egg spread, a round slice of hard-boiled egg and sprinkled chives; one with a slice of yellow Edam cheese and a round slice of red tomato; one with potato salad, two round slices of dark red salami, a round slice of egg and a slice of gherkin. Bottom row: a festive one, a little bigger, with potato salad, ham, cheese, egg and gherkin; a slice of the same bread with only potato salad on it, half made; the ham sandwich from the top row again, with one round bite taken out of its edge; a round festive tray with a white paper doily and six small open sandwiches in two neat rows, the whole tray no wider than two of the single sandwiches.
+
+No people, no hands. No magenta or purple anywhere on the objects. Same pixel-art style and palette as set up. No text, no labels.
+```
+
+---
+
 ## Optional: prababi Maruška's face
 
 The two kitchens and the painting level open with a short remembered film. Dalal's face is in it already. If you have a photo of prababi Maruška, make her sheet the same way as Dalal's with `art/CHATGPT-CHARACTERS.md` (the standing row and the eight figures), and I will cut her in. Until then her lines are spoken by Babi Monika.
@@ -317,11 +343,13 @@ The two kitchens and the painting level open with a short remembered film. Dalal
 | P28 | Kitchen work places | Landscape | all four kitchens |
 | P29 | Lebanese ingredients | Landscape | Jáchymov kitchens |
 | P30 | Lebanese dishes | Landscape | Jáchymov kitchens |
-| P31 | Czech ingredients | Landscape | Maruška and Manětín |
-| P32 | Czech dishes | Landscape | Maruška, Manětín, the finale |
+| P31 | Czech ingredients | Landscape | Manětín, a few for Maruška's chlebíčky |
+| P32 | Czech dishes | Landscape | Manětín, the finale |
 | P33 | Ski slope things | Landscape | Klínovec |
 | P34 | Things to find | Landscape | every level |
 | P35 | Guests and campers (optional) | Wide rows | the two serving levels |
+| P36 | Ingredients for chlebíčky | Landscape | Maruščina kuchyně |
+| P37 | Chlebíčky and a festive tray | Landscape | Maruščina kuchyně |
 
 ## Sending me pictures
 

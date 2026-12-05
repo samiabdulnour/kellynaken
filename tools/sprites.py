@@ -440,6 +440,11 @@ OBJECT_ROWS = {                                  # code: (name in the game, what
     # its own drawn grid, cleaned of magenta fringe and laid out in one row, already on the 6-pixel grid, as for P21.
     'P24': ('loot', ['klice', 'vizitka', 'klic', 'listky', 'propustka', 'klicek', 'trsatko', 'letenky', 'prkno', 'dalekohled', 'kruh', 'plany', 'seznam', 'klicbyt']),
     'P27': ('cellar', ['skrin', 'regal', 'zavareniny', 'jablka', 'kolo', 'lyze', 'sane', 'brambory', 'kun']),   # Babi Monika's cellar things (Sklep); until the picture comes, tools/cellar.py draws them
+    # prababi Maruška's chlebíčky (Maruščina kuchyně): the toppings and the two that never belong, by their food ids
+    # (platek: the bare slice of veka, vejcepul: the halved egg, okurky: the gherkin cut into a fan), then the finished
+    # ones by dish id (skladani: half made, kousnuty: with a bite out, tac: the festive tray, for the won card)
+    'P36': ('chlebfood', ['veka', 'platek', 'salat', 'pomazanka', 'sunka', 'vysocina', 'eidam', 'vejcepul', 'pazitka', 'okurky', 'medvidci', 'zmrzlina']),
+    'P37': ('chlebicky', ['sunkovy', 'vajickovy', 'syrovy', 'salamovy', 'sevsim', 'skladani', 'kousnuty', 'tac']),
 }
 
 
