@@ -263,10 +263,14 @@
   }
   let bagUi = null;                                                     // the bag button now on screen, counted again with every change
   // The bag opened: what is in it, and below, smaller and grey, the things already used on a lock (the collection).
+  // Empty at the old level's place, it says what to tap (not to go searching the levels, with the thing right there);
+  // at a lock, the lock's own words already say where its thing lies.
   function openBag() {
     K.ui.querySelectorAll('.card.bag').forEach((c) => c.remove());
-    const mine = bag(), used = usedThings(), all = Object.keys(WORLD.things);
-    const card = add(`<div class="card bag"><h2>Batoh</h2>${mine.length ? '<div class="loot"></div>' : '<p>Zatím je prázdný. V každé úrovni se něco schovává: hledejte!</p>'}
+    const mine = bag(), used = usedThings(), all = Object.keys(WORLD.things), w = (st() && st().where) || {};
+    const lies = w.screen === 'look' && (places.find((p) => p.id === w.place) || { scenes: [] }).scenes[w.index | 0], thing = lies && lies.thing;
+    const empty = thing ? `Zatím je prázdný. Tady leží: ${thingName(thing.id)}. ${mateHere() ? 'Klepněte' : 'Klepni'} na to!` : w.screen === 'gate' ? 'Zatím je prázdný.' : 'Zatím je prázdný. V každé úrovni se něco schovává: hledejte!';
+    const card = add(`<div class="card bag"><h2>Batoh</h2>${mine.length ? '<div class="loot"></div>' : `<p>${esc(empty)}</p>`}
       ${used.length ? `<p class="small">Sbírka: ${used.length} z ${all.length}</p><div class="loot used"></div>` : ''}<button class="btn">Zavřít</button></div>`);
     const fill = (box, ids, big) => ids.forEach((id) => { const i = document.createElement('i'); i.appendChild(thingIcon(id, big ? 2.2 : 1.4)); if (big) { const n = document.createElement('span'); n.textContent = thingName(id); i.appendChild(n); } box.appendChild(i); });
     if (mine.length) fill(card.querySelector('.loot'), mine, true);
