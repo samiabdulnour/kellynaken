@@ -5607,7 +5607,7 @@
     const keys = pad([{ id: 'out', label: 'Ven!', big: true, hidden: true, press: () => takeOut() }]);
     const spot = (w) => (w === 'kel' && live.two ? 136 : 32);                          // where each stands behind the counter (Kendrick on the left)
     const shelf = () => K8.shelf(live.seed, live.dish, learn(), live.two).map((q, i) => ({ ...q, i, x: 24 + i * 28, y: SHELF - 9, mine: !q.who || q.who === who || !mateHere() || !!live.open }));   // open: the other one went quiet, the whole shelf is for both
-    const dips = () => (learn().dips || ['mouka']).map((f, i, all) => ({ food: f, x: Math.round(TX - (all.length - 1) * 15 + i * 30), y: TY - 8 }));
+    const dips = () => (learn().dips || ['mouka']).map((f, i, all) => ({ food: f, x: Math.round(TX - (all.length - 1) * 15 + i * 30), y: learn().lay ? TY - 44 : TY - 8 }));   // a chlebíček's saucers stand higher, above the two of them
     const dipsDone = () => { const n = live.dips || 0, m = s.myDip; return m && m.step === live.step && m.dish === live.dish && m.n > n && Date.now() - m.at < 800 ? m.n : n; };   // the room's count, or my dip still on its way
     const nextDip = () => dipsDone() % dips().length;
     const paint = () => {
@@ -5622,6 +5622,8 @@
       const k = kind(), key = `${live.dish}:${live.stage}:${live.step}`; if (key === s.key) return; s.key = key; s.idleAt = s.t;
       if (live.stage === 'pick') say(live.two && mateHere() && !live.open ? 'Co do toho patří? Každý vidí půlku poličky, tak si to řekněte!' : 'Co do toho patří? Klepni na to na poličce.');
       else if (live.stage === 'step' && k === 'board' && cfg.dishes[live.dish] === 'tabule') say('Petrželku krájej hodně najemno! Klepej rychle na prkénko.');
+      else if ((live.stage === 'step' || live.stage === 'cook') && learn().tip && learn().tip[k]) say(learn().tip[k]);
+      else if (live.stage === 'step' && k === 'crumb' && learn().lay) say(`Oblož chlebíček! Klepej popořadě: ${dips().map((d) => BOOK.food[d.food].name).join(', ')}.`);
       else if (live.stage === 'step' && k === 'crumb') say(dips().length > 1 ? `Obal to! Klepni na misky popořadě: ${dips().map((d) => BOOK.food[d.food].name).join(', ')}.` : 'Obal to! Klepni na misku.');
       else if (live.stage === 'step') say(STEP[k]);
       else if (live.stage === 'cook') say(`${COOKS[k]} Vytáhni to, až bude ručička v zeleném.`);
@@ -5660,7 +5662,7 @@
     const crumbs = (x, y, col, n) => { for (let k = 0; k < n; k++) s.bits.push({ x: x + (Math.random() - 0.5) * 16, y, vx: (Math.random() - 0.5) * 30, vy: -14 - Math.random() * 14, g: 120, life: 0.5, w: 1 + (k % 2), col, at: s.t }); };
     const main = () => learn().with[0];
     const mainCol = () => (BOOK.food[main()] || { look: ['#C99A5B'] }).look[0];
-    const dishCol = () => (KDISH[cfg.dishes[live.dish]] || { m: [['#E6B873']] }).m[0][0];
+    const dishCol = () => (learn().lay ? BOOK.food[learn().dips[0]].look[0] : (KDISH[cfg.dishes[live.dish]] || { m: [['#E6B873']] }).m[0][0]);   // a chlebíček: its first topping (the spread being stirred)
     return {
       s, kind: 'kitchen',
       peek: () => ({ mode: 'learn', stage: live.stage, dish: live.dish, step: live.step, kind: live.stage === 'step' || live.stage === 'cook' ? kind() : null, need: live.need, n: live.n, cookAt: live.cookAt, green: K8.GREEN[who], len: K8.COOKLEN, t: s.t,
@@ -5677,11 +5679,12 @@
         if (n.cooked && n.cooked.n !== s.seenCooked) {
           s.seenCooked = n.cooked.n;
           if (n.cooked.ok) { cheer('Akorát!'); beep(784, 988, 1319); s.joy = s.t; burst(TX, TY - 20, ['#FFD43A', '#7CE07C', '#FFF8E7'], 10); }
-          else { beep(220, 160); say(n.cooked.late && !n.cooked.who ? 'Spálilo se! Příště to vytáhni dřív.' : 'Spálené! Příště o chvilku dřív.', 2.6); for (let k = 0; k < 8; k++) s.bits.push({ x: TX + (Math.random() - 0.5) * 20, y: TY - 20, vx: (Math.random() - 0.5) * 10, vy: -16 - Math.random() * 10, g: 0, life: 1.1, w: 3, col: '#5B524E', at: s.t }); }
+          else { beep(220, 160); say(learn().burnt || (n.cooked.late && !n.cooked.who ? 'Spálilo se! Příště to vytáhni dřív.' : 'Spálené! Příště o chvilku dřív.'), 2.6); for (let k = 0; k < 8; k++) s.bits.push({ x: TX + (Math.random() - 0.5) * 20, y: TY - 20, vx: (Math.random() - 0.5) * 10, vy: -16 - Math.random() * 10, g: 0, life: 1.1, w: 3, col: '#5B524E', at: s.t }); }
         }
         for (const w of ['ken', 'kel']) if ((n.by[w] || 0) > (s.by[w] || 0)) { if (w !== who) s.press[w] = s.t; s.by[w] = n.by[w]; }
         if (n.combo > s.combo) { s.combo = n.combo; plus('Spolu! +1', TX, TY - 40, '#7CE07C'); beep(1046); }
         if (n.stage === 'done' && was.stage !== 'done') { cheer(`${dish().name}!`); beep(520, 660, 780, 1040); s.joy = s.t; burst(TX, TY - 30, ['#FFD43A', '#FFF8E7', '#F08BA0'], 14); }
+        if (learn().lay && n.stage === 'step' && was.stage === 'step' && n.step === was.step && (n.dips || 0) > (was.dips || 0) && s.t - s.dipAt > 0.3) s.dipAt = s.t;   // the other one laid a topping on: it comes down here too
         if (n.stage !== 'step') { s.lastA = null; s.roll = null; }
         if (n.open && !was.open && n.stage === 'pick' && !s.over) { beep(660, 784); say(n.open === who ? 'Teď vidíš celou poličku!' : `${heroName(n.open)} nic nebere, tak teď vidíš celou poličku!`, 3.5); }
         cardState();
@@ -5826,6 +5829,17 @@
           const dw = Math.round(14 + f * 40); rect(TX - dw / 2 - 1, TY - 9, dw + 2, 5, INK); rect(TX - dw / 2, TY - 8, dw, 3, kTint(mainCol(), 0.3));
           const px = TX + s.pin; rect(px - 4, TY - 18, 8, 9, INK); rect(px - 3, TY - 17, 6, 7, '#D9A86A'); rect(px - 12, TY - 15, 24, 3, INK); rect(px - 11, TY - 14, 22, 1, '#B98850');
           if (f < 0.25 && s.t - s.idleAt > 2) bits(HAND, Math.round(TX + Math.sin(s.t * 4) * 22) - 2, TY - 22, '#FFF8E7');   // a finger showing how: back and forth
+        } else if (k === 'crumb' && L.lay) {                                         // a chlebíček: the toppings on saucers in a row, the next one lit; laid on the slice one by one
+          const all = dips(), next = nextDip(), done = dipsDone(), len = all.length, u = clamp((s.t - s.dipAt) / 0.25, 0, 1);
+          all.forEach((d, i) => {
+            const sh = s.shake.food === 'dip' + i && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0, lit = i === next && Math.sin(s.t * 8) > -0.2;
+            if (lit) rect(d.x - 14 + sh, d.y - 20, 28, 25, '#FFD43A');
+            rect(d.x - 12 + sh, d.y - 1, 24, 5, INK); rect(d.x - 11 + sh, d.y, 22, 3, '#FFF8E7');      // a saucer
+            kFood(d.food, d.x + sh, d.y - 9, 2);                                                     // the topping on it, as big as on the shelf
+          });
+          for (let i = 0; i < Math.floor(done / len); i++) kSlice(L.dips, len, TX + 30 + i * 6, TY - 8 - i * 4, 1);   // with two: the slice already made, put aside on the counter
+          const on = done % len;
+          kSlice(L.dips, on, TX, TY - 14, 2, rect, on ? Math.round((1 - u) * 5) : 0);                                  // the slice on the counter, the last topping coming down onto it
         } else if (k === 'crumb') {                                                  // the bowls in a row, the next one lit; the piece gets its coat
           const all = dips(), next = nextDip();
           all.forEach((d, i) => {
@@ -5845,7 +5859,7 @@
           } else {
             rect(TX - 26, TY - 6, 52, 6, '#3B3A42');
             if (inside) for (let i = 0; i < 6; i++) rect(TX - 15 + i * 6, TY - 8 - (Math.floor(s.t * 10 + i) % 2), 2, 2, i % 2 ? '#7CC6F2' : '#E0862E');
-            if (k === 'pot') { rect(TX - 18, TY - 28, 36, 20, INK); rect(TX - 17, TY - 27, 34, 18, '#55545C'); rect(TX - 20, TY - 28, 40, 3, INK); rect(TX - 16, TY - 26, 32, 2, inside ? dishCol() : '#7CC6F2'); rect(TX - 22, TY - 24, 3, 3, INK); rect(TX + 19, TY - 24, 3, 3, INK); }
+            if (k === 'pot') { rect(TX - 18, TY - 28, 36, 20, INK); rect(TX - 17, TY - 27, 34, 18, '#55545C'); rect(TX - 20, TY - 28, 40, 3, INK); rect(TX - 16, TY - 26, 32, 2, inside && !L.lay ? dishCol() : '#7CC6F2'); rect(TX - 22, TY - 24, 3, 3, INK); rect(TX + 19, TY - 24, 3, 3, INK); }
             else { rect(TX - 18, TY - 14, 32, 6, INK); rect(TX - 17, TY - 13, 30, 4, '#3B3A42'); rect(TX + 14, TY - 13, 14, 3, INK); if (inside) kDish(cfg.dishes[live.dish], TX - 2, TY - 15); }
             if (inside) for (let i = 0; i < 4; i++) { const v = (s.t * 0.8 + i / 4) % 1; rect(TX - 8 + i * 5 + Math.round(Math.sin(s.t * 3 + i) * 2), TY - 32 - v * 22, 2, 2, `rgba(255,248,231,${0.8 * (1 - v)})`); }
           }
