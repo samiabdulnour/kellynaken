@@ -387,7 +387,7 @@
     // Picked up: here (and the room is told), or on the other phone (the room says so). It pops and flies into the bag.
     function pick(mine) {
       const m = mid(); gotAt = t || 0.01;
-      if (mine) Net.send({ type: 'thing', id });
+      if (mine) Net.send({ type: 'thing', id, from: 'look' });                       // from here: it counts even if the lock came up first
       beep(784, 988, 1319); cheer(`${thingName(id)}!`); intoBag(id, m.x, m.y); say();
     }
     // A hand pointing at it, tapping, as a partner points in pexeso (POINTER): from above, or from below when it lies
@@ -410,7 +410,7 @@
     return {
       enter() {
         const bar = add(`<div class="bar"><button data-back>&lt; Zámek</button><span>${esc(sc.name)}</span></div>`);
-        bar.querySelector('[data-back]').addEventListener('click', () => { beep(440); Net.send({ type: 'back' }); });
+        bar.querySelector('[data-back]').addEventListener('click', () => { beep(440); Net.send({ type: 'back', from: 'look' }); });   // a second tap never goes on past the lock
         bagBtn = bagButton(); bagBtn.el.classList.add('up');                            // up in the corner: the thing flies into it
         tip = add(`<p class="tip ${mid().y < 80 ? 'low' : 'up seek'}"></p>`);
         if (st().where.got) gotAt = -1;                                                 // a phone back on this screen just after it was picked up
