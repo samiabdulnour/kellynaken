@@ -467,7 +467,8 @@ window.WORLD = {
         // two / alone, `at` the switch): in the dark nothing new can be taken up. Upstairs the vánočka bakes instead of
         // the sun going down (`clock: 'oven'`, no `evening`). Won: the door opens and the one inside walks out (`rescue`),
         // with the thing in her hands (`from`, `after`: where and when it flies into the bag). The texts are in `say`;
-        // `calls` are what she calls through the door as the pieces go in (after 3, 6, 8).
+        // `calls` are what she calls through the door as the pieces go in (after 3, 6, 8). A text given as a pair is
+        // [with two, alone], as in the talk.
         { id: 'babi-sklep', name: 'Sklep', at: [54, 176], label: 'left', bg: 'ostrov-sklep', play: 'flat', code: 'SKLEP', ground: 274,
           thing: { id: 'kucharka', win: true, from: [150, 226], after: 2000 },
           flat: { seconds: 150, heavy: ['skrin', 'regal', 'kolo'], sheet: 'cellar', wrong: 'sane',
@@ -478,18 +479,18 @@ window.WORLD = {
             names: { regal: 'regál' }, held: { skrin: 'skříň', regal: 'regál', kolo: 'kolo' },
             list: { ken: ['kolo', 'skrin', 'regal', 'lyze', 'zavareniny', 'jablka', 'sane', 'brambory', 'kun'],
               kel: ['brambory', 'kun', 'sane', 'lyze', 'regal', 'zavareniny', 'jablka', 'skrin', 'kolo'] },
-            say: { start: 'Táhni věci na svá místa.', dusk: 'Vánočka voní! Pospěšte!', lost: 'Vánočka se připálila!',
+            say: { start: 'Táhni věci na svá místa.', dusk: ['Vánočka voní! Pospěšte!', 'Vánočka voní! Pospěš si!'], lost: 'Vánočka se připálila!',
               won: ['Uklizeno!', 'Babi je volná!'], dark: 'Je tma! Klepni na vypínač.', out: ['Zhaslo! Klepněte na vypínač.', 'Zhaslo! Klepni na vypínač.'],
-              free: '„Děkuju, zlatíčka! Jste moji hrdinové!“',
-              calls: [[3, '„Slyším vás! Jen tak dál!“'], [6, '„Už vidím světlo!“'], [8, '„Ještě kousek!“']] },
+              free: ['„Děkuju, zlatíčka! Jste moji hrdinové!“', '„Děkuju, zlatíčko! Ty jsi ale šikula!“'],
+              calls: [[3, ['„Slyším vás! Jen tak dál!“', '„Slyším tě! Jen tak dál!“']], [6, '„Už vidím světlo!“'], [8, '„Ještě kousek!“']] },
             places: [['lyze', 22, 104, 54, 0], ['kolo', 72, 108, 28, 0], ['sane', 116, 126, 14, 1],
               ['regal', 32, 236, 52, 0], ['zavareniny', 32, 199, 12, 0, 'regal', 1], ['jablka', 32, 216, 12, 0, 'regal', 1],
               ['skrin', 78, 234, 56, 0], ['brambory', 110, 246, 20, 0], ['kun', 136, 252, 22, -1]] },
-          talk: [['', 'Ve sklepě je hromada věcí. Za dveřmi někdo volá: „Jsem v pořádku, jen nemůžu ven!“'], ['hero', 'Nebojte se! Uklidíme to.'],
+          talk: [['', 'Ve sklepě je hromada věcí. Za dveřmi někdo volá: „Jsem v pořádku, jen nemůžu ven!“'], ['hero', ['Nebojte se! Uklidíme to.', 'Nebojte se! Uklidím to.']],
             ['', 'Táhni věci na svá místa. Klepnutím je otočíš.'],
             ['', ['Skříň, regál a kolo jsou těžké. Chyťte je oba, každý z jedné strany.', 'Skříň, regál a kolo jsou těžké, ale ty je zvládneš.']],
             ['', ['Světlo svítí jen chvilku. Když zhasne, klepněte na vypínač.', 'Světlo svítí jen chvilku. Když zhasne, klepni na vypínač.']],
-            ['', 'Nahoře se peče vánočka. Pospěšte, ať se nepřipálí!']] },
+            ['', ['Nahoře se peče vánočka. Pospěšte, ať se nepřipálí!', 'Nahoře se peče vánočka. Pospěš si, ať se nepřipálí!']]] },
       ],
       done: [['monika', 'Děkuju, zlatíčka! Bez vás bych tam seděla až do Silvestra.'],
         ['monika', 'Šla jsem pro ozdoby na stromeček. A v krabici jsem našla kuchařku prababi Marušky!'],

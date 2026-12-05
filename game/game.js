@@ -6674,6 +6674,7 @@
     const WRONG = F.wrong || 'bed', EVENING = F.evening !== false, LIGHT = F.light || null, RESCUE = F.rescue || null;
     const COMFORT = 'comfort' in F ? F.comfort : 'zofia', GLANCE = F.glance || [-1, 1];
     const SAY = { start: 'Táhni věci na svá místa.', dusk: 'Stmívá se!', lost: 'Setmělo se.', won: ['Nastěhováno!', 'Všechno je na svém místě.'], ...(F.say || {}) };
+    const forUs = (x) => (Array.isArray(x) ? x[mateHere() ? 0 : 1] : x);                    // a text as [with two, alone] (the cellar's), or one for both
 
     const { small, heap } = FLAT.heap(L);                                                      // the heap on its blanket (see FLAT.heap)
     let live = sn;
@@ -6937,7 +6938,7 @@
       v.unroll = side > 0 ? -1 : 1;                                                                   // the rug unrolls away from whoever pushes it
       if (k && !s.over) act(k, 'drop', { id, side });                                               // whoever put it in nudges it and cheers
       const n = done(); if (n === 1) cheer('Super!'); else if (n === 5) cheer('Paráda!');
-      const c = (SAY.calls || []).find(([at]) => at === n); if (c && !s.over) { say(c[1]); s.callAt = s.t; }   // the cellar: she calls through the door
+      const c = (SAY.calls || []).find(([at]) => at === n); if (c && !s.over) { say(forUs(c[1])); s.callAt = s.t; }   // the cellar: she calls through the door
       paint();
     }
 
@@ -7316,7 +7317,7 @@
         }
         if (!s.over && s.t > 0) {
           const left = live.seconds - s.t;
-          if (u > 0.6 && !s.dusk) { s.dusk = true; s.duskAt = s.t; say(SAY.dusk); beep(440, 330); }
+          if (u > 0.6 && !s.dusk) { s.dusk = true; s.duskAt = s.t; say(forUs(SAY.dusk)); beep(440, 330); }
           if (left <= 10 && Math.ceil(left) !== s.tick) { s.tick = Math.ceil(left); beep(988); }                   // the last ten seconds tick away
         }
         if (LIGHT && !s.over) {                                                                                         // the cellar's light goes out: a click, and (twice) a word
@@ -7412,7 +7413,7 @@
           cookbook(bx + (fr[0] - bx) * k, by + (fr[1] - by) * k);
         }
       }
-      if (u > 1.5 && !s.freeSaid && SAY.free) { s.freeSaid = true; say(SAY.free); }
+      if (u > 1.5 && !s.freeSaid && SAY.free) { s.freeSaid = true; say(forUs(SAY.free)); }
       const kids = mateHere() ? [who, mate()] : [who];
       kids.forEach((w, i) => { const hop = Math.round(Math.abs(Math.sin(u * 6 + i * 2)) * 6); K.hero(w, 40 + i * 30, 279 - hop, 'cheer', u, i === 1); });
     }
