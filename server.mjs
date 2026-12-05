@@ -24,7 +24,7 @@ await import('./game/room.js');
 // The build the site serves, sent with the room's state: a page left open from before an update then loads the new one.
 const BUILD = (() => { try { return (fs.readFileSync(path.join(SITE, 'index.html'), 'utf8').match(/window\.BUILD = '(\w+)'/) || [])[1] || ''; } catch (e) { return ''; } })();
 const seats = { ken: null, kel: null };              // who is connected: { res, id }
-const leaving = {};
+const leaving = {}, last = {};                       // a seat just left (its timer), and the device that last held each seat
 // CLOCK_SHIFT: only for trying things out locally, never set on the live server: moves the room's clock (and with it
 // both phones') by this many milliseconds or to this moment (e.g. CLOCK_SHIFT=2026-12-25T06:59:30Z), to see a place open.
 const SHIFT = (() => { const v = process.env.CLOCK_SHIFT || ''; return !v ? 0 : /^-?\d+$/.test(v) ? +v : (Date.parse(v) || Date.now()) - Date.now(); })();
@@ -32,20 +32,30 @@ const game = globalThis.Room.create({
   world: globalThis.WORLD, solo: false, now: () => Date.now() + SHIFT,
   emit: (to, msg) => { const line = `data: ${JSON.stringify(msg.type === 'state' && BUILD ? { ...msg, build: BUILD } : msg)}\n\n`; for (const w of WHO) if ((to === 'all' || to === w) && seats[w]) seats[w].res.write(line); },
 });
-setInterval(() => { for (const w of WHO) if (seats[w]) seats[w].res.write(': ping\n\n'); }, 15000);
+// Something on every stream at least every 10 s: a phone whose stream has gone quiet for 20 s opens it afresh. A named
+// event, so a page from before this ignores it.
+setInterval(() => { for (const w of WHO) if (seats[w]) seats[w].res.write('event: ping\ndata: 1\n\n'); }, 10000);
 setInterval(() => game.tick(), 250);                 // games that run on their own between messages (the salon)
+// In a walk (or the flat) a phone that drops out for a moment, in a tunnel or a lift, keeps its seat for 15 s: the
+// other waits for it (the walk says so) rather than the walk ending for both. Only while it is being played: at its
+// story or its end card, and everywhere else, 4 s, as always.
+function inWalk() {
+  const sn = game.state.scene, w = game.state.where; if (!sn || sn.phase !== 'play' || !w || w.screen !== 'scene') return false;
+  const p = globalThis.WORLD.places.find((q) => q.id === w.place), sc = p && p.scenes[sn.index];
+  return !!sc && (sc.play === 'platform' || sc.play === 'flat');
+}
 function sit(req, res, who, id, save) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', ...CORS });
   res.write('retry: 1500\n\n');
   if (seats[who] && seats[who].id !== id) { res.write(`data: ${JSON.stringify({ type: 'taken' })}\n\n`); return res.end(); }   // another device already plays this hero
   if (seats[who]) seats[who].res.end();              // the same device coming back
-  seats[who] = { res, id };
-  clearTimeout(leaving[who]);
+  seats[who] = { res, id }; last[who] = id;
+  clearTimeout(leaving[who]); leaving[who] = null;
   game.join(who, save);
   req.on('close', () => {
     if (!seats[who] || seats[who].res !== res) return;
     seats[who] = null;
-    leaving[who] = setTimeout(() => { if (!seats[who]) game.leave(who); }, 4000);     // a short blip in the connection is forgiven
+    leaving[who] = setTimeout(() => { leaving[who] = null; if (!seats[who]) game.leave(who); }, inWalk() ? 15000 : 4000);   // a short blip in the connection is forgiven
   });
 }
 
@@ -85,7 +95,12 @@ http.createServer((req, res) => {
     return sit(req, res, who, id, save);
   }
   if (api === 'act' && req.method === 'POST') {
-    return readBody(req, (b) => { const ok = WHO.includes(b.who) && !!seats[b.who] && seats[b.who].id === b.key; if (ok) game.act(b.who, b); json(res, 200, { ok }); });
+    // From the device in the seat, or the one that held it a moment ago and may still come back. Who sent it and from
+    // which device stay here: the move goes on without them (the other phone never learns this one's key).
+    return readBody(req, (b) => {
+      const { who, key, ...m } = b, ok = WHO.includes(who) && (seats[who] ? seats[who].id === key : !!leaving[who] && last[who] === key);
+      if (ok) game.act(who, m); json(res, 200, { ok });
+    });
   }
   if (api || /^\/(api|v2\/api|coop)\//.test(url.pathname)) return json(res, 404, { error: 'unknown' });
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }

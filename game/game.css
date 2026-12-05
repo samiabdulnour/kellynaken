@@ -336,8 +336,9 @@ button{font:inherit;color:inherit}
 .flying.thing{transform-origin:50% 50%;transform:translate(-50%,-50%);z-index:4}
 .flying.thing canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 /* The lock of the new level: what is shut and what it waits for, the things in the bag to choose from (the one chosen
-   lifted, yellow), and, when it is not in the bag, the way to the place where it was left behind (its picture on the button). */
-.gate{position:absolute;inset:auto 4.4em 4.4em .75em;display:grid;gap:.5em;justify-items:center;text-align:center;padding:.6em .75em;
+   lifted, yellow), and, when it is not in the bag, the way to the place where it was left behind (its picture on the button).
+   Not the pin of a level waiting at its lock on the region map: that pin's class says 'gate' too, and stays a pin. */
+.gate:not(.pin){position:absolute;inset:auto 4.4em 4.4em .75em;display:grid;gap:.5em;justify-items:center;text-align:center;padding:.6em .75em;
   color:var(--ink);background:var(--paper);border:.25em solid var(--ink);box-shadow:.25em .25em 0 var(--dim);font-weight:700}
 .gate p{margin:0}
 .gate .strip{display:flex;flex-wrap:wrap;justify-content:center;gap:.4em}
