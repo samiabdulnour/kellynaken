@@ -439,6 +439,7 @@ OBJECT_ROWS = {                                  # code: (name in the game, what
     # objects were generated on three pictures (a few twice, keeping the clearer one); each was sampled back onto
     # its own drawn grid, cleaned of magenta fringe and laid out in one row, already on the 6-pixel grid, as for P21.
     'P24': ('loot', ['klice', 'vizitka', 'klic', 'listky', 'propustka', 'klicek', 'trsatko', 'letenky', 'prkno', 'dalekohled', 'kruh', 'plany', 'seznam', 'klicbyt']),
+    'P27': ('cellar', ['skrin', 'regal', 'zavareniny', 'jablka', 'kolo', 'lyze', 'sane', 'brambory', 'kun']),   # Babi Monika's cellar things (Sklep); until the picture comes, tools/cellar.py draws them
 }
 
 
@@ -803,6 +804,9 @@ def main():
         if got: info[got[0]] = got[1]
     import storeys                                    # Sami's tower in Sydney: drawn in code, so every storey stacks exactly
     info['storeys'] = storeys.sheet(os.path.join(OUT, 'sprites'))
+    if 'cellar' not in info:                          # the cellar things for Sklep, drawn in code until P27 is cut above
+        import cellar
+        info['cellar'] = cellar.sheet(os.path.join(OUT, 'sprites'))
     import seated                                     # the salon's customers sitting down, made from their standing sheet
     if 'customers' in info: info['seated'] = seated.sheet(os.path.join(OUT, 'sprites'))
     with open(os.path.join(OUT, 'sprites.js'), 'w') as f:

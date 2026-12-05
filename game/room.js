@@ -13,6 +13,7 @@
 //   ev {e, ...}         something that counts: hurt, hit, miss, pick, finish, pad, find, flip, grab, pull, crane, drop (a storey, a salon customer let go,
 //                       or a piece of the message a seagull lets fall), beat (an enemy), got (a coin, a clue, a piece on the list or of the message),
 //                       revive (a partner out of their bubble), place (a piece of furniture put in), wave (the first wave on the beach), steal (a seagull's)
+//                       light (the cellar's switch pressed: its light is on again for a while)
 //   fx {...}            something only to show on the other device (a jump, a shot, a drum tap)
 //   cont / retry        after a scene is won / lost              home             back to the map after a rescue
 //   back                up one level: from a level to its map, from a region's map to the map around it
@@ -248,11 +249,11 @@
     },
     // Moving into the flat: each piece with its place (world.js) and the piece that must be down before it (`after`,
     // an index, or -1); which way round it waits in the heap (the bed always the wrong way, so turning is learnt on
-    // it; the others as it falls); and the order the heap lies in, left to right.
+    // it; the others as it falls; `wrong` names another piece for that); and the order the heap lies in, left to right.
     flat(seed, sc) {
-      const r = rng(seed), list = sc.flat.places;
-      const pieces = list.map(([k, x, y, size, face, after], id) => ({ id, k, x, y, size, face: face || 0, after: after ? list.findIndex((q) => q[0] === after) : -1 }));
-      for (const p of pieces) p.f = p.face ? (p.k === 'bed' || r() < 0.5 ? -p.face : p.face) : r() < 0.5 ? 1 : -1;
+      const r = rng(seed), list = sc.flat.places, wrong = sc.flat.wrong || 'bed';         // the one always the wrong way (Sklep: the sledge)
+      const pieces = list.map(([k, x, y, size, face, after, z], id) => ({ id, k, x, y, size, face: face || 0, after: after ? list.findIndex((q) => q[0] === after) : -1, ...(z ? { z } : {}) }));   // z: drawn in front of what it stands on
+      for (const p of pieces) p.f = p.face ? (p.k === wrong || r() < 0.5 ? -p.face : p.face) : r() < 0.5 ? 1 : -1;
       const order = pieces.map((p) => [p.id, r()]).sort((a, b) => a[1] - b[1]).map((o) => o[0]);
       return { pieces, order };
     },
@@ -499,6 +500,8 @@
       // the flat: every piece in the heap, nobody holding anything; two get a fifth more time before night
       if (sc.play === 'flat') Object.assign(sn, { seconds: Math.round(sc.flat.seconds * (two ? 1.2 : 1)), no: null, wonAt: 0,
         pieces: course.flat(sn.seed, sc).pieces.map((p) => ({ f: p.f, by: null, with: null, till: 0, till2: 0, rest: null, done: false, who: null })) });
+      // the cellar (flat.light): the light is on a timer switch; it goes out lightFor seconds after the last press
+      if (sc.play === 'flat' && sc.flat.light) { const lf = two ? sc.flat.light.two : sc.flat.light.one; Object.assign(sn, { lightFor: lf, lightTill: sn.startAt + lf * 1000, lights: 0 }); }
       if (sc.play === 'echo') { Object.assign(sn, { two, lives: two ? 4 : 3, round: 0, rounds: sc.echo.rounds, n: 0, last: null, tune: tune(sc.echo.first + sc.echo.rounds - 1, two), attempt: 0, slips: 0, misses: 0, hints: 0 }); teach(sc.echo.first, 2200); }
       // the heavy things: who holds which end (`hold`: { id, side }), what is up in the air (`carry`: { id, side:
       // { who: -1 | 1 | 0 } }, 0 alone), where each was put down (`heavyAt`) and which are in their place (`set`)
@@ -1141,14 +1144,18 @@
       // anyone to turn) or put in. The room checks the place, the facing and the order; a refusal says why, for the
       // phone that asked. What the other one holds is theirs: taking or putting it in is refused as 'taken'. With two,
       // the heavy pieces (`heavy`) are taken by both, one end each (`by` and `with`): put in only while both hold it
-      // (else refused as 'heavy'); one letting go lets it fall back.
+      // (else refused as 'heavy'); one letting go lets it fall back. In the cellar (`light`) the light is on a timer
+      // switch ('light' presses it): while it is out, nothing new is taken up (refused as 'dark'); what is held may go in.
       if (kind === 'flat') {
+        if (m.e === 'light') { if (sn.lightFor) { sn.lightTill = Math.max(sn.lightTill, now() + sn.lightFor * 1000); sn.lights++; } return; }   // the cellar's switch: on again for a while
         const id = m.id | 0, p = sn.pieces[id], spec = course.flat(sn.seed, sc).pieces[id];
         if (!p || p.done) return;
         const f = m.f === -1 ? -1 : 1, near = Math.abs(m.x - spec.x) <= 30 && Math.abs(m.y - spec.y) <= 30;      // no x at all is never near
         const no = (why) => { sn.no = { id, why, who, n: (sn.no ? sn.no.n : 0) + 1 }; };
         const heavy = !solo && both() && (sc.flat.heavy || []).includes(spec.k), holds = p.by === who || p.with === who;
         if (p.by && !holds && !(heavy && m.e === 'grab' && !p.with)) return m.e === 'drop' ? undefined : no('taken');
+        // the light is out: nothing new is taken up, nor put in by a phone that never held it (its grab came too late)
+        if ((m.e === 'grab' || m.e === 'place') && sn.lightFor && now() > sn.lightTill && !holds) return no('dark');
         if (m.e === 'grab') {
           for (const q of sn.pieces) if (q !== p) { if (q.by === who) { q.by = q.with; q.till = q.till2; q.with = null; } else if (q.with === who) q.with = null; }
           if (p.with === who) p.till2 = now() + 4000;
@@ -1209,7 +1216,7 @@
       // A pause stops the game's clock: on carrying on, every moment the game keeps is moved on by the pause.
       if (m.type === 'pause') { if (sn && sn.phase === 'play' && !sn.paused) { sn.paused = now(); sn.pausedBy = who; } }
       else if (m.type === 'resume') {
-        if (sn && sn.paused) { const d = now() - sn.paused; for (const k of ['startAt', 'busyUntil', 'hideAt', 'pullAt', 'pullT', 'power', 'caughtAt', 'showAt', 'listenAt', 'endAt', 'finAt', 'stepAt', 'treeAt']) if (sn[k]) sn[k] += d; sn.paused = 0; }
+        if (sn && sn.paused) { const d = now() - sn.paused; for (const k of ['startAt', 'busyUntil', 'hideAt', 'pullAt', 'pullT', 'power', 'caughtAt', 'showAt', 'listenAt', 'endAt', 'finAt', 'stepAt', 'treeAt', 'lightTill']) if (sn[k]) sn[k] += d; sn.paused = 0; }
       }
       // A save code typed in (see game.js): how far they had got, added to what is here.
       else if (m.type === 'load' && m.places && typeof m.places === 'object') merge({ places: m.places, round: S.save.round });

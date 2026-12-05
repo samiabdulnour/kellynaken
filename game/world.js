@@ -36,7 +36,8 @@
 //           Kellyn throws her white bunny. One that blinks may be saved by either. The first waits until it is shot; then they
 //           come from `every` to `fast` seconds apart; after `need` a big golden padlock comes down at `gold` [x, y], to be hit by both at once
 //   flat    moving in: drag the furniture from the heap to its silhouette in the rooms, tap a piece to turn it round,
-//           before the sun goes down in the windows
+//           before the sun goes down in the windows (Byt), or before the vánočka upstairs burns (`clock: 'oven'`, Sklep).
+//           `light`: the light is on a timer switch; in the dark nothing new can be taken up
 //   kitchen cooking from the great-grandmothers' recipes (`kitchen`, with the dishes in `cookbook` below). mode 'learn':
 //           one dish after another: read its card, pick what goes in from the shelf (with two, each sees half of the
 //           shelf, so they have to tell each other), then chop, stir, pound, roll or crumb it, and take it out of the
@@ -551,10 +552,44 @@ window.WORLD = {
       scenes: [
         { id: 'babi-klinovec', name: 'Klínovec', at: [120, 68], label: 'right', bg: 'klinovec-slope', play: 'stub', code: 'LYZE', thing: { id: 'klicsklep', win: true },
           talk: [['', 'Z Klínovce vede sjezdovka dolů k Ostrovu.'], ['', 'Někdo tam dole na vás čeká. Rychle na lyže!']] },
-        { id: 'babi-sklep', name: 'Sklep', at: [54, 176], label: 'left', bg: 'ostrov-sklep', play: 'stub', code: 'SKLEP', thing: { id: 'kucharka', win: true },
-          talk: [['', 'Ze sklepa se ozývá: „Haló! Je tu někdo?"'], ['', 'Sklep je plný věcí až ke stropu. Musíte je uklidit!']] },
+        // Her cellar on Christmas morning (play 'flat', like Byt): she went down for the Christmas decorations, everything
+        // stored came down, and she is shut in her slatted compartment behind it. The cellar is seen like Byt's
+        // dollhouse: the corridor above (floor y 98-136), the compartments below (229-282), the heap on an old canvas
+        // sheet along the bottom (nothing stands below 256). A place is [piece, x, y, height, facing, after, z]: as in
+        // Byt, but a size above 1 is the height in game pixels (the cellar sheet, tools/cellar.py, or its real art), and
+        // z 1 draws a piece in front of the one it stands on (the jars and the apples on the shelf unit). The sledge
+        // always waits the wrong way round (`wrong`). The light is on a timer switch by the stairs (`light`: seconds with
+        // two / alone, `at` the switch): in the dark nothing new can be taken up. Upstairs the vánočka bakes instead of
+        // the sun going down (`clock: 'oven'`, no `evening`). Won: the door opens and the one inside walks out (`rescue`),
+        // with the thing in her hands (`from`, `after`: where and when it flies into the bag). The texts are in `say`;
+        // `calls` are what she calls through the door as the pieces go in (after 3, 6, 8). A text given as a pair is
+        // [with two, alone], as in the talk.
+        { id: 'babi-sklep', name: 'Sklep', at: [54, 176], label: 'left', bg: 'ostrov-sklep', play: 'flat', code: 'SKLEP', ground: 274,
+          thing: { id: 'kucharka', win: true, from: [150, 226], after: 2000 },
+          flat: { seconds: 150, heavy: ['skrin', 'regal', 'kolo'], sheet: 'cellar', wrong: 'sane',
+            evening: false, clock: 'oven', comfort: null, glance: [1, 1], start: { x: { ken: 180, kel: 168 }, y: 104 },
+            light: { two: 20, one: 30, at: [144, 85] }, bulbs: [[96, 15], [80, 155]], window: [12, 22, 38, 42],
+            rescue: 'monika', door: [160, 172, 186, 252], pile: true,
+            mat: ['#7A6548', '#9C8562', '#5C4A33', '#8C7553'],
+            names: { regal: 'regál' }, held: { skrin: 'skříň', regal: 'regál', kolo: 'kolo' },
+            list: { ken: ['kolo', 'skrin', 'regal', 'lyze', 'zavareniny', 'jablka', 'sane', 'brambory', 'kun'],
+              kel: ['brambory', 'kun', 'sane', 'lyze', 'regal', 'zavareniny', 'jablka', 'skrin', 'kolo'] },
+            say: { start: 'Táhni věci na svá místa.', dusk: ['Vánočka voní! Pospěšte!', 'Vánočka voní! Pospěš si!'], lost: 'Vánočka se připálila!',
+              won: ['Uklizeno!', 'Babi je volná!'], dark: 'Je tma! Klepni na vypínač.', out: ['Zhaslo! Klepněte na vypínač.', 'Zhaslo! Klepni na vypínač.'],
+              free: ['„Děkuju, zlatíčka! Jste moji hrdinové!“', '„Děkuju, zlatíčko! Ty jsi ale šikula!“'],
+              calls: [[3, ['„Slyším vás! Jen tak dál!“', '„Slyším tě! Jen tak dál!“']], [6, '„Už vidím světlo!“'], [8, '„Ještě kousek!“']] },
+            places: [['lyze', 22, 104, 54, 0], ['kolo', 72, 108, 28, 0], ['sane', 116, 126, 14, 1],
+              ['regal', 32, 236, 52, 0], ['zavareniny', 32, 199, 12, 0, 'regal', 1], ['jablka', 32, 216, 12, 0, 'regal', 1],
+              ['skrin', 78, 234, 56, 0], ['brambory', 110, 246, 20, 0], ['kun', 136, 252, 22, -1]] },
+          talk: [['', 'Ve sklepě je hromada věcí. Za dveřmi někdo volá: „Jsem v pořádku, jen nemůžu ven!“'], ['hero', ['Nebojte se! Uklidíme to.', 'Nebojte se! Uklidím to.']],
+            ['', 'Táhni věci na svá místa. Klepnutím je otočíš.'],
+            ['', ['Skříň, regál a kolo jsou těžké. Chyťte je oba, každý z jedné strany.', 'Skříň, regál a kolo jsou těžké, ale ty je zvládneš.']],
+            ['', ['Světlo svítí jen chvilku. Když zhasne, klepněte na vypínač.', 'Světlo svítí jen chvilku. Když zhasne, klepni na vypínač.']],
+            ['', ['Nahoře se peče vánočka. Pospěšte, ať se nepřipálí!', 'Nahoře se peče vánočka. Pospěš si, ať se nepřipálí!']]] },
       ],
-      done: [['monika', 'Děkuju, děti! Tolik let jsem ten sklep chtěla uklidit.']],
+      done: [['monika', 'Děkuju, zlatíčka! Bez vás bych tam seděla až do Silvestra.'],
+        ['monika', 'Šla jsem pro ozdoby na stromeček. A v krabici jsem našla kuchařku prababi Marušky!'],
+        ['monika', 'Pojďte, zkusíme podle ní vařit!']],
     },
     // Praděda Václav, the same Václav as in Australia's film, came back and lived in Ostrov with prababi Maruška, who
     // cooked Czech food, and for the kids' summer camp in Manětín too. He painted. Both are remembered, not met.

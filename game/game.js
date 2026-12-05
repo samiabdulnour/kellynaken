@@ -684,7 +684,8 @@
       if (act) act.sync(sn);
       if (act && (sn.phase === 'won' || sn.phase === 'lost') && was !== sn.phase) act.over(sn.phase === 'won');
       if (sn.phase === 'won' && was !== 'won' && was !== null && sc.thing && sc.thing.win) {          // a thing that comes with the win: off into the bag
-        const id = sc.thing.id; setTimeout(() => { if (K.scene && K.scene.act === act) { beep(784, 988, 1319); intoBag(id, W / 2, 150); } }, 1400);
+        const id = sc.thing.id, at = sc.thing.from || [W / 2, 150];                                 // `from`, `after`: out of someone's hands (Sklep)
+        setTimeout(() => { if (K.scene && K.scene.act === act) { beep(784, 988, 1319); intoBag(id, at[0], at[1]); } }, sc.thing.after || 1400);
       }
       const held = K.ui.querySelector('.card.pause');
       if (sn.paused && sn.phase === 'play' && !held) {                                    // paused, by either of them: both see it
@@ -750,6 +751,7 @@
         if (act) return act.draw();
         K.background(sc.bg, 0, place.look);
         if (sc.play === 'paint') PAINT.easel(12, 134, 46, 226, PAINT.sketch(sc, 46));          // Malování: the easel waiting, the picture in pencil on it
+        if (sc.play === 'flat' && sc.flat.pile) FLAT.pile(sc, sn.seed, t);                   // the cellar: the heap already there, and the hand in the door
         if (hid && gotAt === 0) { thingAt(hid.id, hid.at[0], hid.at[1], hid.px || 12); glint(hid.at[0] + 4, hid.at[1] - 5, t + 0.7, t > 10 ? 1.4 : 2.6); }   // the longer they look, the more it twinkles
         for (const r of rings) { const u = (t - r.at) / 0.4; if (u < 1) { const k = Math.round(4 + u * 8); ctx.strokeStyle = `rgba(255,248,231,${1 - u})`; ctx.lineWidth = 1; ctx.strokeRect(Math.round(r.x - k) + 0.5, Math.round(r.y - k) + 0.5, 2 * k, 2 * k); } }
         const gy = (sc.ground || GROUND) - 10;                                // a little further back, clear of the speech box
@@ -7436,21 +7438,62 @@
   // With two, both drag at once, each on their own phone. A piece one of them holds has their colour on both phones and
   // the other cannot take it; where it is being dragged is sent over a few times a second. The room says what counts.
   // Nobody keeps a piece for long: held still for 8 s (a resting finger), or with two for 20 s, it trembles and goes home.
+  // Sklep (Babi Monika's cellar) is played the same way, with its own pieces (`sheet`), no evening but the vánočka
+  // baking upstairs, the light on a timer switch (`light`) and, at the end, the one shut in walking out (`rescue`).
   const FLAT = {
     COL: { ken: '#3E7BD6', kel: '#F0448F' },                                                   // Kendrick blue, Kellyn pink
-    look: (k, placed) => (k === 'rugroll' ? (placed ? ['kerb', 'rug'] : ['furniture', 'rugroll']) : k === 'bed' ? ['kerb', 'bed'] : ['furniture', k]),
+    // a level's own sheet for its pieces (flat.sheet: the cellar's); Byt's come from the furniture and kerb sheets
+    own: Object.fromEntries(places.flatMap((p) => p.scenes).filter((x) => x.play === 'flat' && x.flat && x.flat.sheet).flatMap((x) => x.flat.places.map(([k]) => [k, x.flat.sheet]))),
+    look: (k, placed) => (FLAT.own[k] ? [FLAT.own[k], k] : k === 'rugroll' ? (placed ? ['kerb', 'rug'] : ['furniture', 'rugroll']) : k === 'bed' ? ['kerb', 'bed'] : ['furniture', k]),
     size(k, placed) { const [a, b] = FLAT.look(k, placed), sp = K.sprites[a]; return (sp && sp.sizes && sp.sizes[b]) || [60, 60]; },
     // a piece with its feet at (x, y): f < 0 turns it round, sx and sy squash it (a thud, a turn half done)
     draw(k, placed, x, y, size, f, sx = 1, sy = 1) {
       const [sheet, pose] = FLAT.look(k, placed); if (!K.has(sheet, pose)) return;
       ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale((f < 0 ? -1 : 1) * sx, sy); K.figure(sheet, 0, 0, pose, 0, false, size); ctx.restore();
     },
-    order: (a, b) => (b.k === 'rugroll') - (a.k === 'rugroll') || a.y - b.y,
+    // how big a piece is drawn: a place's size above 1 is its height in game pixels (the cellar's, whatever its
+    // picture), below 1 a share of its picture (Byt's)
+    fit: (p) => (p.size > 1 ? p.size / FLAT.size(p.k, true)[1] : p.size),
+    // the rug under everything, then what stands on another piece (z) in front of it, then from the back forward
+    order: (a, b) => (b.k === 'rugroll') - (a.k === 'rugroll') || (a.z || 0) - (b.z || 0) || a.y - b.y,
     // everything in its place, as the flat stands once they have moved in (the rug first, then from the back forward)
     furnish(sc) {
-      Room.course.flat(1, sc).pieces.sort(FLAT.order).forEach((p) => FLAT.draw(p.k, true, p.x, p.y, p.size, p.face || 1));
+      Room.course.flat(1, sc).pieces.sort(FLAT.order).forEach((p) => FLAT.draw(p.k, true, p.x, p.y, FLAT.fit(p), p.face || 1));
+    },
+    // The heap, on a moving blanket along the bottom: in the order the seed chose, each piece shrunk to fit a box of
+    // 23 x 21 and packed from left to right, every other one a little further back.
+    heap(L) {
+      const N = L.pieces.length, small = L.pieces.map((p) => { const [w, h] = FLAT.size(p.k, false); return Math.min(23 / w, 21 / h); });
+      const wide = (id) => FLAT.size(L.pieces[id].k, false)[0] * small[id];
+      const gap = (184 - L.order.reduce((a, id) => a + wide(id), 0)) / (N - 1), heap = [];
+      L.order.reduce((x, id, i) => { heap[id] = { x: x + wide(id) / 2, y: 283 - (i % 2 ? 0 : 3) }; return x + wide(id) + gap; }, 4);
+      return { small, heap };
+    },
+    // what the heap lies on: Byt's moving blanket with two boxes, or a level's own (`mat`: the cellar's old canvas sheet)
+    blanket(F) {
+      const M = F.mat || ['#4C5772', '#76829F', '#3A4258', '#5E6B8C'];
+      rect(3, 263, 186, 21, M[0]); rect(3, 263, 186, 1, M[1]); rect(3, 283, 186, 1, M[2]);
+      for (let x = 6; x < 188; x += 7) for (let y = 266; y < 282; y += 5) rect(x + ((y / 5) % 2 ? 3 : 0), y, 2, 1, M[3]);
+      if (!F.mat && K.has('kerb', 'box')) { K.figure('kerb', 46, 273, 'box', 0, false, 0.3); K.figure('kerb', 148, 274, 'box', 0, true, 0.28); }
+    },
+    // Someone shut in behind the door (`rescue`, `door` [x0, y0, x1, y1]): a hand waving in its slat window, quick and
+    // with a "!" while they call out.
+    wave(F, t, loud) {
+      const [x0, y0, x1] = F.door, x = Math.round((x0 + x1) / 2 + Math.sin(t * (loud ? 14 : 4)) * 3), y = y0 + 14, SK = '#E8B58A';
+      rect(x - 2, y, 4, 5, SK); rect(x - 2, y - 2, 1, 2, SK); rect(x, y - 3, 1, 3, SK); rect(x + 1, y - 2, 1, 2, SK); rect(x - 3, y + 1, 1, 2, SK);
+      rect(x - 2, y + 5, 4, 2, '#7A4E8C');                                                      // a bit of her sleeve
+      if (loud) { rect(x + 5, y - 12, 7, 9, '#FFF8E7'); rect(x + 8, y - 10, 1, 4, INK); rect(x + 8, y - 5, 1, 1, INK); }
+    },
+    // While the story is told (`pile`): the heap as it lies when the game starts, and the hand in the door.
+    pile(sc, seed, t) {
+      const L = Room.course.flat(seed, sc), { small, heap } = FLAT.heap(L);
+      FLAT.blanket(sc.flat);
+      L.pieces.forEach((p, id) => FLAT.draw(p.k, false, heap[id].x, heap[id].y, small[id], p.f));
+      if (sc.flat.rescue) FLAT.wave(sc.flat, t, false);
     },
   };
+  // a level's own pieces must not take a name of Byt's (its pieces would be drawn from the other sheet)
+  console.assert(!places.flatMap((p) => p.scenes).some((x) => x.play === 'flat' && !(x.flat && x.flat.sheet) && x.flat.places.some(([k]) => FLAT.own[k])), 'a flat level reuses a piece name of another');
   // Little pictures drawn pixel by pixel: '#' ink, 'o' the fill colour.
   function bits(rows, x, y, fill) {
     rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') rect(Math.round(x) + i, Math.round(y) + j, 1, 1, row[i] === '#' ? INK : fill); });
@@ -7460,22 +7503,26 @@
   const DOWN = ['#########', '#ooooooo#', '.#ooooo#.', '..#ooo#..', '...#o#...', '....#....'];
 
   function Flat(sc, place, sn) {
-    const who = me(), L = Room.course.flat(sn.seed, sc), P = L.pieces, N = P.length, COL = FLAT.COL;
+    const who = me(), L = Room.course.flat(sn.seed, sc), P = L.pieces.map((p) => ({ ...p, size: FLAT.fit(p) })), N = P.length, COL = FLAT.COL;
     const SNAP = 18, CARRY = 6, ROOMS = 142;                     // SNAP: how near its place a piece drops in; CARRY: the finger holds it this far above its feet
     const PANES = [[141, 16, 188, 100], [4, 148, 49, 226]];       // the window panes: the bedroom's on the right, the living room's on the left
     const LAMP = P.findIndex((p) => p.k === 'lamp');
-    const NAME = { rugroll: 'koberec' };
-    const FLATNAME = { bed: 'postel', sofa: 'gauč', shelf: 'knihovnu' };                      // "Kendrick drží …"
+    const F = sc.flat;
+    const NAME = F.names || { rugroll: 'koberec' };                                           // "Nejdřív …"
+    const FLATNAME = F.held || { bed: 'postel', sofa: 'gauč', shelf: 'knihovnu' };             // "Kendrick drží …"
+    // A level's own ways (Byt sets none of them): the piece that always waits the wrong way round, the evening (or the
+    // vánočka upstairs), the light on a timer switch, who is let out at the end, who comes in when it is lost, where
+    // the two of them glance when time runs short, and the texts.
+    const WRONG = F.wrong || 'bed', EVENING = F.evening !== false, LIGHT = F.light || null, RESCUE = F.rescue || null;
+    const COMFORT = 'comfort' in F ? F.comfort : 'zofia', GLANCE = F.glance || [-1, 1];
+    const SAY = { start: 'Táhni věci na svá místa.', dusk: 'Stmívá se!', lost: 'Setmělo se.', won: ['Nastěhováno!', 'Všechno je na svém místě.'], ...(F.say || {}) };
+    const forUs = (x) => (Array.isArray(x) ? x[mateHere() ? 0 : 1] : x);                    // a text as [with two, alone] (the cellar's), or one for both
 
-    // The heap, on a moving blanket along the bottom: in the order the seed chose, each piece shrunk to fit a box of
-    // 23 x 21 and packed from left to right, every other one a little further back.
-    const small = P.map((p) => { const [w, h] = FLAT.size(p.k, false); return Math.min(23 / w, 21 / h); });
-    const wide = (id) => FLAT.size(P[id].k, false)[0] * small[id];
-    const gap = (184 - L.order.reduce((a, id) => a + wide(id), 0)) / (N - 1), heap = [];
-    L.order.reduce((x, id, i) => { heap[id] = { x: x + wide(id) / 2, y: 283 - (i % 2 ? 0 : 3) }; return x + wide(id) + gap; }, 4);
+    const { small, heap } = FLAT.heap(L);                                                      // the heap on its blanket (see FLAT.heap)
     let live = sn;
     const s = { t: 0, over: false, lost: false, hold: null, quiet: 0, dust: [], rings: [], tipAt: 0, seenNo: sn.no ? sn.no.n : 0, keepAt: 0, sent: '', sentAt: 0, mate: null,
-      finale: 0, lit: 0, lampAt: -9, pulse: { id: -1, at: -9 }, prefer: null, dusk: false, tick: 0, duskAt: -99, lostAt: 0 };
+      finale: 0, lit: 0, lampAt: -9, pulse: { id: -1, at: -9 }, prefer: null, dusk: false, tick: 0, duskAt: -99, lostAt: 0,
+      myLight: 0, dark: false, outs: 0, switchAt: -9, callAt: -9, freeSaid: false };      // the cellar: the light, as pressed here; her calls
     // Each piece as this phone shows it: where its feet are, how big, which way round, and when its little animations began.
     // `placed` and `park` are what this phone expects before the room has answered (the room has the last word). Back
     // in the game after a reload, what is already in (or waiting at its place) starts there, not in the heap.
@@ -7484,7 +7531,7 @@
       return { x: there ? p.x : heap[id].x, y: there ? p.y : heap[id].y, k: there ? p.size : small[id], f: r.f, lift: 0, placed: r.done, park: !!r.rest, pend: 0, back: false,
         at: { grab: -9, thud: -9, flip: -9, shake: -9, wob: -9, unroll: -9 } };
     });
-    const view = stage('<span class="dots"></span><span class="sky"><i></i></span>', 'Táhni věci na svá místa.');
+    const view = stage(`<span class="dots"></span><span class="sky${F.clock ? ' ' + F.clock : ''}"><i></i></span>`, SAY.start);   // the cellar: the vánočka baking ('oven')
     view.tip.classList.add('up'); s.tipAt = 0.01;
     const dots = view.hud.querySelector('.dots'), sun = view.hud.querySelector('.sky i');
     dots.innerHTML = P.map(() => '<i></i>').join('');
@@ -7492,6 +7539,10 @@
     const q = (id) => live.pieces[id];
     const placed = (id) => V[id].placed;
     const ready = (id) => P[id].after < 0 || placed(P[id].after);
+    // The cellar's light (flat.light): on until the room's time, or this phone's own press if the room has not heard it
+    // yet; out, nothing new can be taken up. Never dark during a pause or once it is over.
+    const lightTill = () => Math.max(live.lightTill || 0, s.myLight);
+    const darkNow = () => !!LIGHT && !s.over && !live.paused && Net.now() > lightTill();
     const fits = (id, f) => !P[id].face || P[id].face === f;
     const mine = (id) => !!s.hold && s.hold.id === id;
     const theirs = (id) => !mine(id) && !placed(id) && hands(id).some((w) => w !== who);
@@ -7602,6 +7653,41 @@
       ctx.restore();
     }
 
+    // ---- the cellar (no evening): snow falling past its little window, the bulbs alight while the light is on (and
+    // brighter at the end); out, the cellar goes dark but for a little daylight at the window, and the switch by the
+    // stairs glows, with the hand pressing it when nobody does. The two of them stay in sight, drawn over the dark.
+    // Just before the light goes out, it flickers. ----
+    function cellar(t) {
+      if (F.window) { const [x0, y0, x1, y1] = F.window; for (let i = 0; i < 6; i++) rect(x0 + (i * 7 + Math.floor(t * 3)) % (x1 - x0), y0 + (Math.floor(t * 8) + i * 11) % (y1 - y0), 1, 1, '#FFFFFF'); }
+      const lit = !darkNow() || !!s.finale;
+      for (const [x, y] of F.bulbs || []) {
+        if (!lit) { rect(x - 2, y - 2, 5, 5, '#5C564E'); continue; }
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (const [r, a] of [[30, 0.04], [18, 0.06], [9, 0.09]]) disc(ctx, x, y, r, `rgba(255,214,140,${a * (1 + s.lit)})`);
+        ctx.restore(); rect(x - 1, y - 1, 3, 3, '#FFF8E7');
+      }
+    }
+    function darkness(t) {
+      const left = (lightTill() - Net.now()) / 1000, d = darkNow(), flick = !d && !s.over && !live.paused && left > 0 && left < 1.5 && Math.floor(t * 10) % 4 === 0;
+      if (!d && !flick) return;
+      rect(0, 0, W, H, `rgba(12,14,32,${d ? 0.6 : 0.25})`);
+      if (!d) return;
+      if (F.window) { const [x0, y0, x1, y1] = F.window, img = K.picture(sc.bg); ctx.save(); ctx.globalAlpha = 0.5; ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0); ctx.restore(); }
+      const [sx, sy] = LIGHT.at, pu = 0.5 + 0.5 * Math.sin(t * 6);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (const [r, a] of [[12, 0.08], [7, 0.12]]) disc(ctx, sx, sy, r, `rgba(240,138,36,${a * (1 + pu)})`); ctx.restore();
+      rect(sx - 4, sy - 5, 9, 11, '#3A332E'); rect(sx - 2, sy - 2, 4, 4, pu > 0.5 ? '#FFB060' : '#F08A24');
+      if (!s.hold && (s.quiet > 2 || t - s.switchAt < 2)) bits(HAND, sx - 3, sy + 4 + (t % 0.5 < 0.2 ? 2 : 0), '#FFF8E7');   // the hand presses the switch
+    }
+    // the switch pressed (by a tap on it, even with a second finger while carrying): on again here at once, the room
+    // told; this phone's hero, if not carrying, runs over and presses it
+    function press() {
+      s.myLight = Net.now() + (live.lightFor || LIGHT.one) * 1000; s.switchAt = s.t; s.quiet = 0; beep(660, 990); litTip();
+      Net.send({ type: 'ev', e: 'light' }); if (!s.hold) acts('switch', {});
+    }
+    // the light on again (pressed here or on the other phone): the word about the dark goes at once, not after its 3 s
+    function litTip() { if ([SAY.dark, ...(SAY.out || [])].includes(view.tip.textContent)) { view.tip.textContent = ''; s.tipAt = 0; } }
+    const wave = (t) => { if (RESCUE && !s.finale) FLAT.wave(F, t, t - s.callAt < 2); };     // her hand in the door's window
+
     // ---- the silhouettes: a piece's shape, filled, and a dashed line round it, one game pixel each like the picture ----
     const sheets = {}, shapes = {};
     const sheetImg = (name) => { if (!sheets[name]) { sheets[name] = new Image(); sheets[name].src = K.asset(`assets/sprites/${K.sprites[name].file}`); } return sheets[name]; };
@@ -7690,10 +7776,11 @@
       drum('kick'); beep(523, 784);
       plus('+1', p.x, p.y - ph * p.size - 4, COL[w] || '#FFD43A');
       if (id === LAMP) { s.lampAt = s.t; beep(1319); }
-      const k = kids[w], A = k && k.act, side = p.k === 'bed' && v.park ? v.f : A && A.name === 'grab' && A.id === id ? A.side : k && k.side;   // the waiting bed: patted at its foot
+      const k = kids[w], A = k && k.act, side = p.k === WRONG && v.park ? v.f : A && A.name === 'grab' && A.id === id ? A.side : k && k.side;   // the waiting bed: patted at its foot
       v.unroll = side > 0 ? -1 : 1;                                                                   // the rug unrolls away from whoever pushes it
       if (k && !s.over) act(k, 'drop', { id, side });                                               // whoever put it in nudges it and cheers
       const n = done(); if (n === 1) cheer('Super!'); else if (n === 5) cheer('Paráda!');
+      const c = (SAY.calls || []).find(([at]) => at === n); if (c && !s.over) { say(forUs(c[1])); s.callAt = s.t; }   // the cellar: she calls through the door
       paint();
     }
 
@@ -7734,6 +7821,7 @@
         if (v.placed && !q(id).done) { v.placed = false; v.pend = 0; paint(); }
         v.at.shake = s.t; beep(180); acts('tug', { id, side: Math.sign(v.x - their.x) || 1 }); return say(`To nese ${heroName(q(id).by || mate())}.`);
       }
+      if (why === 'dark') { if (q(id).done) return; if (mine(id)) s.hold = null; v.placed = false; v.pend = 0; v.back = true; v.at.shake = s.t; s.myLight = 0; s.switchAt = s.t; beep(180); return say(SAY.dark); }   // the light was out after all
       v.placed = false; v.pend = 0; v.back = true; beep(220, 175);
       if (why === 'heavy') { v.at.shake = s.t; acts('shrug', { id }); return say(`Sám to neuneseš. ${heroName(mate())} musí chytit druhý konec.`); }
       if (why === 'order') { pulse(P[id].after); say(`Nejdřív ${NAME[P[P[id].after].k] || 'to druhé'}!`); acts('point', { id: P[id].after }); }
@@ -7742,7 +7830,8 @@
     }
     // What to do next, shown by a hand: on this phone's list, the first piece that is free and may go in now. With two,
     // Kendrick's list starts in the bedroom (the bed has to be turned) and Kellyn's with the rug, so they split the work.
-    const LIST = (who === 'ken' && mateHere() ? ['bed', 'shelf', 'chair', 'rugroll', 'lamp', 'armchair', 'plant', 'sofa', 'table'] : ['rugroll', 'sofa', 'table', 'lamp', 'armchair', 'plant', 'bed', 'shelf', 'chair'])
+    // A level may give lists of its own (`list`: Kendrick's with two, and the other).
+    const LIST = (F.list ? F.list[who === 'ken' && mateHere() ? 'ken' : 'kel'] : who === 'ken' && mateHere() ? ['bed', 'shelf', 'chair', 'rugroll', 'lamp', 'armchair', 'plant', 'sofa', 'table'] : ['rugroll', 'sofa', 'table', 'lamp', 'armchair', 'plant', 'bed', 'shelf', 'chair'])
       .map((k) => P.findIndex((p) => p.k === k));
     const free = (id) => id >= 0 && !placed(id) && ready(id) && !theirs(id) && !mine(id);
     // one waiting for a tap comes first; then one that has just gone home by itself (the hand shows where it goes)
@@ -7755,7 +7844,8 @@
     // the heap with a shrug and a trot; what must go first is pointed at; a tap turns hero and piece round together; a
     // piece that is in gets a pat, the partner's a tug. The partner's hero does the same here, from what their phone
     // sends (fx 'move' and 'act') and from the room (a piece of theirs going in).
-    const SIZE = 0.4, FLOORS = [[98, 136], [229, 282]], DOOR = { ken: 178, kel: 166 }, DOORY = 252, BLANKET = 258;
+    const ST = F.start || { x: { ken: 178, kel: 166 }, y: 252 };                          // where they come in: Byt's door; the foot of the cellar's stairs
+    const SIZE = 0.4, FLOORS = [[98, 136], [229, 282]], DOOR = ST.x, DOORY = ST.y, BLANKET = 258;
     const DOORAT = { ken: DOORY - 4, kel: DOORY + 3 };                                   // in the doorway, Kendrick a step behind his sister
     const aloft = (y) => y > FLOORS[0][1] + 1 && y < FLOORS[1][0] - 1;                    // between the floors: in mid-leap (or holding something up)
     const floorOf = (y) => (y < ROOMS ? 0 : 1), onFloor = (y) => clamp(y, ...FLOORS[floorOf(y)]);
@@ -7869,6 +7959,10 @@
         if (g < 0.5) return look(a, 'cheer', 0, { dy: bump(g / 0.5, 4) });
         return ended(a);
       }
+      if (A.name === 'switch') {                      // to the light switch on the wall by the stairs, and a press
+        const g = arrive(a, A, { x: LIGHT.at[0] - 6, y: FLOORS[0][0] + 2 }, u, 0.2); if (g < 0) return;
+        a.face = 1; if (g < 0.25) return look(a, 'tap', K.frame(1), { dy: bump(g / 0.25, 2) }); return ended(a);
+      }
       if (A.name === 'night') {                       // night fell first: to the door, and down on the floor, sleepy
         const g = arrive(a, A, { x: DOOR[w], y: DOORAT[w] }, u, 0.3); if (g < 0) return;
         a.face = -1; return look(a, 'dizzy', 0);
@@ -7905,7 +7999,7 @@
       const o = a === my ? their : my, away = Math.sign(a.x - o.x) || (a.w === 'ken' ? 1 : -1);    // standing in the other one: a step aside
       if (mateHere() && Math.abs(o.x - a.x) < 12 && Math.abs(o.y - a.y) < 16 && a.x + away * 2 > 6 && a.x + away * 2 < 186) { a.x += away * 40 * dt; a.face = away; return look(a, 'run', s.t); }
       const at = other !== null ? V[other].x : hand ? hintX(tip) : tip !== undefined ? V[tip].x : null;
-      if (s.t - s.duskAt < 0.4) a.face = floorOf(a.y) ? -1 : 1;                             // the living room's window is on the left, the bedroom's on the right
+      if (s.t - s.duskAt < 0.4) a.face = floorOf(a.y) ? GLANCE[0] : GLANCE[1];             // the living room's window is on the left, the bedroom's on the right (the cellar: up the stairs)
       else if (s.t - a.restAt > 0.5 && at !== null && Math.abs(at - a.x) > 6) a.face = Math.sign(at - a.x);
       look(a, 'stand', K.loop(s.t + a.lag, 1.5));
     }
@@ -7938,10 +8032,10 @@
     // under: those holding a piece up (drawn before it, their hands at its underside); the others in front, their hands on it
     function drawHeroes(under) {
       (mateHere() ? [my, their] : [my]).filter((a) => (!!a.look && a.look.pose === 'lift') === under).sort((a, b) => a.y - b.y).forEach(drawHero);
-      if (under || !s.lost || !K.has('zofia', 'act')) return;
-      // night fell: Žofia comes in at the door to the two sleepy movers, and is sorry for them
+      if (under || !s.lost || !COMFORT || !K.has(COMFORT, 'act')) return;
+      // night fell: Žofia comes in at the door to the two sleepy movers, and is sorry for them (nobody, in the cellar)
       const u = s.t - s.lostAt, e = clamp(u / 0.3, 0, 1);
-      K.figure('zofia', 176 + (142 - 176) * e, DOORY, u < 0.3 ? 'run' : u < 1.3 ? 'act' : 'stand', u, u < 0.3, SIZE);
+      K.figure(COMFORT, 176 + (142 - 176) * e, DOORY, u < 0.3 ? 'run' : u < 1.3 ? 'act' : 'stand', u, u < 0.3, SIZE);
     }
 
     return {
@@ -7949,7 +8043,7 @@
       peek: () => ({ t: s.t, over: s.over, holding: s.hold ? s.hold.id : null, next: next(), kids: [my, their].map((a) => ({ w: a.w, x: Math.round(a.x), y: Math.round(a.y), face: a.face, act: a.act && a.act.name, pose: a.look && a.look.pose })), pieces: P.map((p, id) => {
         const v = V[id], [, h] = FLAT.size(p.k, placed(id));
         return { id, k: p.k, done: placed(id), by: q(id).by, heavy: heavy(id), hands: hands(id), lifted: lifted(id), face: p.face, f: v.f, ready: ready(id), parked: parked(id), at: { x: Math.round(v.x), y: Math.round(v.y - h * v.k / 2) }, to: { x: p.x, y: p.y - CARRY } };
-      }) }),
+      }), ...(LIGHT ? { dark: darkNow(), light: { x: LIGHT.at[0], y: LIGHT.at[1], till: lightTill() }, wrong: WRONG, order: F.list ? F.list[who === 'ken' && mateHere() ? 'ken' : 'kel'] : null, freed: !!s.finale } : {}) }),
       sync(n) {
         live = n;
         if (n.paused && s.hold) { V[s.hold.id].back = true; s.hold = null; }           // a pause lets go of what is held (the room does too)
@@ -7975,7 +8069,7 @@
         paint();
       },
       fx(m) {
-        if (m.k === 'act' && ['turn', 'pat', 'huh', 'tug', 'shrug', 'park', 'point'].includes(m.a) && !s.over && (m.a === 'huh' || P[m.id | 0])) {   // what the partner's hero does
+        if (m.k === 'act' && ['turn', 'pat', 'huh', 'tug', 'shrug', 'park', 'point', 'switch'].includes(m.a) && !s.over && (m.a === 'huh' || P[m.id | 0])) {   // what the partner's hero does
           if (m.a === 'point' && their.act && their.act.name === 'grab') { their.act.then = m.id | 0; return; }
           return act(their, m.a, { id: m.id | 0, side: m.side === -1 ? -1 : 1, tx: +m.tx || 0 });
         }
@@ -7987,25 +8081,27 @@
       over(won) {
         s.over = true; s.lost = !won; s.hold = null; paint();
         if (!won) { s.lostAt = s.t; act(my, 'night'); act(their, 'night'); }                                    // to the door, sleepy
-        if (!won) return view.end(false, 'Setmělo se.', mateHere() ? 'Zkuste to znovu.' : 'Zkus to znovu.');   // alone: to one child
-        s.finale = Math.max(0.01, s.t); cheer('Nastěhováno!'); beep(1047, 1319, 1568);
-        setTimeout(() => { if (view.hud.isConnected) view.end(true, 'Nastěhováno!', 'Všechno je na svém místě.'); }, 2900);   // first the lights and the visitors
+        if (!won) return view.end(false, SAY.lost, mateHere() ? 'Zkuste to znovu.' : 'Zkus to znovu.');   // alone: to one child
+        s.finale = Math.max(0.01, s.t); cheer(SAY.won[0]); beep(1047, 1319, 1568);
+        setTimeout(() => { if (view.hud.isConnected) view.end(true, SAY.won[0], SAY.won[1]); }, RESCUE ? 3600 : 2900);   // first the lights and the visitors (or the door opening)
       },
       down(x, y, finger) {
         if (s.over || y < 22) return;
+        if (LIGHT && Math.abs(x - LIGHT.at[0]) <= 12 && Math.abs(y - LIGHT.at[1]) <= 14) return press();   // the light switch (a second finger may press it too)
         if (s.hold) { const o = pick(x, y); if (o !== null && o !== s.hold.id && !placed(o)) V[o].at.shake = s.t; return; }   // one piece at a time: a second finger (or a palm) only nudges another
         const id = pick(x, y);
         if (id === null) { s.rings.push({ x, y, at: s.t }); s.quiet = 99; acts('huh', { tx: Math.round(x) }); return beep(330); }   // nothing there: a ripple, and the hand shows what to do
         const v = V[id];
         if (placed(id)) { v.at.thud = s.t; acts('pat', { id, side: Math.sign(my.x - P[id].x) || 1 }); return beep(784, 988); }   // in already: it bobs
         if (s.t < 0) { v.at.shake = s.t; beep(180); acts('huh', { tx: Math.round(v.x) }); return say('Ještě chvilku…'); }
+        if (darkNow()) { v.at.shake = s.t; s.switchAt = s.t; beep(180); acts('huh', { tx: LIGHT.at[0] }); return say(SAY.dark); }   // in the dark nothing new is taken up
         if (theirs(id) && !waiting(id)) { v.at.shake = s.t; beep(180); acts('tug', { id, side: Math.sign(v.x - their.x) || 1 }); return say(`To nese ${heroName(q(id).by)}.`); }
         const join = waiting(id);
         s.hold = { id, finger, fx: x, fy: y, sx: x, sy: y, ox: v.x - x, oy: v.y - y, at: s.t, moved: false, parked: parked(id), still: s.t, lx: x, ly: y, ok: false };
         if (heavy(id)) say(join ? 'Hej rup! Neste to spolu.' : `Je to těžké. ${heroName(mate())}, chyť to z druhé strany!`);
         v.at.grab = s.t; v.back = false; s.quiet = 0; beep(523, 698);
         Net.send({ type: 'ev', e: 'grab', id }); s.keepAt = s.t;
-        act(my, 'grab', { id, side: s.hold.parked && P[id].k === 'bed' ? -v.f : join ? -(their.side || 1) : Math.sign(my.x - v.x) || 1, then: ready(id) ? undefined : P[id].after });   // the hero dashes to it and grips it (the waiting bed: at its foot)
+        act(my, 'grab', { id, side: s.hold.parked && P[id].k === WRONG ? -v.f : join ? -(their.side || 1) : Math.sign(my.x - v.x) || 1, then: ready(id) ? undefined : P[id].after });   // the hero dashes to it and grips it (the waiting bed: at its foot)
         if (!ready(id)) { pulse(P[id].after); say(`Nejdřív ${NAME[P[P[id].after].k] || 'to druhé'}!`); if (mateHere()) Net.send({ type: 'fx', k: 'act', a: 'point', id: P[id].after }); }   // the rug first: its place lights up
       },
       move(x, y, dx, finger) {
@@ -8063,8 +8159,13 @@
         }
         if (!s.over && s.t > 0) {
           const left = live.seconds - s.t;
-          if (u > 0.6 && !s.dusk) { s.dusk = true; s.duskAt = s.t; say('Stmívá se!'); beep(440, 330); }
+          if (u > 0.6 && !s.dusk) { s.dusk = true; s.duskAt = s.t; say(forUs(SAY.dusk)); beep(440, 330); }
           if (left <= 10 && Math.ceil(left) !== s.tick) { s.tick = Math.ceil(left); beep(988); }                   // the last ten seconds tick away
+        }
+        if (LIGHT && !s.over) {                                                                                         // the cellar's light goes out: a click, and (twice) a word
+          const d = darkNow();
+          if (d && !s.dark) { s.dark = true; beep(330, 220); if (++s.outs <= 2) say(SAY.out[mateHere() ? 0 : 1]); }
+          else if (!d && s.dark) { s.dark = false; litTip(); }
         }
         if (s.finale) s.lit = clamp((s.t - s.finale) / 0.6, 0, 1);
         s.dust = s.dust.filter((d) => s.t - d.at < 0.6); for (const d of s.dust) { d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 60 * dt; d.vx *= 1 - dt * 3; }
@@ -8075,19 +8176,19 @@
       },
       draw() {
         const img = K.picture(sc.bg); if (!img) return K.background(sc.bg);
-        if (!glass) glass = readGlass(img);
-        const u = s.lost ? 1 : clamp(s.t / live.seconds, 0, 1), ev = evening(u), t = s.t;
+        if (EVENING && !glass) glass = readGlass(img);
+        const u = s.lost ? 1 : clamp(s.t / live.seconds, 0, 1), ev = EVENING ? evening(u) : null, t = s.t;
         ctx.drawImage(img, 0, 0);
-        sky(ev);
+        if (EVENING) sky(ev); else cellar(t);
         // what stands in the rooms, from the back to the front, the rug under everything; the dark comes over them
         const inRoom = [...P.keys()].filter((id) => placed(id)).sort((a, b) => FLAT.order(P[a], P[b]));
         for (const id of inRoom) piece(id);
-        dim(u, ev);
-        sunAndStars(u);
+        if (EVENING) { dim(u, ev); sunAndStars(u); }
+        wave(t);
         // where things go: the place for the piece in hand lit up (or the rug's, if that has to go first), and the hint's
         const hold = s.hold ? s.hold.id : -1, hv = hold >= 0 ? V[hold] : null;
         const near = hold >= 0 && ready(hold) && close(s.hold);                                      // judged by the finger, as letting go is
-        const tip = !s.over && hold < 0 ? next() : undefined, showHint = tip !== undefined && s.t > 0.3 && (s.quiet > 5 || done() === 0);
+        const tip = !s.over && hold < 0 ? next() : undefined, showHint = tip !== undefined && !darkNow() && s.t > 0.3 && (s.quiet > 5 || done() === 0);   // in the dark the hand shows the switch
         const pulsing = s.t - s.pulse.at < 1.6 ? s.pulse.id : -1;
         for (let id = 0; id < N; id++) {
           if (placed(id) || parked(id) || s.over) continue;
@@ -8097,13 +8198,10 @@
         }
         // left standing at their place the wrong way round: they wait for a tap
         for (let id = 0; id < N; id++) if (parked(id)) { piece(id); if (!s.over) turnBadge(P[id].x + 8, P[id].y - P[id].size * FLAT.size(P[id].k, true)[1]); }
-        // the heap: a moving blanket with two boxes, and what is still on it
-        if (done() < N && !s.finale) {
-          rect(3, 263, 186, 21, '#4C5772'); rect(3, 263, 186, 1, '#76829F'); rect(3, 283, 186, 1, '#3A4258');
-          for (let x = 6; x < 188; x += 7) for (let y = 266; y < 282; y += 5) rect(x + ((y / 5) % 2 ? 3 : 0), y, 2, 1, '#5E6B8C');
-          if (K.has('kerb', 'box')) { K.figure('kerb', 46, 273, 'box', 0, false, 0.3); K.figure('kerb', 148, 274, 'box', 0, true, 0.28); }
-        }
+        // the heap: a moving blanket with two boxes (the cellar: an old canvas sheet), and what is still on it
+        if (done() < N && !s.finale) FLAT.blanket(F);
         for (let id = 0; id < N; id++) if (!placed(id) && !parked(id) && !mine(id) && !theirs(id)) piece(id);
+        if (LIGHT) darkness(t);                                                                     // the light out: dark over all but the two of them
         if (!s.finale) drawHeroes(true);                                                            // the two of them: under what they lift,
         for (let id = 0; id < N; id++) if (theirs(id)) piece(id);
         if (hold >= 0) piece(hold);
@@ -8112,7 +8210,7 @@
         for (const d of s.dust) { const a = 1 - (t - d.at) / 0.6; rect(d.x, d.y, 2, 2, `rgba(233,220,194,${a})`); }
         for (const r of s.rings) { const e = (t - r.at) / 0.4, rad = 2 + e * 7; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; rect(r.x + Math.cos(a) * rad, r.y + Math.sin(a) * rad, 1, 1, `rgba(255,248,231,${1 - e})`); } }
         if (showHint) hint(tip);
-        if (s.finale) visitors();
+        if (s.finale) (RESCUE ? freed() : visitors());
       },
     };
 
@@ -8130,6 +8228,37 @@
     // At the end Sami and Žofia come in at the door and are thrilled; the two of them cheer at the front. The visitors
     // stop just inside the door, clear of the armchair, and jump for joy: up in the air with their arms high, a rest on
     // the floor between the jumps.
+    // In the cellar, at the end the light turns warm, the door swings open and the one shut in walks out (`rescue`),
+    // holding what she found, until it flies into the bag (the thing's `after`); she is glad, and the two cheer at the front.
+    function cookbook(x, y) {                             // the thing in her hands: its picture, or a little red-and-white checked book
+      const id = sc.thing && sc.thing.id, sp = K.sprites.loot;
+      if (id && sp && sp.sizes && sp.sizes[id]) return thingAt(id, x, y, 10);
+      x = Math.round(x); y = Math.round(y); rect(x - 5, y - 4, 10, 8, '#7E1A22');
+      for (let j = 0; j < 6; j++) for (let i = 0; i < 8; i++) if ((i >> 1) % 2 === (j >> 1) % 2) rect(x - 4 + i, y - 3 + j, 1, 1, '#FFF8E7');
+      rect(x - 4, y + 3, 8, 1, '#E8DCC0');
+    }
+    function freed() {
+      const FREE = [152, 266];                            // where she stops, in front of her door
+      const u = s.t - s.finale, [x0, y0, x1, y1] = F.door, o = clamp(u / 0.3, 0, 1), gw = Math.round((x1 - x0 - 2) * o);
+      rect(x0 + 1, y0 + 1, gw, y1 - y0 - 1, '#2B1F1A');                                               // the door swings open
+      const lw = Math.max(2, x1 - x0 - 2 - gw); rect(x0 + 1 + gw, y0 + 1, lw, y1 - y0 - 1, '#8A5A2B'); rect(x0 + 1 + gw, y0 + 1, 1, y1 - y0 - 1, '#6E4522');
+      const walk = clamp((u - 0.3) / 1.2, 0, 1), there = walk >= 1, e = 1 - (1 - walk) * (1 - walk), hx = (x0 + x1) / 2;
+      const x = hx + (FREE[0] - hx) * e, y = y1 + (FREE[1] - y1) * e, after = ((sc.thing && sc.thing.after) || 1400) / 1000;
+      if (u > 0.3 && K.sprites[RESCUE]) {
+        const hop = u > after + 0.6 ? Math.round(Math.max(0, Math.sin(u * 6)) * 6) : there ? 0 : Math.round(Math.abs(Math.sin(u * 9)));
+        // her sheet faces right: turned round while she runs left out of the door, and once there, to the kids on the left
+        const flip = there ? x > 40 : FREE[0] < hx;
+        K.figure(RESCUE, x, y - hop, !there ? 'run' : u < after + 0.6 ? 'stand' : hop > 2 ? 'joy' : 'cheer', u * 0.8, flip, 0.4);   // out through the door, then turned to the kids
+        if (u < after) {                                                                                // the thing in her hands, until it flies into the bag:
+          const bx = x + (there ? -7 : -4), by = y - 22, fr = (sc.thing && sc.thing.from) || [bx, by];   // just before, she holds it up
+          const k = clamp((u - after + 0.4) / 0.3, 0, 1);                                               // where its flight starts (`from`)
+          cookbook(bx + (fr[0] - bx) * k, by + (fr[1] - by) * k);
+        }
+      }
+      if (u > 1.5 && !s.freeSaid && SAY.free) { s.freeSaid = true; say(forUs(SAY.free)); }
+      const kids = mateHere() ? [who, mate()] : [who];
+      kids.forEach((w, i) => { const hop = Math.round(Math.abs(Math.sin(u * 6 + i * 2)) * 6); K.hero(w, 40 + i * 30, 279 - hop, 'cheer', u, i === 1); });
+    }
     function visitors() {
       const u = s.t - s.finale, walk = clamp((u - 0.3) / 1.1, 0, 1), there = walk >= 1, e = 1 - (1 - walk) * (1 - walk);   // they slow down as they arrive
       (sc.cast || []).forEach((id, i) => {
