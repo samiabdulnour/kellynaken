@@ -391,6 +391,8 @@
       // the heavy things: who holds which end (`hold`: { id, side }), what is up in the air (`carry`: { id, side:
       // { who: -1 | 1 | 0 } }, 0 alone), where each was put down (`heavyAt`) and which are in their place (`set`)
       if (sc.play === 'platform') Object.assign(sn, { hurts: 0, outs: 0, hold: { ken: null, kel: null }, carry: null, heavyAt: {}, set: [] });
+      // let out of the bubble: where each comes out (`freed`: where the one who freed them stood, as their phone says)
+      if (sc.play === 'platform') sn.freed = {};
       // the beach: when the first wave comes (seconds into the walk), and the pieces the seagulls have taken and let fall
       if (sc.play === 'platform' && sc.platform.waves) sn.wave0 = null;
       if (sc.play === 'platform' && sc.platform.note) Object.assign(sn, { stolen: {}, dropped: {} });
@@ -580,6 +582,8 @@
       return true;
     }
 
+    // A spot on a walk as a phone reports it (x along it, y the height stood on), or null if it says none.
+    const spot = (m, sc) => (typeof m.x === 'number' && typeof m.y === 'number' && Number.isFinite(m.x) && Number.isFinite(m.y) ? { x: clamp(m.x, 0, sc.platform.length), y: clamp(m.y, 0, 200) } : null);
     // Something that counts, reported by a device while a game is on.
     function event(who, m) {
       const sn = S.scene; if (!sn || sn.phase !== 'play' || sn.paused) return;
@@ -615,7 +619,10 @@
           if (team.every((w) => sn.out[w])) sn.phase = 'lost';                         // nobody left walking
           else if (team.every((w) => sn.fin[w] || sn.out[w])) sn.phase = 'won';         // the other is already at the door: the bubble comes along (else they would wait for ever)
         }
-        if (m.e === 'revive' && sn.two && sn.out[other] && !sn.out[who]) { sn.out[other] = false; sn.hp[other] = 2; }   // the partner jumped into the bubble
+        if (m.e === 'revive' && sn.two && sn.out[other] && !sn.out[who]) {               // the partner jumped into the bubble
+          sn.out[other] = false; sn.hp[other] = 2;
+          if (sn.freed) sn.freed[other] = spot(m, sc);                                 // out where they took off (an older page says nothing: no spot)
+        }
         if (sn.out[who] && sn.carry && sn.carry.side[who] !== undefined) {               // out of hearts while carrying: the other carries on alone, or it is put down
           if (sn.two && !sn.out[other] && sn.carry.side[other] !== undefined) sn.carry = { id: sn.carry.id, side: { [other]: 0 } };
           else sn.carry = null;

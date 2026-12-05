@@ -998,6 +998,9 @@
       born: {}, news: null, short: 0, holdTold: -99, grab: null, pull: null, tug: 0, mateX0: 0, inPlace: Object.fromEntries((sn.set || []).map((id) => [id, true])), word: 'Hoď', coachKey: null, coachAt: -9,
       steal: {}, dropped: {}, leave: {}, cried: {}, said: {}, wave0: null, waveSent: -9, warned: -1, rushed: -1, soaked: -1, wetAt: -99, mateWet: -99, noteFly: {}, openAt: 0, corked: false, endIn: 0 };
     let live = sn;
+    s.me.gx = s.me.x; s.me.gy = 0;                                                               // the last spot stood on safely (see move)
+    // The page loaded afresh in the middle of the walk (a tab Safari dropped, a pull down): back where the hero was.
+    try { const k = JSON.parse(sessionStorage.getItem('kk-walk') || 'null'); if (k && k.k === sn.key + ':' + sn.seed && clock(sn) > 0 && Number.isFinite(k.x) && Number.isFinite(k.y)) standAt(k.x, k.y); } catch (e) { /* no storage */ }
     const found = (it) => taken.has(it.id) || live.got.includes(it.id);
     const missing = () => (NOTE ? scraps : pieces).filter((it) => !found(it));
     const view = LIST ? stage('<span class="lives"></span><span class="meter"><i></i></span>', mateHere() ? 'Najděte všechno ze seznamu!' : 'Najdi všechno ze seznamu!')
@@ -1194,7 +1197,9 @@
       const walk = (SOFT && s.t - m.hurt < 0.3) || s.t - s.wetAt < 0.5 || s.duck ? 0 : s.dir;  // forgiving: a knock (or a wave) stops you for a moment
       let pushed = m.x + (m.push || 0) * dt;
       if (m.push < 0 && s.washTo !== undefined) pushed = Math.max(pushed, Math.min(m.x, s.washTo));   // a wave washes you back only as far as is safe
-      if (m.on && m.ground) pushed += s.mate.x - s.mateX0;                                     // standing on the partner's head: carried along
+      // standing on the partner's head: carried along, back to where one stands on it, never faster than 2.5 times
+      // walking (a jolt of their picture is caught up with; a leap, from a late word or a stall, is not: one falls off)
+      if (m.on && m.ground) { const lim = SPEED * 2.5 * dt + 0.5; pushed += clamp(s.mate.x + (m.perch ?? m.x - s.mate.x) - m.x, -lim, lim); }
       let nx = pushed + walk * (load ? (load.side ? HAUL2 : HAUL1) : SPEED) * dt;
       if (m.push) { m.push *= Math.pow(0.02, dt); if (Math.abs(m.push) < 4) { m.push = 0; s.washTo = undefined; } }   // a knock back, dying away
       if (load && load.side) {                                                                 // one end each: no further from the other's hands than the thing allows
@@ -1244,6 +1249,27 @@
         }
       }
       if (m.ground) m.left = s.t;
+      m.perch = !m.on ? null : m.perch == null || walk ? m.x - s.mate.x : m.perch;                // where on the head one stands (walking on it moves that)
+      if (m.ground && !m.on && !inWater(m.x, m.y) && !blocks(m.x, m.y, true)) { m.gx = m.x; m.gy = m.y; }   // a safe spot: on one's own feet, dry, in nothing
+    }
+    const inWater = (x, y) => y <= 2 && STREAMS.some((q) => x > q.x0 && x < q.x1);
+    // What one could stand on at x, not above y + STEP: the blocks (and what has been put in place) and the ledges; never a head.
+    function standFloor(x, y) {
+      let f = 0;
+      for (const b of solids()) if (x + HALF - 2 > b.x && x - (HALF - 2) < b.x + b.w && b.h <= y + STEP && b.h > f) f = b.h;
+      for (const e of LEDGES) if (x + 4 > e.x && x - 4 < e.x + e.w && e.h <= y + 0.5 && e.h > f) f = e.h;
+      return f;
+    }
+    // Put the hero on their feet at x, on what is there at about height y: never inside a block (the nearest free spot
+    // instead), never in the water (its nearer bank). For being let out of the bubble, pulled up, or coming back to a walk.
+    function standAt(x, y) {
+      const m = s.me, ok = (q) => q > 8 && q < LEN - 8 && !blocks(q, standFloor(q, y + 1), true);
+      x = clamp(x, 8, LEN - 8);
+      if (!ok(x)) for (let k = 1; k < LEN; k++) { const q = [x - k, x + k].find(ok); if (q !== undefined) { x = q; break; } }
+      let f = standFloor(x, y + 1);
+      const st = f <= 2 && STREAMS.find((q) => x > q.x0 && x < q.x1);
+      if (st) { x = x - st.x0 < st.x1 - x ? st.x0 - 9 : st.x1 + 9; f = standFloor(x, y + 1); }
+      Object.assign(m, { x, y: f, vy: 0, ground: true, on: false, push: 0, gx: x, gy: f });
     }
     // In the way of a hero at x (at height y, on their feet or not): a block too tall to step onto.
     function blocks(x, y, g) { return solids().some((b) => x + HALF > b.x && x - HALF < b.x + b.w && b.h > y + (g ? STEP : 0.5)); }
@@ -1392,9 +1418,15 @@
       // the partner floating in a bubble: jump into it to let them out
       const b = mateHere() && out(mate()) && t() - s.freed > 1 ? bubbleAt() : null;
       if (b && !m.ground && Math.abs(b.x - m.x) < 14 && m.y + TALL + 4 > b.y - 12) {
-        s.freed = t(); Net.send({ type: 'ev', e: 'revive' }); beep(523, 659, 784, 1047);
-        if (SOFT) { m.inv = Math.max(m.inv, 1.2); cheer(mate() === 'kel' ? 'Volná!' : 'Volný!'); }                             // forgiving: the one who helped is safe a moment too
+        revive();
       }
+    }
+    // Letting the partner out of the bubble: the room hears where this hero took off from (on their feet, safely),
+    // and the partner comes out there, on both phones the same.
+    function revive() {
+      const m = s.me;
+      s.freed = t(); Net.send({ type: 'ev', e: 'revive', x: Math.round(m.gx), y: Math.round(m.gy) }); beep(523, 659, 784, 1047);
+      if (SOFT) { m.inv = Math.max(m.inv, 1.2); cheer(mate() === 'kel' ? 'Volná!' : 'Volný!'); }                             // forgiving: the one who helped is safe a moment too
     }
     // ---- the heavy things, as this phone sees them ----
     const isSet = (h) => ((live && live.set) || []).includes(h.id);
@@ -1456,8 +1488,9 @@
     function caught() {
       const m = s.me, b = s.mate;
       if (s.pull || m.ground || !mateHere() || b.pose !== 'reach' || !b.hand || out(who)) return;
+      if (mateAge() > 1.5) return;                                                                // an old word: the hand may not be there any more
       const hy = b.hand.y; if (Math.abs(m.x - b.hand.x) > 14 || m.y + TALL + 4 < hy || m.y > hy - 6) return;
-      s.pull = { at: s.t, x0: m.x, y0: m.y, x1: b.x - b.hand.d * 3, y1: b.y };
+      s.pull = { at: s.t, x0: m.x, y0: m.y, x1: b.hand.x - b.hand.d * 6, y1: b.hand.y + 3 };   // up to where the hand is, just inside the edge
       m.vy = 0; m.inv = Math.max(m.inv, 0.8); beep(523, 784); tell('pulled'); b.act = { name: 'haul', at: s.t };
       if (mateHere()) Net.send({ type: 'fx', k: 'heave' });                                      // on their phone, they heave
     }
@@ -1465,14 +1498,14 @@
       const m = s.me, q = s.pull, u = clamp((s.t - q.at) / 0.42, 0, 1), e = 1 - Math.pow(1 - u, 2);
       m.x = q.x0 + (q.x1 - q.x0) * e; m.y = q.y0 + (q.y1 - q.y0) * e + Math.sin(u * Math.PI) * 8; m.walking = false;
       if (u < 1) return;
-      s.pull = null; m.y = floorAt(m.x, q.y1 + 1).f; m.vy = 0; m.ground = true; m.on = false; landed(m); cheer('Hop!');
+      s.pull = null; standAt(q.x1, q.y1); landed(m); cheer('Hop!');
     }
     // ---- water across the way: stepped into, it splashes and washes you back to the bank ----
     function wade() {
       const m = s.me;
       for (const st of STREAMS) {
         if (m.y > 2 || m.x < st.x0 + 3 || m.x > st.x1 - 3 || !m.ground) continue;
-        const back = m.x - st.x0 < st.x1 - m.x || s.dir > 0 ? st.x0 - 9 : st.x1 + 9;
+        const back = m.gx < (st.x0 + st.x1) / 2 ? st.x0 - 9 : st.x1 + 9;                        // back to the bank they came from
         s.pops.push({ x: m.x, y: 2, at: s.t, splash: true }); beep(260, 140);               // no heart lost: only wet, and back on the bank
         if (carrying()) putDown(); else if (s.grab) letGoEnd();
         m.x = back; m.y = topAt(back, HALF - 2); m.vy = 0; m.ground = true; m.push = 0; s.wetAt = s.t; if (mateHere()) Net.send({ type: 'fx', k: 'wet' });
@@ -1553,6 +1586,8 @@
       s.coachAt = s.t; say(text);
     }
     const t = () => s.t;
+    // How old the partner's newest word of where they are is, in seconds (Infinity before the first).
+    const mateAge = () => (s.mate.heard ? (Date.now() - s.mate.heard) / 1000 : Infinity);
     function fly(dt) {
       const was = s.shots;
       s.shots = was.filter((sh) => {
@@ -1577,7 +1612,7 @@
     return {
       s, kind: 'platform',
       control: { hold(dir) { s.held.left = dir < 0; s.held.right = dir > 0; steer(); }, duck(on) { s.held.down = !!on; }, jump, cut, throwIt },
-      peek: () => ({ x: s.me.x, y: s.me.y, ground: s.me.ground, done: s.me.done, out: out(who), mateOut: mateHere() && out(mate()), face: s.me.face,
+      peek: () => ({ x: s.me.x, y: s.me.y, gx: s.me.gx, gy: s.me.gy, ground: s.me.ground, done: s.me.done, out: out(who), mateOut: mateHere() && out(mate()), face: s.me.face,
         foes: foesNow().map((p) => ({ dx: p.x - s.me.x, y: p.y, dir: p.dir, kind: kindOf(p.id), hidden: !!p.hidden })), wall: solids().filter((b) => b.x - s.me.x > -4 && b.x - s.me.x < 26 && b.h > s.me.y + STEP).map((b) => b.h)[0] || 0,
         // together: on the partner's head, holding a hand out, being pulled up, the end held, what is carried, a wall too
         // high for one in front, the heavy things, the partner (as seen here), the button's word
@@ -1600,7 +1635,11 @@
           if (p && Math.abs(p.x - s.cam - W / 2) < W) s.pops.push({ x: p.x, y: p.y + 10, at: s.t, kind: f.kind, dir: p.dir || 1, away: p.x >= s.mate.x ? 1 : -1, how: 'hit' });
         }
         live = n;
-        if (wasOut && !out(who)) { s.me.x = s.bub ? s.bub.x : s.mate.x; s.me.y = L.top(s.me.x); s.me.vy = 0; s.me.ground = true; s.me.inv = 1.6; say(who === 'kel' ? 'Jsi volná! Díky.' : 'Jsi volný! Díky.'); }   // let out of the bubble, where it was
+        if (wasOut && !out(who)) {                                                               // let out of the bubble: where the partner stood (the room says), else as near it as is known
+          const f = live.freed && live.freed[who], b = s.mate;
+          const at = f ? f : b.tx !== null && mateAge() <= 1.5 ? { x: b.tx, y: b.ty } : s.bub ? { x: s.bub.x, y: s.bub.y - 62 } : { x: b.x, y: b.y };
+          standAt(at.x, at.y); s.me.inv = 1.6; say(who === 'kel' ? 'Jsi volná! Díky.' : 'Jsi volný! Díky.');
+        }
         if (!wasOut && out(who)) say(mateHere() && !out(mate()) ? `Jsi v bublině. ${heroName(mate())} se zastaví a vyskočí pro tebe.` : 'Došla srdíčka.');
         if (!mateWas && mateHere() && out(mate()) && !out(who)) say(`${heroName(mate())} je v bublině! Zastav se a vyskoč.`);
         if (live.picked && sc.pickup && !s.told) { s.told = true; say(WORLD.items[sc.pickup].dash); }
@@ -1619,7 +1658,7 @@
         const b = s.mate;
         if (m.k === 'pos') {                                                                    // where they are, and how they stand: starting, stopping, taking off and landing show here too
           const was = b.pose, now = m.p;
-          b.tx = m.x; b.ty = m.y; b.face = m.f; b.pose = now; b.bunny = !!m.b; b.hand = now === 'reach' ? { x: m.hx, y: m.hy, d: m.hd < 0 ? -1 : 1 } : null;
+          b.heard = Date.now(); b.tx = m.x; b.ty = m.y; b.face = m.f; b.pose = now; b.bunny = !!m.b; b.hand = now === 'reach' ? { x: m.hx, y: m.hy, d: m.hd < 0 ? -1 : 1 } : null;
           if (WALKS.includes(now) && !WALKS.includes(was)) b.walkAt = s.t;
           if (WALKS.includes(was) && !WALKS.includes(now) && !AIRS.includes(now)) { b.skidAt = s.t; s.pops.push({ x: m.x + m.f * 3, y: m.y, at: s.t, dust: true }); }
           if (AIRS.includes(now) && !AIRS.includes(was) && s.t - b.upAt > 0.3) { b.upAt = s.t; b.upK = 1; }
@@ -1682,6 +1721,7 @@
         }
         if (NOTE && m.done && mateHere()) { m.x += clamp(SPOT[who] - m.x, -SPEED * dt, SPEED * dt); m.face = 1; }   // at the bottle: a few steps to one's own place at it
         if (live.fin && live.fin[who] === undefined && m.done && Net.now() - (m.sentFin || 0) > 1500) { m.sentFin = Net.now(); Net.send({ type: 'ev', e: 'finish' }); }   // in case the first was lost
+        if (mateHere() && s.t - (s.keptAt || -9) > 0.5) { s.keptAt = s.t; try { sessionStorage.setItem('kk-walk', JSON.stringify({ k: live.key + ':' + live.seed, x: Math.round(m.gx), y: Math.round(m.gy) })); } catch (e) { /* no storage */ } }
         // where I am, for the other phone, a few times a second
         if (mateHere() && Net.now() - m.sent > 140) {
           m.sent = Net.now();
