@@ -550,7 +550,7 @@
     t: 0, note: '', timers: [], hop: null,       // hop: the one whose name was tapped, and when: a cheer before joining
     enter() {
       this.hop = null;
-      add(`<div class="logo">${esc(WORLD.title).replace(' a ', '<br>a ')}<small>${esc(WORLD.subtitle)}</small></div>`);
+      add(`<div class="logo">${esc(WORLD.title).replace(' a ', '<br>a ')}<small>${esc(WORLD.subtitle)}</small>${(WORLD.credits || []).length ? `<small class="credits">${WORLD.credits.map(esc).join('<br>')}</small>` : ''}</div>`);
       if (INSPECT) add('<p class="tip up">Zkušební verze: hraješ sám a všechno je odemčené.</p>');
       const pick = add(`<div class="pick"><p>${esc(this.note || (INSPECT ? 'Za koho hraješ?' : 'Kdo hraje?'))}</p><div>
         <button class="btn red" data-who="ken">${face('ken', 3)}${esc(WORLD.heroes.ken.name)}</button>
