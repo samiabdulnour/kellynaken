@@ -8,8 +8,11 @@
                    has its pin here.
     australia-map  Australia from the real coast (art/source/geo/australia.json): the red centre, the green coasts,
                    the Great Barrier Reef, and Sydney under a magnifying glass with the harbour and Bondi.
+    ostrov-map     Babi Monika's corner of Czechia in winter, as a picture map: Klínovec and its slopes, Jáchymov
+                   with the family's blue hotel, Ostrov's estate with Babi Monika's and praděda Václav's blocks, the
+                   Ohře and Karlovy Vary, and the summer camp in Manětín as an old photo lying on the snow.
 
-    python3 tools/maps.py            draw all three and list them with the rest of the art
+    python3 tools/maps.py            draw all four and list them with the rest of the art
     python3 tools/maps.py --spots    print where the pins go, for game/world.js
 """
 import json
@@ -380,6 +383,148 @@ def australia():
 
 
 # Where the pins go, for game/world.js.
+# ----------------------------------------------------------------- Ostrov ----
+# A winter picture map of Babi Monika's corner of Czechia, not to scale: the snowy ridge of the Ore Mountains along the
+# top with Klínovec, its stone lookout tower and the ski slopes; Jáchymov in its valley below, with the family's
+# small blue hotel; the road down to Ostrov, where Babi Monika and praděda Václav lived in two blocks of flats on the
+# same estate; the Ohře along the bottom with Karlovy Vary; and the summer camp in Manětín, far away to the south-east,
+# as an old summer photo lying on the map. Pins: the hotel (three levels), the slope, the two houses, the photo.
+SNOW = dict(snow=(238, 243, 249), snow2=(222, 232, 243), snow3=(206, 220, 236), shade=(190, 206, 226), spruce=(46, 104, 74),
+            spruce2=(34, 82, 60), road=(176, 172, 176), road2=(150, 146, 152), ice=(150, 196, 232), ice2=(196, 224, 244),
+            rock=(150, 140, 136), rock2=(112, 104, 102), lit=(255, 214, 110), wall=(234, 226, 210), wall2=(214, 200, 180),
+            blue=(150, 182, 226), blue2=(110, 146, 200), tile=(178, 72, 52), brown=(170, 120, 92), brown2=(124, 84, 62))
+O_PEAK, O_HOTEL, O_MONIKA, O_VACLAV, O_PHOTO = (118, 34), (74, 98), (54, 176), (118, 184), (148, 252)
+O_ROAD = [(96, 50), (90, 70), (80, 88), (76, 104), (84, 122), (78, 140), (70, 156), (78, 170), (94, 182), (100, 204), (92, 226), (88, 246), (80, 262), (76, 288)]
+
+
+def ostrov():
+    rnd = random.Random(25)
+    S = SNOW
+    img = Image.new('RGB', (W, H), S['snow'])
+    d, px = ImageDraw.Draw(img), img.load()
+    for y in range(H):                                                     # a faint grain of snow, a little bluer in long drifts
+        for x in range(W):
+            if (x * 5 + y * 3) % 13 == 0: px[x, y] = S['snow2']
+            if math.sin(x * 0.07 + y * 0.21) > 0.93 and (x + y) % 3 == 0: px[x, y] = S['snow3']
+    # The ridge: white mountains with blue shade on their eastern sides and a darker crest, Klínovec the highest.
+    for (cx, top, r) in ((20, 8, 30), (62, 4, 30), (O_PEAK[0] - 2, -4, 40), (172, 6, 30)):
+        crest = []
+        for x in range(max(0, cx - r * 2), min(W, cx + r * 2)):
+            h = (x - cx) / (r * 2.0)
+            y0 = round(top + r * 1.15 * abs(h) ** 1.2 + math.sin(x * 0.9) * 0.8)
+            crest.append((x, y0))
+            for y in range(max(0, y0), min(H, top + r + 14)):
+                fall = (y - y0)
+                px[x, y] = S['shade'] if x > cx + fall * 0.25 + 2 and fall < 26 else S['snow3'] if fall < 3 else px[x, y]
+        for x, y0 in crest:
+            if 0 <= y0 < H: px[x, y0] = S['rock2'] if x > cx else S['rock']
+    # Spruce woods: dark little trees with white tips, thick on the mountainsides, thinning out below.
+    def spruce(x, y, big=False):
+        h = 5 if big else 4
+        for k in range(h):
+            w = k // 2 + (1 if big else 0)
+            for xx in range(x - w, x + w + 1):
+                if 0 <= xx < W and 0 <= y - h + k < H: px[xx, y - h + k] = S['spruce'] if (xx + k) % 3 else S['spruce2']
+        if 0 <= y - h < H: px[x, y - h] = S['snow']
+        if 0 <= y < H: px[x, y] = S['brown2']
+    for i in range(520):
+        x, y = rnd.randrange(0, W), rnd.randrange(14, 150)
+        dense = 1.0 if y < 70 else 0.55 if y < 110 else 0.25
+        near = min(math.hypot(x - a, y - b) for a, b in O_ROAD)
+        slope = abs(x - (O_PEAK[0] - 6 + (y - O_PEAK[1]) * 0.55)) < 9 + (y - O_PEAK[1]) * 0.12 and O_PEAK[1] < y < 92
+        if near > 8 and not slope and rnd.random() < dense and math.hypot(x - O_HOTEL[0], y - O_HOTEL[1]) > 18: spruce(x, y, rnd.random() < 0.3)
+    for i in range(70):                                                    # a few lone trees round the town
+        x, y = rnd.randrange(0, W), rnd.randrange(150, 236)
+        if min(math.hypot(x - a, y - b) for a, b in O_ROAD) > 7 and x < 132: spruce(x, y)
+    # Klínovec: two pistes curving down to the north of Jáchymov, a lift line with its masts, the stone lookout tower.
+    for k in range(2):
+        pts = [(O_PEAK[0] - 4 + k * 10 + math.sin(t / 7) * 4, O_PEAK[1] + 6 + t) for t in range(0, 58)]
+        d.line(pts, fill=(250, 252, 255), width=6)
+        d.line([(x - 3, y) for x, y in pts], fill=S['snow3'], width=1)
+    lift = [(O_PEAK[0] + 12, O_PEAK[1] + 2), (O_PEAK[0] + 20, O_PEAK[1] + 62)]
+    d.line(lift, fill=S['rock2'], width=1)
+    for t in (0.0, 0.33, 0.66, 1.0):
+        x, y = round(lift[0][0] + (lift[1][0] - lift[0][0]) * t), round(lift[0][1] + (lift[1][1] - lift[0][1]) * t)
+        d.rectangle([x, y, x, y + 3], fill=S['rock2'])
+    tx, ty = O_PEAK
+    d.rectangle([tx - 3, ty - 12, tx + 3, ty], fill=S['rock']); d.rectangle([tx + 1, ty - 12, tx + 3, ty], fill=S['rock2'])
+    d.rectangle([tx - 4, ty - 14, tx + 4, ty - 12], fill=S['rock2'])
+    for x in range(tx - 4, tx + 5, 2): px[x, ty - 15] = S['rock2']
+    px[tx - 1, ty - 8] = px[tx - 1, ty - 4] = S['lit']
+    # The road from the mountains down through Jáchymov to Ostrov and on south.
+    d.line(O_ROAD, fill=S['road2'], width=5, joint='curve'); d.line(O_ROAD, fill=S['road'], width=3, joint='curve')
+    for (a, b), (c, e) in zip(O_ROAD, O_ROAD[1:]):
+        n = int(math.hypot(c - a, e - b))
+        for i in range(0, n, 4): px[round(a + (c - a) * i / n), round(b + (e - b) * i / n)] = S['snow']
+    # Jáchymov: little pastel houses with snowy roofs along the valley, and the blue hotel, bigger, with a terrace.
+    def house(x, y, w, h, wall, roof=True, lights=True):
+        d.rectangle([x - w // 2, y - h, x + w // 2, y], fill=wall)
+        d.rectangle([x - w // 2 - 1, y - h - 3, x + w // 2 + 1, y - h], fill=S['snow'])
+        d.line([(x - w // 2 - 1, y - h), (x + w // 2 + 1, y - h)], fill=S['shade'])
+        if lights:
+            for yy in range(y - h + 2, y - 1, 3):
+                for xx in range(x - w // 2 + 1, x + w // 2, 3): px[xx, yy] = S['lit'] if (xx * 7 + yy) % 5 else S['blue2']
+    for (x, y, col) in ((62, 78, (232, 200, 170)), (90, 84, (236, 214, 150)), (60, 116, (226, 180, 170)), (94, 112, (204, 222, 196)),
+                        (66, 130, (236, 214, 150)), (90, 130, (232, 200, 170)), (58, 92, (204, 222, 196))):
+        house(x, y, 7, 6, col)
+    hx, hy = O_HOTEL
+    d.rectangle([hx - 9, hy - 13, hx + 9, hy], fill=S['blue']); d.rectangle([hx + 5, hy - 13, hx + 9, hy], fill=S['blue2'])
+    d.rectangle([hx - 9, hy - 13, hx + 9, hy - 10], fill=S['snow']); d.rectangle([hx - 11, hy - 16, hx + 11, hy - 13], fill=(84, 84, 96))
+    d.rectangle([hx - 11, hy - 17, hx + 11, hy - 16], fill=S['snow'])
+    for yy in (hy - 8, hy - 4):
+        for xx in range(hx - 7, hx + 8, 3): d.rectangle([xx, yy, xx + 1, yy + 1], fill=S['lit'])
+    d.rectangle([hx - 1, hy - 3, hx + 1, hy], fill=S['brown2'])
+    d.rectangle([hx - 14, hy + 1, hx + 4, hy + 2], fill=S['white'] if 'white' in S else (250, 250, 250))
+    for xx in range(hx - 14, hx + 5, 2): px[xx, hy + 1] = (250, 250, 250)
+    # Ostrov: the old square with its church, the white château in its park with a frozen pond, and the 1950s estate:
+    # long blocks with red roofs under snow; Babi Monika's has a little gable on top, praděda Václav's is the long one.
+    d.ellipse([18, 196, 46, 212], fill=S['ice']); d.ellipse([22, 199, 40, 208], fill=S['ice2'])
+    house(34, 190, 16, 6, (244, 240, 230)); px[34, 181] = S['tile']
+    cx, cy = 102, 152                                                      # the church
+    d.rectangle([cx - 4, cy - 6, cx + 4, cy], fill=S['wall']); d.rectangle([cx - 1, cy - 14, cx + 1, cy - 6], fill=S['wall2'])
+    d.polygon([(cx - 2, cy - 14), (cx + 2, cy - 14), (cx, cy - 19)], fill=(70, 110, 96))
+    for (x, y, w) in ((34, 160, 14), (86, 196, 14), (40, 222, 16), (70, 214, 12), (24, 176, 10)):
+        house(x, y, w, 8, (226, 222, 216))
+    mx, my = O_MONIKA                                                      # Babi Monika's block
+    house(mx, my, 20, 11, (232, 232, 230))
+    d.polygon([(mx - 2, my - 14), (mx + 2, my - 14), (mx + 2, my - 17), (mx, my - 19), (mx - 2, my - 17)], fill=(232, 232, 230))
+    d.rectangle([mx - 10, my - 1, mx + 10, my], fill=S['brown'])
+    vx, vy = O_VACLAV                                                      # praděda Václav's block, with its bench under the trees
+    house(vx, vy, 26, 9, (236, 214, 190))
+    for xx in (vx - 8, vx + 1, vx + 10): d.rectangle([xx, vy - 3, xx + 1, vy], fill=S['brown2'])
+    d.rectangle([vx - 13, vy - 1, vx + 13, vy], fill=S['brown2'])
+    for xx in (vx - 14, vx - 4, vx + 6, vx + 15): spruce(xx, vy + 7)
+    d.rectangle([vx - 2, vy + 4, vx + 3, vy + 4], fill=S['brown'])
+    # The Ohře along the bottom, half frozen, with Karlovy Vary's colonnade on its bank.
+    river = [(0, 246), (24, 240), (52, 244), (80, 238), (104, 242), (132, 232), (160, 228), (192, 222)]
+    d.line(river, fill=S['ice'], width=7, joint='curve'); d.line(river, fill=S['ice2'], width=2, joint='curve')
+    bx = 89; d.rectangle([bx - 6, 239, bx + 6, 243], fill=S['wall']); d.line([(bx - 6, 244), (bx + 6, 244)], fill=S['wall2'])   # the bridge
+    kx, ky = 30, 266
+    house(kx, ky, 22, 7, (240, 232, 214), lights=False)
+    for xx in range(kx - 10, kx + 11, 3): d.rectangle([xx, ky - 5, xx, ky], fill=S['wall2'])
+    house(12, 278, 10, 7, (232, 200, 170)); house(54, 278, 10, 7, (204, 222, 196)); house(70, 268, 8, 6, (236, 214, 150))
+    # The camp in Manětín: an old summer photo lying on the snow, slightly turned, with a white border.
+    photo = Image.new('RGB', (48, 38), (250, 248, 240))
+    pd = ImageDraw.Draw(photo)
+    pd.rectangle([3, 3, 44, 30], fill=(150, 204, 236))
+    pd.rectangle([3, 18, 44, 30], fill=(132, 196, 96)); pd.ellipse([24, 22, 42, 30], fill=(84, 160, 214))
+    pd.polygon([(8, 24), (14, 16), (20, 24)], fill=(232, 120, 60)); pd.line([(14, 16), (14, 24)], fill=(170, 80, 40))
+    pd.polygon([(20, 26), (25, 19), (30, 26)], fill=(80, 120, 200))
+    for (x, y) in ((6, 18), (40, 17), (34, 16)): pd.polygon([(x - 3, y + 2), (x, y - 7), (x + 3, y + 2)], fill=(52, 120, 70))
+    pd.ellipse([36, 6, 42, 12], fill=(255, 222, 90))
+    pd.rectangle([15, 27, 18, 28], fill=(120, 80, 50)); px_ = photo.load(); px_[16, 26] = px_[17, 25] = (255, 150, 60)
+    photo = photo.rotate(-6, expand=True, fillcolor=(0, 0, 0))
+    mask = photo.convert('L').point(lambda v: 255 if v > 8 else 0)
+    shadow = Image.new('RGB', photo.size, S['shade'])
+    px0, py0 = O_PHOTO[0] - photo.width // 2, O_PHOTO[1] - photo.height // 2
+    img.paste(shadow, (px0 + 2, py0 + 2), mask); img.paste(photo, (px0, py0), mask)
+    px = img.load()
+    for i in range(120):                                                   # snowflakes over everything but the photo
+        x, y = rnd.randrange(W), rnd.randrange(H)
+        if not (px0 - 2 <= x <= px0 + photo.width + 2 and py0 - 2 <= y <= py0 + photo.height + 2): px[x, y] = (255, 255, 255)
+    save(img, 'ostrov-map')
+
+
 SPOTS = {
     'czech-map': {'praha': (LENS[0], LENS[1] + 6), 'ostrov': tuple(round(v) for v in cz(12.94, 50.306))},
     'praha-map': {'doma': (HOME[0] - 4, HOME[1] - 12), 'ulice': (52, 250), 'pred-salonem': (SALON[0] + 18, SALON[1] + 10), 'v-salonu': (SALON[0], SALON[1] - 12),
@@ -387,10 +532,13 @@ SPOTS = {
                   'koncert': (STADIUM[0], STADIUM[1] - STADIUM[3] + 12), 'zimni': ARENA},
     'australia-map': {'bondi': (SLENS[0] + 16, SLENS[1] + 18), 'vlna': (SLENS[0] + 32, SLENS[1] + 4), 'bus': tuple(round(v) for v in au(148.5, -27.5)),
                       'utes': tuple(round(v) for v in au(147.6, -18.4)), 'sydney': (SLENS[0] - 6, SLENS[1] + 2)},
+    'ostrov-map': {'pergola': (O_HOTEL[0] + 10, O_HOTEL[1] + 4), 'dalal': (O_HOTEL[0] - 12, O_HOTEL[1] - 6), 'hostu': (O_HOTEL[0] - 4, O_HOTEL[1] + 14),
+                   'klinovec': (O_PEAK[0] + 2, O_PEAK[1] + 34), 'sklep': O_MONIKA, 'maruska': (O_VACLAV[0] - 10, O_VACLAV[1] - 4),
+                   'tabor': O_PHOTO, 'malovani': (O_VACLAV[0] + 10, O_VACLAV[1] - 4)},
 }
 
 if __name__ == '__main__':
     if '--spots' in sys.argv:
         for pic, spots in SPOTS.items(): print(pic, {k: [round(v) for v in p] for k, p in spots.items()})
     else:
-        czech(); praha(); australia()
+        czech(); praha(); australia(); ostrov()
