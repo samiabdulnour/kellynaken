@@ -466,12 +466,12 @@
     // window, the smoke and the snowflakes are the last two layers'. A painting left half done (one of them dropped
     // out, or they went back to the map) is kept in the room's memory and picked up again (`resumed`).
     function paintBegin(sn, two) {
-      const key = place().id + ':' + sn.index, d = drafts[key];
+      const key = place().id + ':' + sn.index, d = draftOf(key);
       Object.assign(sn, { startAt: now(), two, step: 0, cov: '', n: 0, done: [], gold: [], pct: [], ok: {}, trees: [], lit: false, smoke: false, flakes: [], stepAt: 0, treeAt: 0, by: { ken: 0, kel: 0 } });
-      if (d && now() - d.at < 4 * 3600e3) Object.assign(sn, JSON.parse(JSON.stringify(d.sn)), { resumed: true, ok: {}, stepAt: 0 });
+      if (d) Object.assign(sn, JSON.parse(JSON.stringify(d.sn)), { resumed: true, ok: {}, stepAt: 0, treeAt: now() });   // the trees: a while to add more before the layer closes by itself
       delete drafts[key];
     }
-    const drafts = {};
+    const drafts = {}, draftOf = (key) => { const d = drafts[key]; return d && now() - d.at < 4 * 3600e3 ? d : null; };   // kept for four hours
     function keepDraft() {
       const sn = S.scene, p = place(), sc = sn && p && p.scenes[sn.index];
       if (!sc || sc.play !== 'paint' || sn.phase !== 'play') return;
@@ -682,10 +682,18 @@
     }
     function complete() {
       record();
-      const p = place(), sn = S.scene, rescued = sn.rescued;
+      const p = place(), sn = S.scene, rescued = sn.rescued || (p.finale && sn.phase === 'won' && sn.index === p.scenes.length - 1);   // a finale (see finaleFirst) also after its level is won again
       S.scene = null;
       if (rescued) S.where = { screen: 'rescued', place: p.id, region: p.region };          // a place finished: the people are free (then on, from 'home')
       else onFrom(level(p, sn.index));
+    }
+    // A place with a finale of its own (Ostrov: Christmas at Babi Monika's), just finished: it ends there even when
+    // the card is left by the map button or a phone drops out on it, since only Dál leads on to it otherwise and the
+    // place already counts as done. Places without one go back to the map as they always have.
+    function finaleFirst() {
+      const sn = S.scene, p = place();
+      if (!sn || !sn.rescued || !p || !p.finale) return false;
+      S.scene = null; S.where = { screen: 'rescued', place: p.id, region: p.region }; return true;
     }
     // On to the level after l, the way the story goes: it starts at once if it is open (won before, or the new one,
     // opened), or its lock comes up if it waits for a thing from the bag. After the last level: the map.
@@ -959,7 +967,8 @@
       // A new game: everything played is forgotten, on both phones.
       else if (m.type === 'restart' && S.where.screen !== 'scene') { S.save = fresh((S.save.round | 0) + 1); S.scene = null; S.where = { screen: 'map' }; for (const k of Object.keys(drafts)) delete drafts[k]; }
       else if (m.type === 'back') {
-        if (S.where.screen === 'scene' || S.where.screen === 'rescued' || S.where.screen === 'gate') { keepDraft(); S.scene = null; S.where = regionOf(place()); }
+        if (S.where.screen === 'scene' && finaleFirst()) { /* on to the finale */ }
+        else if (S.where.screen === 'scene' || S.where.screen === 'rescued' || S.where.screen === 'gate') { keepDraft(); S.scene = null; S.where = regionOf(place()); }
         else if (S.where.screen === 'region') S.where = { screen: world.regions[S.where.region].up };
       } else if (m.type === 'home') {
         const p = place();
@@ -990,7 +999,7 @@
       else if (m.type === 'play' && (S.where.screen === 'region' || S.where.screen === 'gate')) {   // from a map, or from a lock just opened
         const p = places.find((x) => x.id === m.place), i = m.index | 0;
         const l = p && p.scenes[i] && level(p, i);
-        if (l && (p.region === S.where.region || S.where.screen === 'gate') && playable(l)) { S.where = { screen: 'scene', place: p.id, region: p.region }; start(i); }   // from a lock: also back to find its thing
+        if (l && (p.region === S.where.region || S.where.screen === 'gate') && playable(l)) { S.where = { screen: 'scene', place: p.id, region: p.region }; start(i, !!draftOf(p.id + ':' + i)); }   // from a lock: also back to find its thing; a painting left half done: straight back to it
       }
       else if (m.type === 'next' && sn && sn.phase === 'talk' && (m.line === undefined || m.line === sn.line)) {
         sn.read = { ...(sn.read || {}), [who]: true };                                // with two playing, a line stays until both have read it
@@ -1013,7 +1022,7 @@
       join(who, save) { S.online[who] = true; merge(save); push(); },
       leave(who) {
         S.online[who] = false;
-        if (!solo && S.scene) { keepDraft(); S.scene = null; S.where = regionOf(place()); }      // a scene cannot go on with one of them gone (a painting is kept for later)
+        if (!solo && S.scene && !finaleFirst()) { keepDraft(); S.scene = null; S.where = regionOf(place()); }      // a scene cannot go on with one of them gone (a painting is kept for later)
         push();
       },
       act,
