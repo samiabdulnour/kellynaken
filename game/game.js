@@ -7770,21 +7770,19 @@
     // window or the chimney)
     function findHint() {
       const st = stepCfg(), k = live.step; if (!st) return null;
+      const cb = cfg.cabin, taps = () => (!live.lit && !s.lit ? { x: cb.window[0] + 3, y: cb.window[1] + 3, tap: true } : !live.smoke && !s.smoke ? { x: cb.chimney[0] + 2, y: cb.chimney[1] + 1, tap: true } : null);
       if (st.k === 'trees') {
         const list = treesNow(), young = list.find((t) => t.id >= 0 && t.n < 4); if (young) return { x: young.x, y: young.y - 4, tap: true };
         for (const [x, y] of [[8, 120], [24, 150], [10, 140], [40, 164], [62, 172], [82, 152], [104, 166], [110, 146], [172, 118], [170, 152]]) if (R.treeOk(x, y, list)) return { x, y: y - 3, tap: true };
         return null;
       }
-      if (st.k === 'cabin' && (!live.two || who === 'kel')) {
-        const cb = cfg.cabin;
-        if (!live.lit && !s.lit) return { x: cb.window[0] + 3, y: cb.window[1] + 3, tap: true };
-        if (!live.smoke && !s.smoke) return { x: cb.chimney[0] + 2, y: cb.chimney[1] + 1, tap: true };
-      }
+      if (st.k === 'cabin' && (!live.two || who === 'kel') && taps()) return taps();
       if (!L[k]) return null;
       readRoom();
       const rs = R.steps[k], mz = myZone(), counts = new Map();
       let best = null, most = 0;
       rs.cells.forEach((c, i) => { if ((rs.who[i] === 'ken' ? 1 : 2) & mz && bare(k, i)) counts.set(c, i); });
+      if (!counts.size && st.k === 'cabin' && taps()) return taps();                                 // Kendrick's walls done, and Kellyn has not tapped yet
       if (!counts.size) rs.cells.forEach((c, i) => { if (bare(k, i)) counts.set(c, i); });
       for (const c of counts.keys()) {
         let n = 0; const ci = c % N, cj = Math.floor(c / N);
@@ -7861,7 +7859,7 @@
       down(x, y, id) {
         if (s.stroke || !open() || !L[live.step] || !inCanvas(x, y, 4)) return;
         const cx = Math.round(clamp(x - OX, 0, S - 1)), cy = Math.round(clamp(y - OY, 0, S - 1));
-        if (stepCfg().k === 'cabin' && target(cx, cy)) return;                                        // a tap: the window, the chimney, a snowflake
+        if (stepCfg().k === 'cabin' && target(cx, cy) === 'sky') return;                              // a snowflake (a stroke may start on the window or the chimney: a tap there still lights it)
         const k = live.step, r = brushR(), res = PAINT.stroke(g, L[k], k, [cx, cy], r, null, true);
         s.stroke = { id, last: res.last, k, r }; s.pts = [cx, cy]; s.start = true; s.fxK = k; s.fxR = r;
         dirty(res.box); mine(res.box, k);
@@ -7992,8 +7990,8 @@
         card.querySelector('button').addEventListener('click', () => { beep(520, 660); Net.send({ type: 'home' }); });
         return;
       }
-      const [key, text] = lines[line], name = key === 'hero' ? heroName() : key ? personName(key) : '';
-      box = add(`<div class="say">${key === 'hero' ? face(me(), 1) : key ? face(key, 3) : ''}${name ? `<b>${esc(name)}</b>` : ''}<p>${esc(text)}</p><i>&gt;</i></div>`);
+      const [key, text] = lines[line], name = key === 'hero' ? heroName() : key ? personName(key) : '', said = Array.isArray(text) ? text[mateHere() ? 0 : 1] : text;   // [with two, alone]
+      box = add(`<div class="say">${key === 'hero' ? face(me(), 1) : key ? face(key, 3) : ''}${name ? `<b>${esc(name)}</b>` : ''}<p>${esc(said)}</p><i>&gt;</i></div>`);
       box.addEventListener('click', next);
     }
     function next() { beep(440); line++; show(); }
