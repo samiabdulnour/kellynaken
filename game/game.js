@@ -1203,11 +1203,9 @@
         if (nx < end - SLACK && nx < m.x) nx = Math.min(m.x, end - SLACK);
         s.tug = walk && Math.abs(free - nx) > 0.01 ? s.tug + dt : 0;                             // pulling, and the other does not come along
       } else s.tug = 0;
-      const go = m.push ? Math.sign(nx - m.x) : walk, want = nx;
+      const want = nx;
       if (s.dir) m.face = s.dir;
-      for (const b of solids()) {
-        if (nx + HALF > b.x && nx - HALF < b.x + b.w && b.h > m.y + (m.ground ? STEP : 0.5)) nx = go > 0 ? Math.min(nx, b.x - HALF) : Math.max(nx, b.x + b.w + HALF);
-      }
+      nx = sideways(m, nx, dt);
       if (SOFT) {                                                                                // pushing against something too tall to step up: the Skok button nudges
         s.stuck = s.dir && m.ground && Math.abs(nx - want) > 0.01 ? s.stuck + dt : 0;
         if ((s.stuck > 0.35) !== !!s.nudged) { s.nudged = s.stuck > 0.35; keys.mark('jump', s.nudged); }
@@ -1246,6 +1244,27 @@
         }
       }
       if (m.ground) m.left = s.t;
+    }
+    // In the way of a hero at x (at height y, on their feet or not): a block too tall to step onto.
+    function blocks(x, y, g) { return solids().some((b) => x + HALF > b.x && x - HALF < b.x + b.w && b.h > y + (g ? STEP : 0.5)); }
+    // Moved sideways from m.x to nx, by whatever moved them (walking, a knock back, a wave, the partner's head under
+    // them): from a free spot a hero stops at the first thing in the way, on the side they came from, however far
+    // they were moved. One who is inside something (it appeared under them: the ladder's rungs) is eased out to the
+    // nearest free spot at their height, a few pixels a frame. Nobody is ever thrown through or over a wall.
+    function sideways(m, nx, dt) {
+      const x0 = m.x, y = m.y, g = m.ground, tall = (b) => b.h > y + (g ? STEP : 0.5);
+      if (!blocks(x0, y, g)) {
+        const d = Math.sign(nx - x0);
+        for (const b of solids()) if (tall(b)) {
+          if (d > 0 && b.x >= x0 + HALF - 0.01 && b.x < nx + HALF) nx = Math.min(nx, b.x - HALF);
+          if (d < 0 && b.x + b.w <= x0 - HALF + 0.01 && b.x + b.w > nx - HALF) nx = Math.max(nx, b.x + b.w + HALF);
+        }
+        return blocks(nx, y, g) ? x0 : nx;
+      }
+      for (let k = 1; k < LEN; k++) for (const x of [x0 - k, x0 + k]) {
+        if (x > 8 && x < LEN - 8 && !blocks(x, y, g)) return x0 + Math.sign(x - x0) * Math.min(k, Math.max(1, 240 * dt));
+      }
+      return x0;
     }
     // At the goal (or once it is won) nobody walks any more, but one who got there in the middle of a jump still comes
     // down onto whatever is under them.
