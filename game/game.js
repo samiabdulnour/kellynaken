@@ -680,7 +680,7 @@
         const card = add(`<div class="card"><h2>${esc(sc.name)}</h2><p>Tahle část se teprve staví.</p><button class="btn">Dál</button></div>`);
         card.querySelector('button').addEventListener('click', () => { beep(520, 660); Net.send({ type: 'done' }); });
       }
-      if (sn.phase === 'play' && !act) act = { run: Runner, platform: Platform, drums: Drums, shoot: Shoot, echo: Echo, find: Find, salon: Salon, memory: Memory, rescue: Rescue, tower: Tower, flat: Flat }[sc.play](sc, place, sn);
+      if (sn.phase === 'play' && !act) act = { run: Runner, platform: Platform, drums: Drums, shoot: Shoot, echo: Echo, find: Find, salon: Salon, memory: Memory, rescue: Rescue, tower: Tower, flat: Flat, kitchen: Kitchen }[sc.play](sc, place, sn);
       if (act) act.sync(sn);
       if (act && (sn.phase === 'won' || sn.phase === 'lost') && was !== sn.phase) act.over(sn.phase === 'won');
       if (sn.phase === 'won' && was !== 'won' && was !== null && sc.thing && sc.thing.win) {          // a thing that comes with the win: off into the bag
@@ -800,6 +800,7 @@
     for (let i = 0; i < 6; i++) { const a = 0.07 * (6 - i); rect(x + i, y + i, w - 2 * i, 1, `rgba(43,31,26,${a})`); rect(x + i, y + h - 1 - i, w - 2 * i, 1, `rgba(43,31,26,${a})`); rect(x + i, y + i, 1, h - 2 * i, `rgba(43,31,26,${a})`); rect(x + w - 1 - i, y + i, 1, h - 2 * i, `rgba(43,31,26,${a})`); }
   }
   function memory(kind, u, t) {
+    if (kitchenFilm(kind, u, t)) return;                                 // the great-grandmothers, remembered (see Kitchen)
     const wait = { ship: 'australia-sea', travellers: 'australia-beach' }[kind];
     if (wait && !K.picture(wait)) return K.background(wait);           // its picture is still on its way: only the loading dots
     if (kind === 'ship') {                                              // the refugee ship crossing the ocean after the war
@@ -5377,6 +5378,827 @@
         }
       },
     };
+  }
+
+  // ---- the kitchen (play 'kitchen'): cooking from the great-grandmothers' recipes ----
+  // Prababi Dalal's in Jáchymov and prababi Maruška's in Ostrov (WORLD.cookbook). Learning, one dish at a time with a
+  // grown-up reading out the recipe (KitchenLearn), and a busy kitchen full of orders (KitchenServe); the rules are the
+  // room's (Room.kitchen). The food, the dishes and the stations have no pictures yet: they are drawn here, pixel by
+  // pixel, in the colours the cookbook gives them.
+  const BOOK = WORLD.cookbook, K8 = Room.kitchen;
+  const kTint = (hex, k) => '#' + [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).map((v) => Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)).toString(16).padStart(2, '0')).join('');   // lighter (k > 0) or darker
+  const KPAL = {};
+  const kPal = (col) => KPAL[col] || (KPAL[col] = { '#': INK, o: col, '+': kTint(col, 0.4), '-': kTint(col, -0.3), w: '#FFF8E7', g: '#2E8B4E', y: '#FFE58A', p: '#8D8C96', b: '#6E8FC9', r: '#CC2233' });
+  // A little picture from rows of letters ('#' ink, 'o' its colour, '+' lighter, '-' darker, and a few fixed colours),
+  // centred on (x, y), k game pixels a letter; `put` paints (the game's rect, or another canvas's).
+  function kPix(rows, x, y, col, k = 1, put = rect) {
+    const pal = kPal(col), x0 = Math.round(x - (rows[0].length * k) / 2), y0 = Math.round(y - (rows.length * k) / 2);
+    rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') put(x0 + i * k, y0 + j * k, k, k, pal[row[i]] || col); });
+  }
+  // The food (its `look`: a colour and one of these shapes), about 10 pixels across.
+  const KFOOD = {
+    round: ['...####...', '..#++oo#..', '.#++oooo#.', '#+oooooo-#', '#ooooooo-#', '#oooooo--#', '.#oooo--#.', '..#----#..', '...####...'],
+    pile: ['...####...', '..#+oo-#..', '..#oo--#..', '.####-####', '#+oo##+oo#', '#ooo-#oo-#', '#oo--#o--#', '.####.###.'],
+    tomato: ['...#gg#...', '..#+gg+#..', '.#++oooo#.', '#+oooooo-#', '#ooooooo-#', '#oooooo--#', '.#oooo--#.', '..######..'],
+    berry: ['.#g#gg#g#.', '.#gggggg#.', '#+oyoooyo#', '#oooyoo-o#', '.#oyooo-#.', '.#ooo-y-#.', '..#oo--#..', '...#--#...', '....##....'],
+    lemon: ['..######..', '.#++oooo#.', '#+oooooo-#', '#ooooooo-#', '.#oooo--#.', '..######..'],
+    leaf: ['.#o#.#o#..', '#o+o#o+o#.', '#oo#o#oo#.', '.#oooo-#..', '..#oo-#...', '...#-#....', '...#-#....', '...#-#....', '....#.....'],
+    long: ['.......##.', '......#+o#', '.....#+o-#', '....#+o-#.', '...#+o-#..', '..#+o-#...', '.#+o-#....', '#oo-#.....', '#--#......', '.##.......'],
+    jar: ['..######..', '.#pppppp#.', '.########.', '.#+oooo-#.', '.#+wwww-#.', '.#+wwww-#.', '.#+oooo-#.', '.#oooo--#.', '..######..'],
+    bag: ['...#..#...', '....##....', '...#oo#...', '..#+oo-#..', '.#+oooo-#.', '#+oooooo-#', '#+oooooo-#', '#ooooo---#', '.########.'],
+    block: ['.########.', '#++++++++#', '#+oooooo-#', '#oooooooo#', '#ooooooo-#', '#oooooo--#', '.########.'],
+    drop: ['....##....', '...#+o#...', '..#+oo-#..', '.#+oooo-#.', '#+oooooo-#', '#oooooo--#', '#ooooo---#', '.#ooo--#..', '..#####...'],
+    flat: ['..######..', '.#++o-oo#.', '#+oooo-oo#', '#oo-ooooo#', '.#ooo-oo#.', '..######..'],
+    dough: ['...####...', '.##++oo##.', '#++ooooo-#', '#ooooooo-#', '.##o---##.', '...####...'],
+    meat: ['..#####...', '.#++ooo##.', '#+oowooo-#', '#oowwooo-#', '#ooowwo--#', '.#ooo---#.', '..######..'],
+    fish: ['...#####.#', '.##+oooo##', '#o#ooooo-#', '#ooooooo-#', '.##oo--###', '...#####.#'],
+    bottle: ['...##.....', '..#pp#....', '...#o#....', '..#+o-#...', '.#+ooo-#..', '.#+www-#..', '.#+ooo-#..', '.#ooo--#..', '.#######..'],
+    bowl: ['..+oooo+..', '.#oooooo#.', '#bbbbbbbb#', '#bbbbbbbb#', '.#bbbbbb#.', '..######..'],
+    burnt: ['...####...', '.##o-oo##.', '#oo-oo-oo#', '#o-ooo-oo#', '.########.'],
+  };
+  const kFood = (id, x, y, k = 1, put = rect) => { const f = BOOK.food[id] || { look: ['#C99A5B', 'round'] }; kPix(KFOOD[f.look[1]] || KFOOD.round, x, y, f.look[0], k, put); };
+  // A dish on a plate, about 18 x 10 with its middle at (x, y): heaps (`m`: colour, width, height, across), with bits
+  // in them (`dots`: colour, how many), and a few touches of their own.
+  const KDISH = {
+    hummus: { m: [['#E2C27A', 13, 4, 0]], dots: [['#B8A33A', 3], ['#2E8B4E', 2]] },
+    tabule: { m: [['#3DAA55', 13, 4, 0]], dots: [['#E0412F', 4], ['#D9B26A', 3]] },
+    fattus: { m: [['#4E9A3A', 13, 4, 0]], dots: [['#E0412F', 3], ['#C98A3A', 4]] },
+    chleb: { m: [['#E6B873', 15, 2, 0]], dots: [['#B9783A', 4]] },
+    kibbe: { m: [['#8A5A2B', 5, 3, -5], ['#8A5A2B', 5, 3, 0], ['#8A5A2B', 5, 3, 5]] },
+    ryzesmasem: { m: [['#FFFDF5', 9, 4, -3], ['#8A4A32', 6, 3, 4]], dots: [['#8A5A2B', 2]] },
+    ryze: { m: [['#FFFDF5', 11, 4, 0]] }, maso: { m: [['#8A4A32', 10, 3, 0]], dots: [['#C4574A', 2]] },
+    ryba: { m: [['#8A9AB0', 12, 3, -1]], fish: true, lemon: true },
+    labne: { m: [['#FFFFFF', 12, 3, 0]], dots: [['#B8A33A', 2], ['#2E8B4E', 2]] },
+    rizek: { m: [['#D99A3A', 12, 3, -1]], dots: [['#B9783A', 3]], lemon: true },
+    salat: { m: [['#F0E2A0', 12, 4, 0]], dots: [['#E0862E', 3], ['#4E9A3A', 3]] },
+    knedliky: { m: [['#F4EEDC', 6, 4, -4], ['#F4EEDC', 6, 4, 3]], dots: [['#E2324A', 2], ['#FFFFFF', 2]] },
+    strudl: { m: [['#D9A441', 14, 3, 0]], dots: [['#3B3A55', 3], ['#FFFFFF', 2]] },
+    babovka: { m: [['#B9783A', 11, 6, 0]], dots: [['#FFFFFF', 3]], hole: true },
+    rohlicky: { m: [['#E6C27A', 5, 2, -5], ['#E6C27A', 5, 2, 0], ['#E6C27A', 5, 2, 5]], dots: [['#FFFFFF', 3]] },
+    rizeksalat: { m: [['#D99A3A', 8, 3, -4], ['#F0E2A0', 7, 4, 4]], dots: [['#E0862E', 1]] },
+  };
+  function kDish(id, x, y, k = 1, put = rect) {
+    const L = KDISH[id] || { m: [[(BOOK.parts[id] || {}).look || '#E6B873', 11, 3, 0]] };
+    const r = (dx, dy, w, h, c) => put(Math.round(x + dx * k), Math.round(y + dy * k), w * k, h * k, c);
+    r(-7, -1, 14, 6, INK); r(-9, 0, 18, 4, INK); r(-7, 0, 14, 4, '#FFF8E7'); r(-8, 1, 16, 2, '#FFF8E7'); r(-6, 3, 12, 1, '#D9CDB4');   // the plate
+    L.m.forEach(([c, w, h, dx], n) => {
+      const x0 = Math.round(dx - w / 2), top = 1 - h;
+      r(x0 + 1, top - 1, w - 2, 1, INK); r(x0, top, w, h, INK); r(x0 + 1, top, w - 2, h, c);
+      r(x0 + 1, top, Math.max(1, Math.floor((w - 2) / 3)), 1, kTint(c, 0.4)); if (h > 1) r(x0 + w - 2, top + 1, 1, h - 1, kTint(c, -0.25));
+      (L.dots || []).forEach(([dc, many], j) => { for (let i = 0; i < many; i++) { const q = i + j * 3 + n * 5; r(x0 + 2 + ((q * 5 + 2) % Math.max(1, w - 4)), top + ((q * 3) % Math.max(1, h - 1)), 1, 1, dc); } });
+    });
+    if (L.fish) { r(5, -2, 1, 3, INK); r(6, -3, 2, 5, INK); r(6, -2, 1, 3, '#8A9AB0'); r(-5, -1, 1, 1, INK); }
+    if (L.lemon) { r(4, 0, 4, 2, INK); r(5, 0, 2, 1, '#FFD43A'); }
+    if (L.hole) r(-1, -5, 3, 1, INK);
+  }
+  // A dish or a food as a little picture in the HTML (the recipe card): a canvas `em` tall.
+  function kCanvas(w, h, draw, em) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); draw((x, y, ww, hh, col) => { g.fillStyle = col; g.fillRect(x, y, ww, hh); });
+    c.style.width = `${(w / h) * em}em`; c.style.height = `${em}em`; c.style.imageRendering = 'pixelated';
+    return c;
+  }
+  // A tiny picture of a station, about 8 x 6, for the orders.
+  function kTool(k, x, y) {
+    x = Math.round(x) - 4; y = Math.round(y) - 3;
+    const r = (a, b, w, h, c) => rect(x + a, y + b, w, h, c);
+    if (k === 'pound') { r(1, 2, 6, 4, INK); r(2, 3, 4, 2, '#A8A4A0'); r(5, 0, 2, 3, '#6B4423'); }
+    else if (k === 'board') { r(0, 3, 8, 3, INK); r(1, 4, 6, 1, '#C98A4A'); r(2, 0, 1, 3, '#B8BEC6'); r(3, 2, 3, 1, '#B8BEC6'); }
+    else if (k === 'bowl') { r(0, 2, 8, 4, INK); r(1, 3, 6, 2, '#3E7BD6'); r(1, 2, 6, 1, '#7CC6F2'); r(5, 0, 1, 3, '#C98A4A'); }
+    else if (k === 'roll') { r(0, 1, 8, 3, INK); r(1, 2, 6, 1, '#D9A86A'); r(0, 4, 8, 2, '#E6C9A0'); }
+    else if (k === 'crumb') { r(0, 3, 3, 3, INK); r(1, 3, 1, 2, '#FFF8E7'); r(5, 3, 3, 3, INK); r(6, 3, 1, 2, '#D9A441'); r(3, 0, 2, 2, '#C4574A'); }
+    else if (k === 'pot') { r(0, 1, 8, 5, INK); r(1, 2, 6, 3, '#55545C'); r(3, 0, 2, 1, INK); }
+    else if (k === 'pan') { r(0, 3, 6, 3, INK); r(1, 4, 4, 1, '#55545C'); r(6, 3, 2, 1, INK); }
+    else if (k === 'oven') { r(0, 0, 8, 6, INK); r(1, 1, 6, 4, '#B8BEC6'); r(2, 2, 4, 2, '#E0862E'); }
+  }
+  // What something being cooked looks like (serve): the food from the crate, then by what was done to it last (chopped,
+  // pounded or stirred in a bowl, rolled out flat, crumbed, boiled), ready on its plate, or burnt.
+  function kItem(it, x, y) {
+    const p = BOOK.parts[it.part], f = BOOK.food[p.from], done = it.step >= p.steps.length;
+    if (it.burnt) return kPix(KFOOD.burnt, x, y, '#3A2F33');
+    if (done) return kDish(it.part, x, y + 2);
+    if (!it.step) return kFood(p.from, x, y);
+    const last = p.steps[it.step - 1];
+    if (last === 'roll') return kPix(KFOOD.flat, x, y, kTint(p.look, 0.35));
+    if (last === 'crumb') return kPix(KFOOD.meat, x, y, '#D9A441');
+    if (last === 'pot') return kPix(KFOOD.pile, x, y, f.look[0]);
+    return kPix(KFOOD.bowl, x, y, p.look);
+  }
+  const KTO = { board: 'na prkénko', bowl: 'do mísy', pound: 'do hmoždíře', roll: 'na vál', crumb: 'do misek na obalování', pot: 'do hrnce', pan: 'na pánev', oven: 'do trouby', pass: 'na okénko' };
+  const kName = (it) => { const p = BOOK.parts[it.part]; return !it.step && !it.work ? BOOK.food[p.from].name : p.name || it.part; };
+  const kCap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  // A pointing arrow, bouncing over a place (the salon's).
+  const KARROW = ['....#####....', '....#ooo#....', '....#ooo#....', '#####ooo#####', '.#ooooooooo#.', '..#ooooooo#..', '...#ooooo#...', '....#ooo#....', '.....#o#.....', '......#......'];
+
+  // A short film for a line of the story: prababi Dalal in her kitchen; prababi Maruška's kitchen in an old framed
+  // photograph (there is no picture of her); the summer camp in Manětín. In the brown tones of the past, as Václav's.
+  // Called first by memory(), and says whether it was one of these.
+  function kitchenFilm(kind, u, t) {
+    const bg = { dalal: 'jachymov-kitchen', maruska: 'maruska-kitchen', tabor: 'manetin-camp' }[kind];
+    if (!bg) return false;
+    const img = K.picture(bg);
+    if (!img) { K.background(bg); return true; }
+    if (kind === 'maruska') {
+      rect(0, 0, W, H, '#3A2F33');
+      for (let y = 30; y < H; y += 14) rect(0, y, W, 1, 'rgba(255,248,231,.04)');
+      const a = Math.min(1, u / 0.9), fx = 30, fy = 46, fw = 132, fh = 198;
+      ctx.save(); ctx.globalAlpha = a;
+      rect(fx - 6, fy - 6, fw + 12, fh + 12, '#6E4A2A'); rect(fx - 4, fy - 4, fw + 8, fh + 8, '#9A6B3C'); rect(fx - 1, fy - 1, fw + 2, fh + 2, '#5A3B20');
+      ctx.drawImage(img, 0, 0, W, H, fx, fy, fw, fh);
+      const s = fw / W, steam = (k) => { const v = (u * 0.6 + k / 3) % 1; rect(fx + (96 + Math.sin(u * 2 + k) * 3) * s, fy + (176 - v * 40) * s, 2, 2, `rgba(255,248,231,${0.7 * (1 - v)})`); };
+      for (let k = 0; k < 3; k++) steam(k);                                          // something still cooking on the stove
+      oldPhoto(fx, fy, fw, fh);
+      for (const [cx, cy] of [[fx, fy], [fx + fw - 6, fy], [fx, fy + fh - 6], [fx + fw - 6, fy + fh - 6]]) rect(cx, cy, 6, 6, 'rgba(43,31,26,.55)');
+      ctx.restore();
+      return true;
+    }
+    K.background(bg);
+    if (kind === 'dalal') {                                                          // she comes to the counter and cooks: the pot steams
+      const e = Math.min(1, u / 1.6), x = Math.round(206 - 96 * (1 - (1 - e) * (1 - e)));
+      if (K.sprites.dalal) K.figure('dalal', x, 226 - (e < 1 ? Math.round(Math.abs(Math.sin(u * 8))) : 0), e < 1 ? 'walk' : Math.floor(u / 1.4) % 2 ? 'act' : 'three', t, true);
+      ctx.drawImage(img, 0, 198, W, 42, 0, 198, W, 42);                              // the counter in front of her
+      const px = 70; rect(px - 10, 186, 20, 12, INK); rect(px - 9, 187, 18, 10, '#55545C'); rect(px - 11, 186, 22, 2, INK); rect(px - 8, 187, 16, 1, '#E2C27A');
+      for (let k = 0; k < 4; k++) { const v = (u * 0.7 + k / 4) % 1; rect(px - 4 + Math.round(Math.sin(u * 2 + k * 1.7) * 3) + k * 2, 182 - v * 34, 2, 2, `rgba(255,248,231,${0.8 * (1 - v)})`); }
+    }
+    if (kind === 'tabor') {                                                          // campers run to the tables
+      for (let i = 0; i < 4; i++) { const x = ((u * 30 + i * 47) % 230) - 20, y = 70 + (i % 2) * 6; kGuest(i, x, y + 12, 0, true, Math.round(Math.abs(Math.sin(u * 8 + i))) * 2); }
+    }
+    oldPhoto(0, 0, W, H);
+    return true;
+  }
+
+  // A guest in the restaurant above the pass (the pass hides the rest of them): grown-ups in the hotel, children with
+  // red scarves at the camp. y is where their shoulders end; mood 0 glad, 1 waiting, 2 cross.
+  function kGuest(id, x, y, mood, camp, hop, clipY) {
+    const HAIR = ['#3A2F33', '#8A5A2B', '#D9A441', '#6B3F2A', '#B8BEC6', '#C4574A'], SHIRT = camp ? ['#FFF8E7', '#3E7BD6', '#1FA463', '#FFD43A'] : ['#CC2233', '#3E7BD6', '#1FA463', '#8E5BC8', '#E0862E'];
+    const SKIN = ['#E8B58A', '#C98A5B', '#F2C9A0'];
+    x = Math.round(x); y = Math.round(y - (hop || 0));
+    const w = camp ? 10 : 12, hh = camp ? 9 : 10, hy = y - 8 - hh;
+    if (clipY !== undefined) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, clipY); ctx.clip(); }
+    rect(x - w / 2 - 2, y - 9, w + 4, 12, INK); rect(x - w / 2 - 1, y - 8, w + 2, 11, SHIRT[id % SHIRT.length]);
+    if (camp) { rect(x - 3, y - 8, 6, 2, '#CC2233'); rect(x - 1, y - 6, 2, 2, '#CC2233'); }
+    rect(x - w / 2 - 1, hy - 1, w + 2, hh + 2, INK); rect(x - w / 2, hy, w, hh, SKIN[id % SKIN.length]);
+    rect(x - w / 2, hy, w, 3, HAIR[(id * 7) % HAIR.length]); rect(x - w / 2, hy, 2, camp ? 5 : 6, HAIR[(id * 7) % HAIR.length]);
+    const ey = hy + 4; rect(x - 3, ey, 1, mood === 2 ? 1 : 2, INK); rect(x + 2, ey, 1, mood === 2 ? 1 : 2, INK);
+    if (mood === 2) { rect(x - 4, ey - 1, 2, 1, INK); rect(x + 2, ey - 1, 2, 1, INK); }        // cross brows
+    const my = hy + hh - 3;
+    if (mood === 0) { rect(x - 2, my, 4, 1, INK); rect(x - 3, my - 1, 1, 1, INK); rect(x + 2, my - 1, 1, 1, INK); }
+    else if (mood === 1) rect(x - 2, my, 4, 1, INK);
+    else { rect(x - 2, my - 1, 4, 1, INK); rect(x - 3, my, 1, 1, INK); rect(x + 2, my, 1, 1, INK); }
+    if (clipY !== undefined) ctx.restore();
+  }
+
+  function Kitchen(sc, place, sn) { return sc.kitchen.mode === 'serve' ? KitchenServe(sc, place, sn) : KitchenLearn(sc, place, sn); }
+
+  // Learning (mode 'learn'), one dish of the recipes after another, never lost. Its card first (the dish, what goes in,
+  // one true thing about it; Dál, with two from both); then the shelf: tap what goes in (with two each sees only their
+  // half, the other half under a cloth, so they tell each other); then the work, done with the finger on the tool in
+  // the middle of the counter: tapping on the board (chopping) and in the mortar (pounding), circling in the bowl
+  // (stirring), back and forth on the pastry board (rolling), tapping the bowls in order (crumbing); and into the
+  // pot, pan or oven: out with a tap (or Ven!) while the bar is green. Each dish made goes onto the table at the front.
+  // The grown-up of the place stands behind the counter with the recipes and says what to do.
+  function KitchenLearn(sc, place, sn) {
+    const cfg = sc.kitchen, who = me(), teacher = (sc.cast || [])[0];
+    const TOP = 198, SHELF = 66, TX = 84, TY = TOP, FEET = 226;          // the counter's top edge, the shelf's, the tool in the middle, where they stand behind the counter
+    let live = sn;
+    const dish = () => BOOK.dishes[cfg.dishes[live.dish]], learn = () => dish().learn, kind = () => learn().do[live.step];
+    const s = { t: 0, over: false, card: null, cardDish: -1, tipTill: 0, fly: [], bits: [], taps: [], press: { ken: -9, kel: -9 }, joy: -9, said: '', angle: 0, lastA: null, roll: null, soft: 0, softTaps: 0,
+      seenNo: sn.no ? sn.no.n : 0, seenGot: sn.got ? sn.got.n : 0, seenCooked: sn.cooked ? sn.cooked.n : 0, by: { ...sn.by }, combo: sn.combo, key: '', idleAt: 0, shake: { food: null, at: -9 }, dipAt: -9, outAt: -9, early: -9, turnsTaught: false, spoon: 0, pin: 0 };
+    const view = stage(`<span class="dots">${cfg.dishes.map(() => '<i></i>').join('')}</span><span class="count"></span>`, '');
+    view.tip.classList.add('up', 'klearn');
+    const say = (text, secs) => { if (s.said === text && !secs) return; s.said = text; view.tip.innerHTML = (teacher && K.sprites[teacher] ? face(teacher, 3, 1.5) : '') + esc(text); s.tipTill = secs ? s.t + secs : 0; };
+    const keys = pad([{ id: 'out', label: 'Ven!', big: true, hidden: true, press: () => takeOut() }]);
+    const spot = (w) => (w === 'kel' && live.two ? 136 : 32);                          // where each stands behind the counter (Kendrick on the left)
+    const shelf = () => K8.shelf(live.seed, live.dish, learn(), live.two).map((q, i) => ({ ...q, i, x: 24 + i * 28, y: SHELF - 9, mine: !q.who || q.who === who || !mateHere() }));
+    const dips = () => (learn().dips || ['mouka']).map((f, i, all) => ({ food: f, x: Math.round(TX - (all.length - 1) * 15 + i * 30), y: TY - 8 }));
+    const paint = () => {
+      view.hud.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < live.made.length));
+      const txt = live.phase === 'won' ? '' : dish().name; const c = view.hud.querySelector('.count'); if (c.textContent !== txt) c.textContent = txt;
+    };
+    paint();
+    // ---- what the grown-up says, for each part of each dish ----
+    const STEP = { board: 'Krájej! Klepej rychle na prkénko.', pound: 'Tluč v hmoždíři! Klepej, ťuk, ťuk.', bowl: 'Míchej! Kruž prstem po míse dokola.', roll: 'Válej! Táhni prstem sem a tam.' };
+    const COOKS = { pot: 'Do hrnce!', pan: 'Na pánev!', oven: 'Do trouby!' };
+    function advise() {
+      const k = kind(), key = `${live.dish}:${live.stage}:${live.step}`; if (key === s.key) return; s.key = key; s.idleAt = s.t;
+      if (live.stage === 'pick') say(live.two && mateHere() ? 'Co do toho patří? Každý vidí půlku poličky, tak si to řekněte!' : 'Co do toho patří? Klepni na to na poličce.');
+      else if (live.stage === 'step' && k === 'board' && cfg.dishes[live.dish] === 'tabule') say('Petrželku krájej hodně najemno! Klepej rychle na prkénko.');
+      else if (live.stage === 'step' && k === 'crumb') say(`Obal to! Klepni na misky popořadě: ${dips().map((d) => BOOK.food[d.food].name).join(', ')}.`);
+      else if (live.stage === 'step') say(STEP[k]);
+      else if (live.stage === 'cook') say(`${COOKS[k]} Vytáhni to, až bude ručička v zeleném.`);
+      else if (live.stage === 'done') say(`${dish().name}! Hotovo.`);
+    }
+    // ---- the recipe card ----
+    function showCard() {
+      if (s.card) s.card.remove();
+      const d = dish(), L = d.learn; s.cardDish = live.dish;
+      const card = add(`<div class="card kcard"><h2>${esc(d.name)}</h2><p class="kdish"></p><p class="kfoods">${L.with.map((f) => `<span><i></i>${esc(BOOK.food[f].name)}</span>`).join('')}</p><p>${esc(L.fact)}</p><button class="btn">Dál</button></div>`);
+      card.querySelector('.kdish').appendChild(kCanvas(24, 14, (put) => kDish(cfg.dishes[live.dish], 12, 8, 1, put), 3.2));
+      card.querySelectorAll('.kfoods i').forEach((el, i) => el.replaceWith(kCanvas(12, 12, (put) => kFood(L.with[i], 6, 6, 1, put), 2.4)));
+      const btn = card.querySelector('button');
+      btn.addEventListener('click', () => { if (btn.disabled) return; beep(520, 660); Net.send({ type: 'ev', e: 'ok', d: live.dish }); if (live.two && mateHere()) { btn.disabled = true; btn.textContent = `Čeká se na ${heroName(mate())}…`; } });
+      s.card = card; beep(660, 880);
+      say(live.dish ? `Další recept z: ${cfg.book}.` : `Otevřeme ${cfg.book}!`);
+    }
+    // ---- doing it ----
+    const work = () => { Net.send({ type: 'ev', e: 'work', n: 1, d: live.dish, s: live.step }); s.press[who] = s.t; s.idleAt = s.t; };
+    function takeOut() {
+      if (s.over || live.stage !== 'cook') return;
+      const at = clock(live); if (at < live.cookAt) return;
+      s.outAt = s.t; s.press[who] = s.t; beep(660);
+      Net.send({ type: 'ev', e: 'out', at, d: live.dish, s: live.step });
+    }
+    const burst = (x, y, cols, n = 8) => { for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; s.bits.push({ x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 24 - 10, g: 60, life: 0.5, w: 2, col: cols[k % cols.length], at: s.t }); } };
+    const crumbs = (x, y, col, n) => { for (let k = 0; k < n; k++) s.bits.push({ x: x + (Math.random() - 0.5) * 16, y, vx: (Math.random() - 0.5) * 30, vy: -14 - Math.random() * 14, g: 120, life: 0.5, w: 1 + (k % 2), col, at: s.t }); };
+    const main = () => learn().with[0];
+    const mainCol = () => (BOOK.food[main()] || { look: ['#C99A5B'] }).look[0];
+    const dishCol = () => (KDISH[cfg.dishes[live.dish]] || { m: [['#E6B873']] }).m[0][0];
+    return {
+      s, kind: 'kitchen',
+      peek: () => ({ mode: 'learn', stage: live.stage, dish: live.dish, step: live.step, kind: live.stage === 'step' || live.stage === 'cook' ? kind() : null, need: live.need, n: live.n, cookAt: live.cookAt, green: K8.GREEN[who], len: K8.COOKLEN, t: s.t,
+        card: !!s.card, waiting: !!(s.card && s.card.querySelector('button').disabled), shelf: live.stage === 'pick' ? shelf().map((q) => ({ food: q.food, x: q.x, y: q.y, mine: q.mine, ok: learn().with.includes(q.food), in: live.in.includes(q.food) })) : [],
+        dips: dips(), tool: { x: TX, y: TY - 14 }, made: live.made.length, wrong: live.wrong, burnt: live.burnt, combo: live.combo, tip: view.tip.textContent }),
+      sync(n) {
+        const was = live; live = n;
+        if (n.no && n.no.n !== s.seenNo) {
+          s.seenNo = n.no.n;
+          if (n.no.who === who && n.no.why === 'wrong') { beep(180); s.shake = { food: n.no.food, at: s.t }; say(`${kCap(BOOK.food[n.no.food].name)} sem nepatří.`, 2.4); }
+          if (n.no.who === who && n.no.why === 'early') { beep(180); s.early = s.t; say('Ještě ne! Počkej, až bude ručička v zeleném.', 2.4); }
+        }
+        if (n.got && n.got.n !== s.seenGot) { s.seenGot = n.got.n; beep(784, 988); burst(TX, TY - 18, ['#FFD43A', '#FFF8E7'], 6); }
+        if (n.cooked && n.cooked.n !== s.seenCooked) {
+          s.seenCooked = n.cooked.n;
+          if (n.cooked.ok) { cheer('Akorát!'); beep(784, 988, 1319); s.joy = s.t; burst(TX, TY - 20, ['#FFD43A', '#7CE07C', '#FFF8E7'], 10); }
+          else { beep(220, 160); say(n.cooked.late && !n.cooked.who ? 'Spálilo se! Příště to vytáhni dřív.' : 'Spálené! Příště o chvilku dřív.', 2.6); for (let k = 0; k < 8; k++) s.bits.push({ x: TX + (Math.random() - 0.5) * 20, y: TY - 20, vx: (Math.random() - 0.5) * 10, vy: -16 - Math.random() * 10, g: 0, life: 1.1, w: 3, col: '#5B524E', at: s.t }); }
+        }
+        for (const w of ['ken', 'kel']) if ((n.by[w] || 0) > (s.by[w] || 0)) { if (w !== who) s.press[w] = s.t; s.by[w] = n.by[w]; }
+        if (n.combo > s.combo) { s.combo = n.combo; plus('Spolu! +1', TX, TY - 40, '#7CE07C'); beep(1046); }
+        if (n.stage === 'done' && was.stage !== 'done') { cheer(`${dish().name}!`); beep(520, 660, 780, 1040); s.joy = s.t; burst(TX, TY - 30, ['#FFD43A', '#FFF8E7', '#F08BA0'], 14); }
+        if (n.stage !== 'step') { s.lastA = null; s.roll = null; }
+        paint();
+      },
+      fx() {},
+      over(won) { s.over = true; if (s.card) { s.card.remove(); s.card = null; } keys.show('out', false); const W8 = (sc.say && sc.say.won) || ['Hostina!', 'Uvařili jste všechno.']; view.end(won, won ? W8[0] : 'Konec', won ? W8[1] : 'Zkuste to ještě jednou.'); },
+      down(x, y) {
+        if (s.over || y < 22 || s.t < 0) return;
+        s.taps.push({ x, y, at: s.t });
+        if (live.stage === 'pick') {
+          const q = shelf().find((f) => !live.in.includes(f.food) && Math.abs(f.x - x) < 13 && y > f.y - 16 && y < f.y + 14);
+          if (!q) return;
+          if (!q.mine) { beep(300); return say(`To vidí ${heroName(mate())}. Řekni ${mate() === 'kel' ? 'jí' : 'mu'}, ať to vezme!`, 2.6); }
+          beep(523, 659); s.press[who] = s.t; s.idleAt = s.t;
+          if (learn().with.includes(q.food)) s.fly.push({ food: q.food, x: q.x, y: q.y, at: s.t });
+          Net.send({ type: 'ev', e: 'put', food: q.food, d: live.dish });
+          return;
+        }
+        if (live.stage === 'cook') { if (Math.abs(x - TX) < 40 && y > TY - 70 && y < TY + 30) takeOut(); return; }
+        if (live.stage !== 'step') return;
+        const k = kind();
+        if (k === 'board' || k === 'pound') {
+          if (y < 100) return;
+          work(); beep(k === 'board' ? 1175 : 196); crumbs(TX, TY - 10, k === 'board' ? mainCol() : '#FFF8E7', 3);
+          return;
+        }
+        if (k === 'crumb') {
+          const all = dips(), next = Math.floor(live.n) % all.length, i = all.findIndex((d) => Math.abs(d.x - x) < 14 && y > d.y - 18 && y < d.y + 14);
+          if (i < 0) return;
+          if (i !== next) { beep(180); s.shake = { food: 'dip' + i, at: s.t }; return say(`Nejdřív ${BOOK.food[all[next].food].name}!`, 2); }
+          beep(660, 784); s.dipAt = s.t; crumbs(all[i].x, all[i].y - 4, BOOK.food[all[i].food].look[0], 5); work();
+          return;
+        }
+        if (k === 'bowl') { s.lastA = Math.atan2(y - (TY - 10), x - TX); s.downAt = { x, y, t: s.t }; return; }
+        if (k === 'roll') { s.roll = { x, y, dir: 0, run: 0, sx: x, t: s.t }; return; }
+      },
+      move(x, y) {
+        if (s.over || live.stage !== 'step') return;
+        const k = kind();
+        if (k === 'bowl' && s.lastA !== null) {
+          const a = Math.atan2(y - (TY - 10), x - TX); let d = a - s.lastA; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
+          s.lastA = a; s.angle += d; s.spoon = a;
+          if (Math.abs(s.angle) >= Math.PI * 2) { s.angle -= Math.sign(s.angle) * Math.PI * 2; work(); beep(880, 988); crumbs(TX, TY - 14, dishCol(), 2); }
+        }
+        if (k === 'roll' && s.roll) {
+          const dx = x - s.roll.x; s.roll.x = x; s.pin = clamp(x - TX, -22, 22);
+          const dir = Math.sign(dx); if (!dir) return;
+          if (dir === s.roll.dir || !s.roll.dir) { s.roll.run += Math.abs(dx); s.roll.dir = dir; }
+          else { if (s.roll.run >= 18) { work(); beep(660, 523); crumbs(TX, TY - 6, '#FFF8E7', 2); } s.roll.dir = dir; s.roll.run = Math.abs(dx); }
+        }
+      },
+      up(x, y, tapped) {
+        if (s.over || live.stage !== 'step') { s.lastA = null; s.roll = null; return; }
+        const k = kind();
+        if (k === 'roll' && s.roll && s.roll.run >= 18) { work(); beep(660, 523); }
+        // a tap instead of the gesture: a little goes, slowly (and the grown-up shows how it is done)
+        if (tapped && (k === 'bowl' || k === 'roll') && Math.abs(x - TX) < 46 && y > TY - 60 && y < TY + 30) {
+          s.soft += k === 'bowl' ? 0.25 : 0.5; s.softTaps++; s.press[who] = s.t; beep(440);
+          if (s.soft >= 1) { s.soft -= 1; work(); }
+          if (s.softTaps === 4) say(k === 'bowl' ? 'Rychleji to jde, když kroužíš prstem dokola!' : 'Rychleji to jde, když táhneš prstem sem a tam!', 3);
+        }
+        s.lastA = null; s.roll = null;
+      },
+      update(dt) {
+        s.t = clock(live);
+        for (const b of s.bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += b.g * dt; }
+        s.bits = s.bits.filter((b) => s.t - b.at < b.life);
+        if (s.over) return;
+        if (live.stage === 'card' && s.cardDish !== live.dish && s.t >= 0) showCard();         // (after 2, 1, Start!: the work answers only from then on)
+        if (live.stage !== 'card' && s.card) { s.card.remove(); s.card = null; }
+        if (live.stage !== 'card') advise();
+        if (s.tipTill && s.t > s.tipTill) { s.tipTill = 0; s.said = ''; s.key = ''; }
+        keys.show('out', live.stage === 'cook');
+        const f = live.stage === 'cook' ? (s.t - live.cookAt) / K8.COOKLEN : 0, [a, b] = K8.GREEN[who];
+        keys.mark('out', live.stage === 'cook' && f >= a && f <= b);
+        if (live.stage === 'step' && live.two && mateHere() && !s.turnsTaught && live.step === 0 && live.dish === 0) { s.turnsTaught = true; setTimeout(() => { if (!s.over && live.stage === 'step') say('Střídejte se: ty, já, ty, já! Jde to pak rychleji.', 3); }, 2500); }
+        s.fly = s.fly.filter((q) => s.t - q.at < 0.45);
+      },
+      draw() {
+        K.background(sc.bg, 0, place.look);
+        const L = learn(), st = live.stage, img = K.picture(sc.bg);
+        // the recipe, pinned on the wall: what goes in, ticked off as it does
+        const rx = 156, ry = 30;
+        rect(rx - 1, ry - 1, 34, 64, INK); rect(rx, ry, 32, 62, '#FFF8E7'); for (let y = ry + 8; y < ry + 60; y += 6) rect(rx + 2, y, 28, 1, '#E8DCC0');
+        rect(rx + 14, ry - 3, 4, 4, '#CC2233');
+        L.with.forEach((f, i) => { const y = ry + 12 + i * 16; kFood(f, rx + 11, y); if (live.in.includes(f) || st !== 'pick' && st !== 'card') { rect(rx + 22, y - 1, 2, 2, '#1FA463'); rect(rx + 24, y + 1, 2, 2, '#1FA463'); rect(rx + 26, y - 3, 2, 4, '#1FA463'); rect(rx + 28, y - 5, 2, 2, '#1FA463'); } });
+        // the shelf: what goes in and what does not, the other one's half under a cloth
+        if (st === 'pick' || st === 'card') {
+          shelf().forEach((q) => {
+            if (live.in.includes(q.food)) return;
+            const shake = s.shake.food === q.food && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0;
+            if (!q.mine) { const x = q.x, y = q.y; rect(x - 9, y - 7, 18, 16, INK); rect(x - 8, y - 6, 16, 15, '#E8DCC0'); rect(x - 10, y + 7, 20, 2, INK); rect(x - 8, y - 6, 16, 2, '#FFF8E7'); rect(x - 1, y - 3, 3, 1, '#7A6F6A'); rect(x + 1, y - 2, 1, 2, '#7A6F6A'); rect(x, y + 1, 1, 1, '#7A6F6A'); return; }   // a cloth with a question mark
+            const tw = st === 'pick' && s.t - s.idleAt > 7 && L.with.includes(q.food) && Math.sin(s.t * 8) > 0;   // stuck for a while: what goes in twinkles
+            if (tw) rect(q.x - 12, q.y - 11, 24, 22, 'rgba(255,212,58,.45)');
+            kFood(q.food, q.x + shake, q.y, 2);
+          });
+        }
+        // the grown-up with the recipes, and the two of them, behind the counter (which is drawn again in front of them)
+        if (teacher && K.sprites[teacher]) K.figure(teacher, 170, FEET + 2 - (s.t - s.joy < 0.5 ? Math.round(Math.sin(((s.t - s.joy) / 0.5) * Math.PI) * 5) : 0), s.t - s.joy < 0.5 ? 'joy' : st === 'card' ? 'act' : 'three', s.t, true);
+        const kid = (w, lag) => {
+          const x = spot(w), u = s.t - s.press[w], flip = x > TX;
+          let pose = 'stand', f = K.loop(s.t + 9 + lag, 1.5), y = FEET;
+          if (live.phase === 'won') { pose = 'cheer'; f = 0; y -= Math.round(Math.abs(Math.sin((s.t + lag) * Math.PI * 2.2)) * 4); }
+          else if (s.t - s.joy < 0.6 && st !== 'step') { pose = 'cheer'; f = 0; y -= Math.round(Math.sin(Math.min(1, (s.t - s.joy) / 0.5) * Math.PI) * 3); }
+          else if (u < 0.22) { pose = 'tap'; f = K.frame(u < 0.08 ? 1 : 0); }
+          else if (st === 'step' || st === 'cook') { pose = K.pose(w, 'point', 'stand'); f = K.frame(0); }
+          K.hero(w, x, y, pose, f, flip);
+        };
+        if (mateHere()) kid(mate(), 0.3);
+        kid(who, 0);
+        if (img) ctx.drawImage(img, 0, TOP, W, 42, 0, TOP, W, 42);
+        // on the counter: the tool of the moment
+        const f = live.need ? clamp(live.n / live.need, 0, 1) : 0, k = st === 'step' || st === 'cook' ? kind() : null;
+        if (st === 'card' || st === 'pick') {                                        // the mixing bowl, filling
+          rect(TX - 22, TY - 14, 44, 14, INK); rect(TX - 21, TY - 13, 42, 12, '#3E7BD6'); rect(TX - 21, TY - 13, 42, 2, '#7CC6F2'); rect(TX - 18, TY - 1, 36, 2, INK);
+          live.in.forEach((food, i) => kFood(food, TX - 12 + i * 12, TY - 16));
+          for (const q of s.fly) { const u = clamp((s.t - q.at) / 0.45, 0, 1), x = q.x + (TX - q.x) * u, y = q.y + (TY - 16 - q.y) * u - Math.sin(u * Math.PI) * 30; kFood(q.food, x, y, 2 - u); }
+        } else if (k === 'board') {                                                  // the board: a whole thing at first, finer and finer
+          rect(TX - 26, TY - 8, 52, 9, INK); rect(TX - 25, TY - 7, 50, 7, '#C98A4A'); rect(TX - 25, TY - 7, 50, 1, '#E0A868'); rect(TX + 20, TY - 6, 3, 3, INK);
+          if (f < 0.3) kFood(main(), TX - 4, TY - 14, 2);
+          const col = mainCol(), n = Math.round(f * 30);
+          for (let i = 0; i < n; i++) rect(TX - 18 + ((i * 13) % 34), TY - 6 - ((i * 7) % 5), f > 0.6 ? 1 : 2, f > 0.6 ? 1 : 2, i % 3 ? col : kTint(col, -0.3));
+          const u = s.t - Math.max(s.press.ken, s.press.kel), kx = TX + 12, ky = TY - 22 + (u < 0.08 ? 10 : 0);   // the knife, down at each tap
+          rect(kx - 2, ky, 3, 14, '#B8BEC6'); rect(kx - 2, ky, 1, 14, '#FFF8E7'); rect(kx - 2, ky - 7, 3, 7, '#6B4423');
+        } else if (k === 'pound') {                                                  // the mortar, the pestle coming down
+          rect(TX - 16, TY - 18, 32, 18, INK); rect(TX - 15, TY - 17, 30, 16, '#A8A4A0'); rect(TX - 15, TY - 17, 30, 2, '#D0CCC6'); rect(TX - 12, TY - 1, 24, 2, INK);
+          rect(TX - 12, TY - 16, 24, 4, f > 0.5 ? dishCol() : mainCol()); if (f <= 0.5) for (let i = 0; i < 6; i++) rect(TX - 10 + i * 4, TY - 17, 2, 1, kTint(mainCol(), -0.3));
+          const u = s.t - Math.max(s.press.ken, s.press.kel), py = TY - 40 + (u < 0.08 ? 16 : 0);
+          rect(TX + 2, py, 6, 24, INK); rect(TX + 3, py + 1, 4, 22, '#6B4423'); rect(TX + 3, py + 18, 4, 4, '#8A5A34');
+        } else if (k === 'bowl') {                                                   // the bowl, the spoon going round with the finger
+          rect(TX - 24, TY - 16, 48, 16, INK); rect(TX - 23, TY - 15, 46, 14, '#3E7BD6'); rect(TX - 23, TY - 15, 46, 2, '#7CC6F2'); rect(TX - 20, TY - 1, 40, 2, INK);
+          L.with.forEach((food, i) => { const col = BOOK.food[food].look[0], a = s.spoon + i * 2.1; rect(TX + Math.cos(a) * 12 * (1 - f) - 3, TY - 15 + Math.sin(a) * 2, 6, 2, f > 0.7 ? dishCol() : col); });
+          rect(TX - 20, TY - 14, 40, 1, kTint(dishCol(), 0.2));
+          const a = s.spoon, sx = Math.round(TX + Math.cos(a) * 14), sy = Math.round(TY - 15 + Math.sin(a) * 3);
+          rect(sx - 1, sy - 22, 3, 22, INK); rect(sx, sy - 21, 1, 20, '#D9A86A');
+          if (f < 0.25 && s.t - s.idleAt > 2) { const h = s.t * 3; bits(HAND, Math.round(TX + Math.cos(h) * 18) - 2, Math.round(TY - 10 + Math.sin(h) * 8), '#FFF8E7'); }   // a finger showing how: round and round
+        } else if (k === 'roll') {                                                   // the pastry board, the dough spreading under the pin
+          rect(TX - 34, TY - 6, 68, 7, INK); rect(TX - 33, TY - 5, 66, 5, '#E6C9A0');
+          const dw = Math.round(14 + f * 40); rect(TX - dw / 2 - 1, TY - 9, dw + 2, 5, INK); rect(TX - dw / 2, TY - 8, dw, 3, kTint(mainCol(), 0.3));
+          const px = TX + s.pin; rect(px - 4, TY - 18, 8, 9, INK); rect(px - 3, TY - 17, 6, 7, '#D9A86A'); rect(px - 12, TY - 15, 24, 3, INK); rect(px - 11, TY - 14, 22, 1, '#B98850');
+          if (f < 0.25 && s.t - s.idleAt > 2) bits(HAND, Math.round(TX + Math.sin(s.t * 4) * 22) - 2, TY - 22, '#FFF8E7');   // a finger showing how: back and forth
+        } else if (k === 'crumb') {                                                  // the bowls in a row, the next one lit; the piece gets its coat
+          const all = dips(), next = Math.floor(live.n) % all.length;
+          all.forEach((d, i) => {
+            const sh = s.shake.food === 'dip' + i && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0, lit = i === next && Math.sin(s.t * 8) > -0.2;
+            if (lit) rect(d.x - 14 + sh, d.y - 9, 28, 14, '#FFD43A');
+            rect(d.x - 12 + sh, d.y - 7, 24, 10, INK); rect(d.x - 11 + sh, d.y - 6, 22, 8, '#FFF8E7'); rect(d.x - 9 + sh, d.y - 6, 18, 3, BOOK.food[d.food].look[0]);
+          });
+          const d = all[next], u = clamp((s.t - s.dipAt) / 0.3, 0, 1), coat = clamp(live.n / Math.max(1, live.need), 0, 1);
+          const pc = coat > 0.66 ? '#D9A441' : coat > 0.33 ? '#E8C27A' : BOOK.food[main()].look[0];
+          kPix(KFOOD[BOOK.food[main()].look[1]] || KFOOD.meat, d.x + 18, d.y - 22 + Math.round(Math.sin(u * Math.PI) * 8), pc, 2);
+        } else if (k && K8.COOK.includes(k)) {                                        // the pot, pan or oven, and the bar to take it out
+          const u = (s.t - live.cookAt) / K8.COOKLEN, inside = s.t >= live.cookAt, [ga, gb] = K8.GREEN[who];
+          if (k === 'oven') {
+            rect(TX - 26, TY - 44, 52, 44, INK); rect(TX - 25, TY - 43, 50, 42, '#E8E4DC'); rect(TX - 25, TY - 43, 50, 5, '#55545C');
+            rect(TX - 19, TY - 34, 38, 26, INK); rect(TX - 18, TY - 33, 36, 24, inside ? (Math.sin(s.t * 6) > 0 ? '#E0862E' : '#D07020') : '#3B3A42');
+            if (inside) kDish(cfg.dishes[live.dish], TX, TY - 20);
+          } else {
+            rect(TX - 26, TY - 6, 52, 6, '#3B3A42');
+            if (inside) for (let i = 0; i < 6; i++) rect(TX - 15 + i * 6, TY - 8 - (Math.floor(s.t * 10 + i) % 2), 2, 2, i % 2 ? '#7CC6F2' : '#E0862E');
+            if (k === 'pot') { rect(TX - 18, TY - 28, 36, 20, INK); rect(TX - 17, TY - 27, 34, 18, '#55545C'); rect(TX - 20, TY - 28, 40, 3, INK); rect(TX - 16, TY - 26, 32, 2, inside ? dishCol() : '#7CC6F2'); rect(TX - 22, TY - 24, 3, 3, INK); rect(TX + 19, TY - 24, 3, 3, INK); }
+            else { rect(TX - 18, TY - 14, 32, 6, INK); rect(TX - 17, TY - 13, 30, 4, '#3B3A42'); rect(TX + 14, TY - 13, 14, 3, INK); if (inside) kDish(cfg.dishes[live.dish], TX - 2, TY - 15); }
+            if (inside) for (let i = 0; i < 4; i++) { const v = (s.t * 0.8 + i / 4) % 1; rect(TX - 8 + i * 5 + Math.round(Math.sin(s.t * 3 + i) * 2), TY - 32 - v * 22, 2, 2, `rgba(255,248,231,${0.8 * (1 - v)})`); }
+          }
+          if (!inside) kFood(main(), TX, TY - 40 - Math.round((live.cookAt - s.t) * 20), 2);       // going in
+          // the bar: green where it is just right (this one's own: Kellyn's a little wider), a needle running along it
+          const bx = TX - 40, by = TY - 66, bw = 80;
+          rect(bx - 1, by - 1, bw + 2, 9, INK); rect(bx, by, bw, 7, '#FFF8E7'); rect(bx + Math.round(ga * bw), by, Math.round((gb - ga) * bw), 7, '#1FA463'); rect(bx + Math.round(gb * bw), by, bw - Math.round(gb * bw), 7, '#CC2233');
+          const nx = bx + Math.round(clamp(u, 0, 1) * bw), early = s.t - s.early < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0;
+          if (inside) { rect(nx - 1 + early, by - 4, 3, 15, INK); rect(nx + early, by - 3, 1, 13, '#FFD43A'); }
+          if (inside && u >= ga && u <= gb) bits(KARROW, TX - 6, by - 16 - Math.round(Math.abs(Math.sin(s.t * 10)) * 3), '#7CE07C');
+        } else if (st === 'done') {
+          const u = clamp((s.t - live.doneAt) / 0.4, 0, 1);
+          kDish(cfg.dishes[live.dish], TX, TY - 12 - Math.round(u * 14), 3);
+          for (let i = 0; i < 6; i++) { const a = s.t * 2 + i; if (Math.sin(s.t * 9 + i * 2) > 0) rect(TX + Math.cos(a) * 34, TY - 26 + Math.sin(a) * 12, 2, 2, i % 2 ? '#FFD43A' : '#FFF8E7'); }
+        }
+        // how far the work has got: a bar under the tool
+        if (st === 'step') { rect(TX - 21, TY + 8, 42, 6, INK); rect(TX - 20, TY + 9, Math.max(1, Math.round(40 * f)), 4, '#FFD43A'); }
+        // the table at the front, with everything made so far
+        live.made.forEach((id, i) => kDish(id, 16 + i * 22, 266));
+        for (const b of s.bits) rect(b.x, b.y, b.w, b.h || b.w, b.col);
+        s.taps = s.taps.filter((p) => s.t - p.at < 0.3);
+        for (const p of s.taps) { const u = (s.t - p.at) / 0.3, r = 2 + u * 7; for (let q = 0; q < 6; q++) { const a = (q / 6) * Math.PI * 2; rect(p.x + Math.cos(a) * r - 1, p.y + Math.sin(a) * r * 0.7 - 1, 2, 2, '#FFF8E7'); } }
+      },
+    };
+  }
+
+  // Serving (mode 'serve'), the busy kitchen. Guests order (tickets hang over the restaurant, each guest under theirs,
+  // patience running down); food comes from the crates and goes through the stations its part needs, by hand (at the
+  // island: stand there, Pracuj held is quicker, two at it twice as quick) or by itself (pot, pan, oven: take it out
+  // in time, or it smokes and burns), then onto the pass, where it goes on the plate of the oldest order missing it.
+  // A tap on a station walks there and does what can be done there (take, put down, work, or wait for the pot);
+  // what cannot be done is said at once, with an arrow to where it goes. Pustit puts down what is held (back in its
+  // crate, or on the nearest free counter). With two, Kellyn's corner is the crates and the island, Kendrick's the
+  // stove and the pass, and the counters by the stove are where they hand things over (only advice: anyone may do
+  // anything). "Pomoz!" over the other one while they work alone at something two would finish sooner.
+  function KitchenServe(sc, place, sn) {
+    const cfg = sc.kitchen, who = me(), ST = cfg.stations, SPEED = 90, max = sn.lives, camp = cfg.guests === 'campers', PASSY = 86;
+    const isHand = (st) => K8.HAND.includes(st.k) || st.k === 'counter', isCook = (st) => K8.COOK.includes(st.k);
+    const spotOf = (i) => { const st = ST[i], d = isCook(st) ? [-30, 16] : isHand(st) ? [0, 20] : [0, 30]; return { x: st.x + (st.sx !== undefined ? st.sx : d[0]), y: st.y + (st.sy !== undefined ? st.sy : d[1]) }; };
+    const start = (w) => (w === 'kel' ? { x: 46, y: 160 } : { x: 146, y: 150 });
+    const body0 = (w) => ({ ...start(w), to: null, go: null, face: w === 'kel' ? 1 : -1, stop: -9, act: null, hop: null, wait: null });
+    const s = { t: 0, over: false, lost: false, me: body0(who), mate: body0(mate()), hold: false, tipTill: 0, seenNo: sn.no ? sn.no.n : 0, seenFed: sn.fed ? sn.fed.n : 0, bits: [], taps: [], pops: [], hintAt: -9, hintK: null,
+      helpAt: null, syncT: 0, seen: {}, joy: -9, took: false, taught: {}, smokeBeep: 0, guestsGone: [], drop: {}, emit: {}, crates: null, endT: 0 };
+    let live = sn;
+    const view = stage('<span class="lives"></span><span class="count"></span><span class="clock"></span><span class="meter"><i></i></span>',
+      !mateHere() ? 'Klepni na bednu s tím, co chtějí hosté!' : who === 'kel' ? 'Ber z beden, co chtějí hosté, a připrav to!' : 'Hlídej sporák a nos hotové jídlo na okénko!');
+    const say = (text, secs = 2.6) => { view.tip.textContent = text; s.tipTill = s.t + secs; };
+    view.tip.classList.add('up', 'kserve'); s.tipTill = 6;
+    const help = add('<p class="pomoz" hidden>Pomoz!</p>');
+    help.addEventListener('pointerdown', (e) => { e.preventDefault(); if (s.over || s.helpAt === null) return; beep(520, 660); const p = spotFor(s.helpAt); walk(p.x, p.y, { st: s.helpAt }); });
+    const keys = pad([{ id: 'drop', label: 'Pustit', side: 'left', hidden: true, press: () => {
+      const h = live.hand[who]; if (!h || s.over) return;
+      beep(330, 260); perform('point', 1);
+      Net.send({ type: 'ev', e: 'drop', x: Math.round(s.me.x), y: Math.round(s.me.y) });
+      say(!h.step && !h.work ? 'Zpátky do bedny.' : ST.some((st, i) => st.k === 'counter' && !live.st[i]) ? 'Na pult.' : 'Do koše.', 1.6);
+    } }, { id: 'work', label: 'Pracuj', big: true, press: () => hold(true), release: () => hold(false) }]);
+    const nope = (id) => { beep(180); const b = K.ui.querySelector(`.key[data-k="${id}"]`); if (b && b.animate) b.animate([{ transform: 'translateX(-.3em)' }, { transform: 'translateX(.3em)' }, { transform: 'none' }], { duration: 300 }); };
+    // ---- who does what, from the room's state ----
+    const hasIt = (v) => v !== null && v !== undefined;
+    const workingAt = (w) => { const at = live.at[w]; return hasIt(at) && !live.hand[w] && live.st[at] && !live.st[at].burnt && K8.next(BOOK, live.st[at]) === ST[at].k ? at : null; };
+    const quick = (w) => (w === who ? s.hold : !!(live.hold && live.hold[w]));
+    const hands = (i) => ['ken', 'kel'].filter((w) => workingAt(w) === i && (w === who || mateHere()));
+    const rate = (i) => hands(i).reduce((a, w) => a + (quick(w) ? 1.5 : 1), 0);
+    const body = (w) => (w === who ? s.me : s.mate);
+    const wanted = (part) => live.orders.some((o) => BOOK.dishes[o.dish].parts.some((p, k) => p === part && !o.plate[k]));
+    // how far along: the work by hand at its rate, the cooking by the clock, moved on smoothly between messages
+    function progress(i) {
+      const it = live.st[i]; if (!it) return 0;
+      const st = ST[i], dt = Math.max(0, (s.over ? s.endT : s.t) - s.syncT), key = it.id + ':' + it.step;
+      const f = isCook(st) ? clamp((it.work + dt) / K8.work(sc, st.k), 0, 1) : clamp((it.work + dt * rate(i)) / K8.work(sc, st.k), 0, 1);
+      return (s.seen[key] = Math.max(s.seen[key] || 0, f));
+    }
+    const readyFor = (it) => (hasIt(it.ready) ? s.t - it.ready : -1);              // seconds since it was done cooking
+    // ---- what a tap on a station is for, judged on this phone first ----
+    function plan(i) {
+      const st = ST[i], h = live.hand[who], it = live.st[i];
+      if (h) {
+        const nx = K8.next(BOOK, h);
+        if (st.k === 'crate') return !h.step && !h.work && BOOK.parts[h.part].from === st.of ? { e: 'put' } : { why: 'wrong' };
+        if (st.k === 'pass') return nx !== 'pass' ? { why: 'wrong' } : wanted(h.part) ? { e: 'put' } : { why: 'nobody' };
+        if (it) return { why: 'full' };
+        return st.k === 'counter' || nx === st.k ? { e: 'put' } : { why: 'wrong' };
+      }
+      if (st.k === 'crate') return { e: 'take' };
+      if (st.k === 'pass') return { why: 'pass' };
+      if (!it) return { why: 'empty' };
+      if (isCook(st)) return it.burnt || hasIt(it.ready) ? { e: 'take' } : { why: 'cooking' };
+      if (K8.HAND.includes(st.k) && !it.burnt && K8.next(BOOK, it) === st.k) return { e: 'at' };
+      return { e: 'take' };
+    }
+    const where1 = (k) => { const free = ST.findIndex((q, j) => q.k === k && !live.st[j]); return free >= 0 ? free : ST.findIndex((q) => q.k === k); };
+    function refuse(why, i) {
+      beep(180); s.hintAt = s.t;
+      const h = live.hand[who], nx = h ? K8.next(BOOK, h) : null;
+      s.hintK = why === 'wrong' && nx ? nx : why === 'pass' ? null : s.hintK;
+      const st = ST[i];
+      perform('shrug', st && st.x < s.me.x ? -1 : 1);
+      const text = {
+        wrong: h ? (nx === 'pass' ? 'Hotovo! Nes to na okénko.' : `${kCap(kName(h))} patří ${KTO[nx]}.`) : 'Tam to nepatří.',
+        full: 'Tady už něco leží.', nobody: 'Tohle si teď nikdo neobjednal. Dej to na pult.', hands: 'Ruce máš plné. Polož to, nebo Pustit.',
+        busy: `Na tom už pracuje ${heroName(mate())}.`, cooking: st && st.k === 'oven' ? 'Ještě se to peče.' : 'Ještě se to vaří.', empty: 'Tady nic není.', pass: 'Sem se nosí hotové jídlo.',
+      }[why] || 'To teď nejde.';
+      say(text);
+    }
+    // ---- acting it out ----
+    const ACTS = { point: 0.4, shrug: 0.4 };
+    function perform(a, d) { const b = s.me; if (b.to) return hop(b, 2, 0.16); b.act = { a, at: s.t, d: d || b.face }; Net.send({ type: 'fx', k: 'act', a, d: b.act.d, x: Math.round(b.x), y: Math.round(b.y) }); }
+    const hop = (b, h, dur) => { b.hop = { at: s.t, h, dur }; if (b === s.me) Net.send({ type: 'fx', k: 'hop', h, dur }); };
+    const ripple = (x, y, ok) => s.taps.push({ x, y, ok, at: s.t });
+    function walk(x, y, go) {
+      const m = s.me;
+      if (hasIt(live.at[who])) Net.send({ type: 'ev', e: 'at', st: -1 });          // leaving the place they worked at
+      m.to = { x: clamp(x, 10, W - 10), y: clamp(y, 112, 250) }; m.go = go; m.act = null; m.wait = null;
+      Net.send({ type: 'fx', k: 'walk', x: Math.round(m.to.x), y: Math.round(m.to.y) });
+    }
+    function arrive() {
+      const go = s.me.go; s.me.go = null; if (!go || go.st === undefined) return;
+      const p = plan(go.st);
+      if (p.e) { Net.send({ type: 'ev', e: p.e, st: go.st }); if (p.e === 'at' && workingAt(mate()) === go.st) hop(s.me, 2, 0.2); }
+      else if (p.why === 'cooking') { s.me.wait = go.st; say(ST[go.st].k === 'oven' ? 'Počkej, až se to upeče.' : 'Počkej, až se to uvaří.', 2); }
+      else if (p.why !== 'empty') refuse(p.why, go.st);
+    }
+    function hold(on) {
+      if (s.over) return;
+      s.hold = on; Net.send({ type: 'ev', e: 'hold', on });
+      if (!on) return;
+      if (workingAt(who) !== null) { beep(660, 990); s.me.press = s.t; return; }
+      if (s.me.to && s.me.go) { hop(s.me, 2, 0.16); return beep(520); }
+      nope('work');
+      const h = live.hand[who];
+      if (h) { s.hintK = K8.next(BOOK, h); s.hintAt = s.t; say(K8.next(BOOK, h) === 'pass' ? 'Hotové! Nes to na okénko.' : `Nejdřív to dej ${KTO[K8.next(BOOK, h)]}.`); }
+      else say('Pracuje se u ostrůvku: klepni na prkénko, mísu, hmoždíř nebo vál.');
+    }
+    // A station under the finger: the nearest whose drawing is there.
+    function stationAt(x, y) {
+      let best = -1, bd = 99;
+      ST.forEach((st, i) => {
+        const box = st.k === 'crate' ? [11, -12, 10] : isCook(st) ? [14, st.k === 'oven' ? -18 : -16, st.k === 'oven' ? 26 : 22] : st.k === 'pass' ? [18, -28, 8] : [11, -14, 26];
+        const dx = Math.abs(x - st.x), dy = y - st.y;
+        if (dx <= box[0] && dy >= box[1] && dy <= box[2] && dx + Math.abs(dy) * 0.3 < bd) { bd = dx + Math.abs(dy) * 0.3; best = i; }
+      });
+      return best;
+    }
+    const spotFor = (i) => { const a = spotOf(i), m = s.mate.to || s.mate; if (mateHere() && Math.abs(m.x - a.x) < 10 && Math.abs(m.y - a.y) < 8) return { x: a.x + (a.x > 150 ? -12 : 12), y: a.y + 2 }; return a; };
+    // the tickets over the restaurant, and the guests under them
+    const TICKET = 38, slotX = (k) => 3 + k * TICKET;
+    const ticketAt = (x, y) => { if (y < 22 || y > 62) return null; const k = Math.floor((x - 3) / TICKET); return live.orders[k] || null; };
+    const paint = () => {
+      hearts(view.hud.firstElementChild, live.lives, max);
+      view.hud.children[1].textContent = `${live.served} / ${live.need}`;
+      const left = clamp(Math.ceil(cfg.seconds - Math.max(0, s.t)), 0, cfg.seconds); view.hud.querySelector('.clock').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      view.hud.lastElementChild.firstElementChild.style.width = clamp(live.served / live.need, 0, 1) * 100 + '%';
+    };
+    paint();
+    const BITS = { board: ['#3DAA55', '#2E8B4E'], pound: ['#E2C27A', '#FFF8E7'], bowl: ['#7CC6F2', '#FFF8E7'], roll: ['#FFF8E7', '#F2DDB0'], crumb: ['#D9A441', '#FFF8E7'] };
+    const TICK = { board: 1175, pound: 196, bowl: 880, roll: 523, crumb: 988 };
+    return {
+      s, kind: 'kitchen',
+      peek: () => ({ mode: 'serve', me: { x: s.me.x, y: s.me.y, walking: !!s.me.to, wait: s.me.wait }, hand: live.hand[who], at: live.at[who], working: workingAt(who), hold: s.hold, help: s.helpAt, tip: view.tip.textContent,
+        stations: ST.map((st, i) => ({ i, k: st.k, of: st.of, x: st.x, y: st.y, spot: spotOf(i), item: live.st[i] })), orders: live.orders.map((o) => ({ id: o.id, dish: o.dish, plate: o.plate, pat: o.pat / o.max })),
+        served: live.served, need: live.need, lives: live.lives, burnt: live.burnt, t: s.t, mate: { x: s.mate.x, y: s.mate.y } }),
+      sync(n) {
+        const was = live;
+        if (n.no && n.no.n !== s.seenNo) { s.seenNo = n.no.n; if (n.no.who === who) { live = n; refuse(n.no.why, n.no.st); } }
+        // new orders: a ding, and the ticket drops in
+        for (const o of n.orders) if (!was.orders.some((q) => q.id === o.id)) { s.drop[o.id] = s.t; beep(1568, 2093); }
+        // a guest fed (a plate goes up, hearts), or one who left hungry (a cross little cloud)
+        if (n.fed && n.fed.n !== s.seenFed) {
+          s.seenFed = n.fed.n; const k = was.orders.findIndex((o) => o.id === n.fed.id);
+          s.guestsGone.push({ id: n.fed.id, dish: n.fed.dish, k: Math.max(0, k), fed: true, at: s.t }); s.joy = s.t; beep(880, 1100, 1320);
+          const p = ST.find((q) => q.k === 'pass'); if (p) plus('+1', p.x, p.y - 6);
+          if (n.served === n.need - 1) cheer('Ještě jeden!'); else if (n.served === 1) cheer('Super!');
+        }
+        if (n.lives < was.lives) {
+          for (const o of was.orders) if (!n.orders.some((q) => q.id === o.id) && !(n.fed && n.fed.id === o.id)) s.guestsGone.push({ id: o.id, k: was.orders.indexOf(o), fed: false, at: s.t });
+          const el = view.hud.firstElementChild; el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); beep(220, 160);
+          say('Host odešel hladový!', 2);
+        }
+        if (n.burnt > was.burnt) { beep(160, 120); say('Spálilo se! Klepni na to a vyhoď to.', 2.6); }
+        // something came into this one's hands: where it goes next (an arrow, and a word the first few times)
+        const h0 = was.hand[who], h1 = n.hand[who];
+        if (h1 && (!h0 || h0.id !== h1.id || h0.step !== h1.step)) {
+          live = n; s.took = true; const nx = K8.next(BOOK, h1); s.hintK = nx; s.hintAt = s.t;
+          if (h0 && h0.id === h1.id) { beep(660, 880); }
+          const k = nx + (h1.step ? 'x' : '');
+          if ((s.taught[k] || 0) < 2 || s.tipTill > s.t) { s.taught[k] = (s.taught[k] || 0) + 1; say(nx === 'pass' ? 'Hotovo! Nes to na okénko.' : `${kCap(kName(h1))} patří ${KTO[nx]}.`); }
+          if (mateHere() && who === 'kel' && K8.COOK.includes(nx) && !s.taught.hand) { s.taught.hand = 1; say(`Polož to na pult u sporáku. ${heroName(mate())} to tam dá.`, 3.2); }
+          if (mateHere() && who === 'ken' && h1.step === 0 && !s.taught.crate) { s.taught.crate = 1; say(`Bedny jsou hlavně pro ${heroName(mate())}. Ty hlídej sporák!`, 3); }
+        }
+        if (was.paused && !n.paused && s.hold) Net.send({ type: 'ev', e: 'hold', on: true });
+        live = n; s.syncT = s.t; paint(); keys.show('drop', !s.over && !!live.hand[who]);
+      },
+      fx(m) {
+        const b = s.mate;
+        if (m.k === 'walk') { b.to = { x: m.x, y: m.y }; b.act = null; }
+        else if (b.to && Math.abs(b.to.x - m.x) < 1 && Math.abs(b.to.y - m.y) < 1) { b.x = b.to.x; b.y = b.to.y; b.to = null; b.stop = s.t; }
+        if (m.k === 'act' && ACTS[m.a]) b.act = { a: m.a, at: s.t, d: m.d === -1 ? -1 : 1 };
+        if (m.k === 'hop') b.hop = { at: s.t, h: clamp(+m.h || 2, 1, 4), dur: clamp(+m.dur || 0.2, 0.1, 0.4) };
+      },
+      over(won) {
+        s.over = true; s.endT = s.t; s.lost = !won; help.hidden = true; paint();
+        const W8 = sc.say && sc.say.won;
+        view.end(won, won ? (W8 ? W8[0] : 'Zvládnuto!') : live.lives <= 0 ? 'Hosté odešli hladoví.' : 'Směna skončila.', won ? (W8 ? W8[1] : `Uvařili jste ${live.served} jídel.`) : `Hotovo ${live.served} z ${live.need}. Zkuste to ještě jednou.`);
+      },
+      down(x, y) {
+        if (s.over || y < 22) return;
+        if (s.t < 0) { ripple(x, y, false); return hop(s.me, 3, 0.16); }
+        const tk = ticketAt(x, y);
+        if (tk) { beep(660); s.crates = { parts: BOOK.dishes[tk.dish].parts, at: s.t }; return say(`${BOOK.dishes[tk.dish].name}: ${BOOK.dishes[tk.dish].parts.map((p) => BOOK.food[BOOK.parts[p].from].name).join(' a ')}.`, 2.4); }
+        const i = stationAt(x, y);
+        if (i < 0) { ripple(x, y, false); return walk(x, y, null); }
+        const p = plan(i);
+        if (p.why && !['empty', 'cooking'].includes(p.why)) { ripple(x, y, false); return refuse(p.why, i); }
+        ripple(x, y, true); beep(440);
+        const sp = spotFor(i); walk(sp.x, sp.y, { st: i });
+      },
+      update(dt) {
+        s.t = clock(live);
+        for (const b of s.bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += b.g * dt; }
+        s.bits = s.bits.filter((b) => s.t - b.at < b.life);
+        if (s.over) return;
+        for (const b of [s.me, s.mate]) {
+          if (!b.to) continue;
+          const dx = b.to.x - b.x, dy = b.to.y - b.y, d = Math.hypot(dx, dy), step = SPEED * dt;
+          if (Math.abs(dx) > 0.5) b.face = Math.sign(dx);
+          if (d <= step) { b.x = b.to.x; b.y = b.to.y; b.to = null; b.stop = s.t; if (b === s.me) arrive(); }
+          else { b.x += (dx / d) * step; b.y += (dy / d) * step; }
+        }
+        for (const b of [s.me, s.mate]) if (b.act && s.t - b.act.at >= ACTS[b.act.a]) { b.face = b.act.d; b.act = null; }
+        // waiting by the pot: out it comes the moment it is done
+        const wt = s.me.wait;
+        if (wt !== null && !s.me.to) { const it = live.st[wt]; if (!it) s.me.wait = null; else if (it.burnt || hasIt(it.ready)) { s.me.wait = null; Net.send({ type: 'ev', e: 'take', st: wt }); } }
+        // the work: bits flying off it, a tick while one's own Pracuj is held
+        ST.forEach((st, i) => {
+          const r = rate(i); if (!r) return;
+          s.emit[i] = (s.emit[i] || 0) + dt * hands(i).reduce((a, w) => a + (quick(w) ? 9 : 3), 0);
+          for (; s.emit[i] >= 1; s.emit[i]--) { const c = BITS[st.k] || ['#FFF8E7']; s.bits.push({ x: st.x + (Math.random() - 0.5) * 10, y: st.y - 6, vx: (Math.random() - 0.5) * 24, vy: -10 - Math.random() * 12, g: 80, life: 0.5, w: 1 + (Math.random() < 0.4 ? 1 : 0), col: c[Math.floor(Math.random() * c.length)], at: s.t }); }
+        });
+        const mine = workingAt(who);
+        if (s.hold && mine !== null && (s.tick = (s.tick || 0) - dt) <= 0) { s.tick = 0.28; beep(TICK[ST[mine].k] || 660); }
+        keys.mark('work', mine !== null && !s.hold);
+        // smoke: a warning beep now and then while something on the stove is about to burn
+        const smoking = ST.some((st, i) => isCook(st) && live.st[i] && !live.st[i].burnt && readyFor(live.st[i]) > K8.KEEP);
+        if (smoking && s.t - s.smokeBeep > 1.2) { s.smokeBeep = s.t; beep(300, 300); }
+        // "Pomoz!" over the other one, alone at work two would finish sooner, while this one is free
+        const at = mateHere() ? workingAt(mate()) : null;
+        const free = !live.hand[who] && mine === null && !(s.me.go && s.me.go.st === at);
+        const left = at !== null ? K8.work(sc, ST[at].k) * (1 - progress(at)) / Math.max(1, rate(at)) : 0;
+        s.helpAt = at !== null && free && hands(at).length === 1 && left > (s.helpAt === at ? 0.8 : 1.6) ? at : null;
+        help.hidden = s.helpAt === null;
+        if (!help.hidden) { const pos = pinAt([clamp(Math.round(s.mate.x), 24, W - 24), Math.round(s.mate.y) - 58]); if (help.dataset.at !== pos) { help.dataset.at = pos; help.style.cssText = pos; } }
+        if (s.tipTill && s.t > s.tipTill) { view.tip.textContent = ''; s.tipTill = 0; }
+        paint();
+      },
+      draw() {
+        K.background(sc.bg, 0, place.look);
+        // the restaurant: a guest for each order, under its ticket, and the grown-ups of the house by the pass
+        const mood = (o) => (o.pat / o.max > 0.5 ? 0 : o.pat / o.max > 0.25 ? 1 : 2);
+        live.orders.forEach((o, k) => { const fid = Math.sin(s.t * 31) > 0 && mood(o) === 2 ? 1 : 0; kGuest(o.id, slotX(k) + 18 + fid, PASSY, mood(o), camp, 0, PASSY); });
+        s.guestsGone = s.guestsGone.filter((g) => s.t - g.at < 1);
+        for (const g of s.guestsGone) {
+          const u = (s.t - g.at) / 1, x = slotX(g.k) + 18;
+          if (g.fed) { kGuest(g.id, x, PASSY, 0, camp, Math.round(Math.abs(Math.sin(u * Math.PI * 3)) * 4), PASSY); kDish(g.dish, x, PASSY - 26 - Math.round(u * 6)); if (Math.sin(s.t * 12) > 0) { rect(x - 10, PASSY - 34 - u * 10, 2, 2, '#F08BA0'); rect(x + 9, PASSY - 36 - u * 12, 2, 2, '#F08BA0'); } }
+          else { const y = Math.round(PASSY - 22 - u * 14); rect(x - 7, y - 3, 14, 7, '#7A6F6A'); rect(x - 5, y - 5, 10, 11, '#7A6F6A'); for (let q = 0; q < 4; q++) rect(x - 4 + q * 2, y - 1 + (q % 2) * 2, 2, 2, '#CC2233'); }
+        }
+        (cfg.host || []).forEach((id, i) => {
+          if (!K.sprites[id]) return;
+          const joy = s.t - s.joy < 0.6 && i === 0, x = 164 + i * 20;
+          ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, PASSY); ctx.clip();
+          K.figure(id, x, PASSY + 14 - (joy ? Math.round(Math.sin(((s.t - s.joy) / 0.6) * Math.PI) * 6) : 0), joy ? 'joy' : i ? 'three' : 'front', s.t, true, 0.42);
+          ctx.restore();
+        });
+        // the tickets: the dish, what it is made of (and how), ticked off as it goes on the plate, and patience
+        live.orders.forEach((o, k) => {
+          const x = slotX(k), drop = s.drop[o.id] !== undefined ? clamp((s.t - s.drop[o.id]) / 0.3, 0, 1) : 1, y = Math.round(24 - (1 - drop) * 30);
+          const f = clamp(o.pat / o.max, 0, 1), low = f < 0.25 && Math.sin(s.t * 12) > 0;
+          rect(x - 1, y - 1, 36, 38, low ? '#CC2233' : INK); rect(x, y, 34, 36, '#FFF8E7'); rect(x + 15, y - 3, 4, 4, '#8D8C96');
+          kDish(o.dish, x + 17, y + 8);
+          const parts = BOOK.dishes[o.dish].parts;
+          parts.forEach((p, j) => {
+            const ry = y + (parts.length > 1 ? 19 + j * 9 : 23), P = BOOK.parts[p];
+            kFood(P.from, x + 6, ry);
+            P.steps.forEach((k8, q) => kTool(k8, x + 16 + q * 7, ry));
+            if (o.plate[j]) { rect(x + 2, ry, 30, 1, '#1FA463'); rect(x + 26, ry - 3, 2, 2, '#1FA463'); rect(x + 28, ry - 5, 2, 2, '#1FA463'); rect(x + 24, ry - 1, 2, 2, '#1FA463'); }
+          });
+          rect(x + 2, y + 32, 30, 3, INK); rect(x + 3, y + 33, Math.max(1, Math.round(28 * f)), 1, f > 0.5 ? '#1FA463' : f > 0.25 ? '#FFD43A' : low ? '#FF8A7A' : '#CC2233');
+        });
+        // the kitchen, from the back to the front: crates, the stove's units, the island (one worktop with its tools),
+        // the pass, and the two of them
+        const things = [];
+        const island = ST.map((st, i) => ({ st, i })).filter(({ st }) => isHand(st));
+        const rows = {}; island.forEach((q) => { (rows[q.st.y] = rows[q.st.y] || []).push(q); });
+        Object.keys(rows).forEach((y) => things.push([+y + 26, () => drawIsland(rows[y], +y)]));
+        ST.forEach((st, i) => { if (!isHand(st)) things.push([st.y + (st.k === 'crate' ? 9 : isCook(st) ? 24 : 6), () => drawStation(st, i)]); });
+        if (mateHere()) things.push([s.mate.y, () => kid(mate(), s.mate, 0.3)]);
+        things.push([s.me.y, () => kid(who, s.me, 0)]);
+        things.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f());
+        // where the thing in hand goes next (or what was asked for): an arrow over it; the crates a ticket starts from
+        const h = live.hand[who], target = h ? K8.next(BOOK, h) : s.t - s.hintAt < 2 ? s.hintK : null;
+        if (target && !s.me.to || (target && s.t - s.hintAt < 1)) {
+          const big = s.t - s.hintAt < 1, bob = Math.round(Math.abs(Math.sin(s.t * (big ? 12 : 6))) * (big ? 5 : 3));
+          const all = ST.map((st, i) => ({ st, i })).filter(({ st, i }) => st.k === target && (target === 'pass' || !live.st[i]));
+          (all.length ? all : ST.map((st, i) => ({ st, i })).filter(({ st }) => st.k === target)).forEach(({ st }) => bits(KARROW, st.x - 6, st.y - (isCook(st) ? (st.k === 'oven' ? 34 : 32) : st.k === 'pass' ? 20 : 26) - bob, '#FFD43A'));
+        }
+        const crateHint = s.crates && s.t - s.crates.at < 2.4 ? s.crates.parts.map((p) => BOOK.parts[p].from) : !s.took && !h && live.orders[0] ? BOOK.dishes[live.orders[0].dish].parts.map((p) => BOOK.parts[p].from) : [];
+        if (!h) ST.forEach((st) => { if (st.k === 'crate' && crateHint.includes(st.of)) { const b = Math.round(Math.abs(Math.sin(s.t * 5)) * 3); bits(HAND, st.x - 2 + b, st.y - 26 - b, '#FFF8E7'); } });
+        for (const b of s.bits) rect(b.x, b.y, b.w, b.h || b.w, b.col);
+        s.taps = s.taps.filter((p) => s.t - p.at < 0.35);
+        for (const p of s.taps) { const u = (s.t - p.at) / 0.35, r = 2 + u * 8; for (let q = 0; q < 8; q++) { const a = (q / 8) * Math.PI * 2; rect(p.x + Math.cos(a) * r - 1, p.y + Math.sin(a) * r * 0.6 - 1, 2, 2, p.ok ? '#FFD43A' : '#FFF8E7'); } }
+      },
+    };
+    // ---- drawing the kitchen ----
+    function drawStation(st, i) {
+      const x = Math.round(st.x), y = Math.round(st.y), it = live.st[i];
+      if (st.k === 'crate') {
+        kFood(st.of, x, y - 7);
+        rect(x - 10, y - 3, 20, 13, INK); rect(x - 9, y - 2, 18, 11, '#B98850'); rect(x - 9, y - 2, 18, 2, '#D9A86A'); rect(x - 9, y + 3, 18, 1, '#8A5A2B'); rect(x - 9, y + 7, 18, 1, '#8A5A2B');
+        rect(x - 7, y + 1, 2, 2, '#6B4423'); rect(x + 5, y + 1, 2, 2, '#6B4423');
+        return;
+      }
+      if (st.k === 'pass') {                                                       // the hatch: a frame onto the restaurant, a warm steel shelf, a bell
+        rect(x - 18, y - 26, 3, 28, INK); rect(x + 15, y - 26, 3, 28, INK); rect(x - 18, y - 28, 36, 3, INK);
+        rect(x - 17, y - 25, 1, 26, '#FFD43A'); rect(x + 16, y - 25, 1, 26, '#FFD43A'); rect(x - 17, y - 27, 34, 1, '#FFD43A');
+        rect(x - 16, y - 3, 32, 5, INK); rect(x - 15, y - 2, 30, 3, '#B8BEC6'); rect(x - 15, y - 2, 30, 1, '#FFF8E7');
+        const ring = s.t - s.joy < 0.3 ? -1 : 0; rect(x + 5, y - 9 + ring, 9, 6, INK); rect(x + 6, y - 8 + ring, 7, 4, '#FFD43A'); rect(x + 7, y - 8 + ring, 2, 1, '#FFF1A8'); rect(x + 9, y - 11 + ring, 1, 2, INK);
+        return;
+      }
+      const cooking = it && !it.burnt && !hasIt(it.ready) && K8.next(BOOK, it) === st.k, since = it ? readyFor(it) : -1, smoke = since > K8.KEEP, f = it ? progress(i) : 0;
+      if (st.k === 'oven') {
+        rect(x - 13, y - 16, 26, 42, INK); rect(x - 12, y - 15, 24, 40, '#E8E4DC'); rect(x - 12, y - 15, 24, 4, '#55545C');
+        for (let q = 0; q < 3; q++) rect(x - 8 + q * 6, y - 14, 2, 2, '#FFF8E7');
+        rect(x - 10, y - 8, 20, 14, INK); rect(x - 9, y - 7, 18, 12, cooking ? (Math.sin(s.t * 6) > 0 ? '#E0862E' : '#D07020') : it ? '#8A5A34' : '#3B3A42');
+        rect(x - 9, y - 10, 18, 1, '#8D8C96');
+        if (it) kItem(it, x, y - 1);
+      } else {
+        rect(x - 13, y - 2, 26, 26, INK); rect(x - 12, y - 1, 24, 24, '#E8E4DC'); rect(x - 12, y + 10, 24, 1, '#B8BEC6'); rect(x + 7, y + 4, 2, 4, '#8D8C96');
+        rect(x - 13, y - 4, 26, 3, '#3B3A42');
+        if (cooking) for (let q = 0; q < 5; q++) rect(x - 9 + q * 4, y - 5 - (Math.floor(s.t * 10 + q) % 2), 2, 1, q % 2 ? '#7CC6F2' : '#E0862E');
+        if (st.k === 'pot') {
+          rect(x - 10, y - 15, 20, 11, INK); rect(x - 9, y - 14, 18, 9, '#55545C'); rect(x - 11, y - 15, 22, 2, INK); rect(x - 12, y - 12, 2, 2, INK); rect(x + 10, y - 12, 2, 2, INK);
+          if (it) { rect(x - 8, y - 13, 16, 2, it.burnt ? '#3A2F33' : BOOK.parts[it.part].look); if (!cooking) kItem(it, x, y - 20); }
+        } else {
+          rect(x - 11, y - 9, 22, 6, INK); rect(x - 10, y - 8, 20, 4, '#3B3A42'); rect(x - 10, y - 8, 20, 1, '#55545C'); rect(x - 22, y - 8, 12, 3, INK); rect(x - 21, y - 7, 10, 1, '#6B4423');
+          if (it) kItem(it, x, y - 12);
+        }
+      }
+      // the bar on its front: cooking, done (green, with steam), about to burn (smoking, red), burnt
+      const by = st.k === 'oven' ? y + 9 : y + 15;
+      if (it) {
+        rect(x - 10, by, 20, 5, INK);
+        if (it.burnt) { rect(x - 9, by + 1, 18, 3, '#3A2F33'); }
+        else if (cooking) rect(x - 9, by + 1, Math.max(1, Math.round(18 * f)), 3, '#FFD43A');
+        else if (smoke) rect(x - 9, by + 1, 18, 3, Math.sin(s.t * 14) > 0 ? '#CC2233' : '#FF8A7A');
+        else rect(x - 9, by + 1, 18, 3, Math.sin(s.t * 6) > -0.3 ? '#1FA463' : '#7CE07C');
+      }
+      // steam over what is done, smoke over what is burning
+      if (it && (hasIt(it.ready) || it.burnt)) {
+        const col = it.burnt ? '#3A2F33' : smoke ? '#7A6F6A' : '#FFF8E7', top = st.k === 'oven' ? y - 18 : y - 18;
+        for (let q = 0; q < 3; q++) { const v = (s.t * (smoke || it.burnt ? 1.3 : 0.7) + q / 3) % 1; rect(x - 4 + q * 4 + Math.round(Math.sin(s.t * 3 + q) * 2), top - v * 16, smoke || it.burnt ? 3 : 2, smoke || it.burnt ? 3 : 2, col); }
+      }
+    }
+    function drawIsland(list, y) {
+      const xs = list.map((q) => q.st.x), x0 = Math.min(...xs) - 11, x1 = Math.max(...xs) + 11;
+      rect(x0, y - 5, x1 - x0, 32, INK); rect(x0 + 1, y - 4, x1 - x0 - 2, 7, '#D9B98A'); rect(x0 + 1, y - 4, x1 - x0 - 2, 1, '#EAD2A8'); rect(x0 + 1, y + 3, x1 - x0 - 2, 1, INK);
+      rect(x0 + 1, y + 4, x1 - x0 - 2, 22, '#8A5A34');
+      list.forEach(({ st, i }) => {
+        const x = Math.round(st.x), it = live.st[i];
+        rect(x - 9, y + 6, 18, 18, '#7A4E2C'); rect(x - 9, y + 6, 18, 1, '#A87048'); rect(x + 5, y + 13, 2, 3, '#FFD43A');   // its cupboard door
+        if (st.k === 'board') { rect(x - 9, y - 4, 18, 5, INK); rect(x - 8, y - 3, 16, 3, '#C98A4A'); rect(x + 4, y - 9, 1, 6, '#B8BEC6'); rect(x + 4, y - 11, 1, 2, '#6B4423'); }
+        else if (st.k === 'bowl') { rect(x - 8, y - 6, 16, 7, INK); rect(x - 7, y - 5, 14, 5, '#3E7BD6'); rect(x - 7, y - 5, 14, 1, '#7CC6F2'); }
+        else if (st.k === 'pound') { rect(x - 6, y - 7, 12, 8, INK); rect(x - 5, y - 6, 10, 6, '#A8A4A0'); rect(x - 5, y - 6, 10, 1, '#D0CCC6'); rect(x + 2, y - 12, 3, 6, '#6B4423'); }
+        else if (st.k === 'roll') { rect(x - 10, y - 2, 20, 3, '#E6C9A0'); rect(x - 9, y - 6, 18, 3, INK); rect(x - 8, y - 5, 16, 1, '#D9A86A'); }
+        else if (st.k === 'crumb') { for (let q = 0; q < 3; q++) { rect(x - 10 + q * 7, y - 4, 6, 5, INK); rect(x - 9 + q * 7, y - 3, 4, 2, ['#FFF8E7', '#FFE58A', '#D9A441'][q]); } }
+        else if (st.k === 'counter') { rect(x - 8, y - 3, 16, 5, '#FFF8E7'); for (let q = 0; q < 4; q++) rect(x - 8 + q * 4, y - 3, 2, 2, '#CC2233'); rect(x - 6, y - 1, 2, 2, '#CC2233'); rect(x - 2, y - 1, 2, 2, '#CC2233'); rect(x + 2, y - 1, 2, 2, '#CC2233'); rect(x + 6, y - 1, 2, 2, '#CC2233'); }   // a checked cloth: put it here
+        if (it) kItem(it, x, y - 8);
+        // how far the work has got: a bar on the door, quicker with arrows
+        if (it && K8.HAND.includes(st.k) && !it.burnt && K8.next(BOOK, it) === st.k) {
+          const f = progress(i), r = rate(i);
+          rect(x - 9, y + 8, 18, 5, INK); rect(x - 8, y + 9, Math.max(1, Math.round(16 * f)), 3, r ? (r > 1 && Math.sin(s.t * 20) > 0 ? '#7CE07C' : '#1FA463') : Math.sin(s.t * 6) > 0 ? '#FFD43A' : '#B8862A');
+          for (let q = 0; q < (r >= 2.5 ? 3 : r >= 2 ? 2 : r > 1 ? 1 : 0); q++) { const cx = x - 6 + q * 4 + (Math.floor(s.t * 10) % 2); for (let j = 0; j < 5; j++) rect(cx + (j < 3 ? j : 4 - j), y + 15 + j, 1, 1, '#E0862E'); }
+        }
+      });
+    }
+    // The two of them: running, working (strokes at the island, 3 a second, 8 with Pracuj), carrying what they hold
+    // up in both hands (in front of them while running), a shrug or a point, hops; at the end cheering or dizzy.
+    function kid(w, b, lag) {
+      const h = live.hand[w], at = workingAt(w), a = b.act;
+      let pose = 'stand', fr = K.loop(s.t + 9 + lag, 1.5), y = b.y, flip = b.face < 0, squash = s.t - b.stop < 0.06, k = -1;
+      if (s.over) { if (s.lost) { pose = 'dizzy'; fr = s.t; } else { pose = 'cheer'; fr = 0; y -= Math.round(Math.abs(Math.sin((s.t + lag) * Math.PI * 2.2)) * 4); } }
+      else if (b.to) { pose = 'run'; fr = s.t * 0.7; }
+      else if (a && a.a === 'shrug') { pose = 'shrug'; fr = 0; flip = a.d < 0; }
+      else if (a && a.a === 'point') { pose = 'point'; fr = K.frame(1); flip = a.d < 0; }
+      else if (at !== null && !b.to) {
+        const fast = quick(w), [up, down] = fast ? [0.07, 0.055] : [0.2, 0.13], p = ((s.t + lag) % (up + down) + up + down) % (up + down);
+        k = p < up ? 0 : 1; pose = 'tap'; fr = K.frame(k); y += k; flip = ST[at].x < b.x;
+        if (k === 1 && p - up < 0.05) squash = true;
+      } else if (h) { pose = K.pose(w, 'lift', 'stand'); fr = 0; }
+      if (b.hop && !s.over) { const v = s.t - b.hop.at; if (v < b.hop.dur) y -= Math.round(Math.sin((v / b.hop.dur) * Math.PI) * b.hop.h); }
+      const x = Math.round(b.x); y = Math.round(y);
+      ctx.save(); ctx.translate(x, y); if (squash) ctx.scale(1.04, 0.96); K.hero(w, 0, 0, pose, fr, flip); ctx.restore();
+      if (h && !s.over) {
+        const p = pose === 'run' ? K.hand(w, 'run', Math.floor(fr * 9), flip) : K.hand(w, pose === 'lift' ? 'lift' : 'stand', 0, flip);
+        kItem(h, x + p.x, y + p.y - (pose === 'lift' ? 5 : 2));
+      }
+    }
   }
 
   // Pexeso: pairs of cards face down on the table. With two playing, one turns the first card over and the other
