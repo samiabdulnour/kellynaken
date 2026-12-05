@@ -30,6 +30,13 @@ Some scenes hold an item to pick up, like a power-up. The drumstick is for hitti
 comes at them for a few seconds, and in the drums every hit counts twice. The boomerang is for throwing: in a dash it gives
 three throws that fly ahead, knock out the first thing in the way and come back.
 
+The walking levels (Ulice, Do kopce, Pláž Bondi, Nábytek) are about jumping and doing things together. The kids jump
+onto benches, awnings, scaffolding, roofs and rocks. A wall too high for one is climbed by standing on the other's head,
+and whoever gets up holds out a hand to pull the other up. Heavy things (a ladder, a log, a sofa, a bed) are lifted by
+both ends and carried together: to lean against a house, to bridge a stream, to load onto the ute. In Byt the bed, the
+sofa and the bookshelf need both kids too: one takes an end and waits until the other takes the other end. Alone
+(`?solo`), a crate stands by each high wall, and the heavy things can be carried alone, slowly.
+
 | Path | What it is |
 |---|---|
 | `game/world.js` | The world: the pins on both maps, every place, its scenes, the story lines. A new place is a new entry here plus its pictures. |
