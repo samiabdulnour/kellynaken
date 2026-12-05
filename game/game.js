@@ -7401,7 +7401,9 @@
       const x = hx + (FREE[0] - hx) * e, y = y1 + (FREE[1] - y1) * e, after = ((sc.thing && sc.thing.after) || 1400) / 1000;
       if (u > 0.3 && K.sprites[RESCUE]) {
         const hop = u > after + 0.6 ? Math.round(Math.max(0, Math.sin(u * 6)) * 6) : there ? 0 : Math.round(Math.abs(Math.sin(u * 9)));
-        K.figure(RESCUE, x, y - hop, !there ? 'run' : u < after + 0.6 ? 'stand' : hop > 2 ? 'joy' : 'cheer', u * 0.8, there, 0.4);   // out through the door, then turned to the kids
+        // her sheet faces right: turned round while she runs left out of the door, and once there, to the kids on the left
+        const flip = there ? x > 40 : FREE[0] < hx;
+        K.figure(RESCUE, x, y - hop, !there ? 'run' : u < after + 0.6 ? 'stand' : hop > 2 ? 'joy' : 'cheer', u * 0.8, flip, 0.4);   // out through the door, then turned to the kids
         if (u < after) cookbook(x + (there ? -7 : -4), y - 22);                                       // the thing in her hands, until it flies into the bag
       }
       if (u > 1.5 && !s.freeSaid && SAY.free) { s.freeSaid = true; say(SAY.free); }
