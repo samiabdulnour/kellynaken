@@ -8,7 +8,7 @@
 (() => {
   const { W, H, GROUND, INK, ctx, save, write, go, add, esc, rect, beep, clamp } = K, drum = K.drum;
   const WORLD = window.WORLD, places = WORLD.places, pins = WORLD.planet.pins;
-  const knownWhere = (w) => !!w && (!w.region || !!WORLD.regions[w.region]) && (!w.place || places.some((p) => p.id === w.place));   // a place this page has
+  const knownWhere = (w) => !!w && (!w.region || !!WORLD.regions[w.region]) && (!w.place || places.some((p) => p.id === w.place)) && (!w.gate || places.some((p) => p.id === w.gate.place));   // a place this page has
   const INSPECT = !!window.INSPECT;           // v3: one player, every level open, for trying levels out
 
   // ---- the line to the room ----
@@ -273,10 +273,11 @@
   }
 
   // ---- the lock of the new level: it waits for the thing found in the level before it. Choose it in the bag, then
-  // tap the lock. Without it, back to that level to find it. ----
+  // tap the lock. Without it: to the place in that level where it was left behind, to pick it up there (Look), not to
+  // play the whole level again. ----
   const Gate = (place, index) => {
     const l = levelOf(place, index), need = Room.needOf(LEVELS, l.g, WORLD), from = Room.prevOf(WORLD, LEVELS, l.g), info = WORLD.things[need] || { name: need, lock: '' };
-    let t = 0, held = null, shake = -9, opened = -9, sent = false, text = null, strip = null, bagBtn = null;
+    let t = 0, held = null, shake = -9, opened = -9, sent = false, text = null, strip = null, bagBtn = null, find = null, away = null;
     const LX = W / 2, LY = 150;                                          // where the lock hangs on the picture
     const say = (s) => { if (text) text.textContent = s; };
     function fillStrip() {
@@ -293,8 +294,11 @@
     }
     function hint() {
       if (bag().includes(need)) return say(`${info.lock} Vyberte něco z batohu a klepněte na zámek.`);
-      say(`${info.lock} Hledejte v úrovni ${from.sc.name}!`);
+      say(`${info.lock} Nechali jste to v úrovni ${from.sc.name}. Dojděte si pro to!`);
     }
+    // The way to the thing left behind, while it is not in the bag: a button with its picture on it, for whoever cannot
+    // read yet. True when that changed.
+    function showFind() { const now = !bag().includes(need); if (now === away) return false; away = now; find.hidden = !now; return true; }
     function useOn() {
       if (opened > 0) return;
       if (!held) { beep(180); shake = t; return hint(); }
@@ -305,18 +309,19 @@
       enter() {
         const bar = add(`<div class="bar"><button data-back>&lt; ${esc(WORLD.regions[place.region].name)}</button><span>${esc(l.sc.name)}</span></div>`);
         bar.querySelector('[data-back]').addEventListener('click', () => { beep(440); Net.send({ type: 'back' }); });
-        const card = add(`<div class="gate"><p></p><div class="strip"></div><button class="btn" data-find hidden></button></div>`);
-        text = card.querySelector('p'); strip = card.querySelector('.strip');
-        const find = card.querySelector('[data-find]');
-        if (!bag().includes(need)) { find.hidden = false; find.textContent = `Hledat: ${from.sc.name}`; find.addEventListener('click', () => { beep(520, 780); Net.send({ type: 'play', place: from.p.id, index: from.i }); }); }
+        const card = add(`<div class="gate"><p></p><div class="strip"></div><button class="btn" data-find hidden>Jít pro to</button></div>`);
+        text = card.querySelector('p'); strip = card.querySelector('.strip'); find = card.querySelector('[data-find]');
+        find.prepend(thingIcon(need, 1.6));
+        find.addEventListener('click', () => { beep(520, 780); Net.send({ type: 'look' }); });   // the room takes both of them to where it lies
         bagBtn = bagButton();
-        fillStrip(); hint();
+        fillStrip(); showFind(); hint();
         draft(l.sc.bg);
       },
       sync(s) {
         if (bagBtn) bagBtn.count();
         if (held && !bag().includes(held)) held = null;
         fillStrip();
+        if (showFind() && !held && opened < 0) hint();
         const o = s.opened;
         if (o && o.key === `${place.id}:${index}` && opened < 0 && Net.now() - o.at < 5000) {      // it opened (here, or on the other phone)
           opened = t; held = null; fillStrip(); say(`Odemčeno! ${l.sc.name}, jdeme na to!`); beep(784, 988, 1175); cheer('Odemčeno!');
@@ -351,17 +356,121 @@
     };
   };
 
+  // ---- the old level's place: the thing left behind there, lying where it was ----
+  // A lock whose thing was not picked up in the level before it sends the two of them here ('look'), not back into that
+  // level: only its place, with no story, no game, no clock and nothing to lose. The thing glints, bobs and has a ring
+  // round it, the picture a little darker round it, and after a few seconds (or at once after a tap beside it) a hand
+  // points at it. One tap on it, anywhere near it (a six-year-old's finger is big), and it flies into the bag on both
+  // phones; a moment later the room takes both back to the lock, to use it there. Back goes to the lock too.
+  const Look = (place, index) => {
+    const sc = place.scenes[index], th = sc.thing || {}, id = th.id, GY = sc.ground || GROUND, PX = 18;   // a little bigger than it was hidden (12) or lay on the way (14)
+    let t = 0, gotAt = 0, missAt = -9, tip = null, bagBtn = null, walk = null, duo = null;
+    const rings = [];
+    // Where it lies. `at`: where it hid on the level's picture while the story was told, the picture as the story shows
+    // it. `path`: the stretch of the walk around it, drawn as the walk draws it (Platform, still), the thing on the
+    // ground there or on what it lies on (or, one hanging in the air to be jumped for, as it hung there). Anything else
+    // (a thing that comes with a win: not left behind, unless a save skipped it): at `from`, or in the middle.
+    let cam = 0, spot = th.at ? { x: th.at[0], y: th.at[1] } : th.from ? { x: th.from[0], y: th.from[1] } : { x: W / 2, y: 150 }, foot = null;
+    const onWalk = !!(th.path && sc.platform);
+    if (onWalk) {
+      const L = Room.course.platform(sc), [x, h] = th.path;
+      const under = Math.max(0, L.top(x, 4), ...L.ledges.filter((e) => x > e.x && x < e.x + e.w && e.h <= h + 1).map((e) => e.h));
+      cam = clamp(Math.round(x - W / 2), 0, Math.max(0, L.length - W));
+      spot = { x: x - cam, y: GY - h - 8 };                                            // as the walk draws it
+      if (h - under <= 12) foot = GY - under;                                          // lying on the ground, or on what is under it
+    }
+    // its middle, the thing fitted into a PX square as thingAt() draws it (lying: standing on its foot)
+    const tall = () => { const sz = K.sprites.loot && K.sprites.loot.sizes && K.sprites.loot.sizes[id]; return sz && K.has('loot', id) ? Math.round(sz[1] * PX / Math.max(sz[0], sz[1])) : 10; };
+    const mid = () => (foot === null ? spot : { x: spot.x, y: foot - Math.round(tall() / 2) });
+    const say = () => { if (tip) tip.textContent = gotAt ? (mateHere() ? 'Máte to! Zpátky k zámku…' : 'Máš to! Zpátky k zámku…') : `Tady leží: ${thingName(id)}. ${mateHere() ? 'Klepněte na to, kdo dřív!' : 'Klepni na to!'}`; };
+    // Picked up: here (and the room is told), or on the other phone (the room says so). It pops and flies into the bag.
+    function pick(mine) {
+      const m = mid(); gotAt = t || 0.01;
+      if (mine) Net.send({ type: 'thing', id });
+      beep(784, 988, 1319); cheer(`${thingName(id)}!`); intoBag(id, m.x, m.y); say();
+    }
+    // A hand pointing at it, tapping, as a partner points in pexeso (POINTER): from above, or from below when it lies
+    // high up, under the bar.
+    function pointAt(m) {
+      const dip = Math.round(Math.abs(Math.sin(t * 4)) * 3), up = m.y < 44, x0 = Math.round(m.x) - 5, y0 = up ? Math.round(m.y) + 12 + dip : Math.round(m.y) - 28 - dip;
+      POINTER.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') rect(x0 + i, y0 + (up ? 15 - j : j), 1, 1, row[i] === 'X' ? INK : row[i] === 'C' ? '#FFD43A' : '#F6D2B0'); });
+    }
+    // The two of them, come back for it: to one side, facing it (never over it), cheering once it is picked up. Not at
+    // sea, where they only ever surf.
+    function kids() {
+      if (sc.play === 'run') return;
+      const m = mid(), right = m.x >= W / 2, gy = onWalk ? GY : GY - 10, joy = gotAt > 0 ? t - gotAt : -1, gear = ['platform', 'shoot', 'find'].includes(sc.play);
+      const who = [[me(), right ? 58 : W - 58, 0], ...(mateHere() ? [[mate(), right ? 28 : W - 28, 0.25]] : [])];
+      for (const [w, x, lag] of who) {
+        if (joy >= 0 && joy < 1.6) { const u = (joy + lag) % 0.5; K.hero(w, x, gy - Math.round(Math.sin((u / 0.5) * Math.PI) * 4), 'cheer', t, !right); }
+        else K.hero(w, x, gy, K.pose(w, gear ? 'idle' : 'stand', 'stand'), K.loop(t + lag, 1.5), !right);
+      }
+    }
+    return {
+      enter() {
+        const bar = add(`<div class="bar"><button data-back>&lt; Zámek</button><span>${esc(sc.name)}</span></div>`);
+        bar.querySelector('[data-back]').addEventListener('click', () => { beep(440); Net.send({ type: 'back' }); });
+        bagBtn = bagButton(); bagBtn.el.classList.add('up');                            // up in the corner: the thing flies into it
+        tip = add(`<p class="tip ${mid().y < 80 ? 'low' : 'up seek'}"></p>`);
+        if (st().where.got) gotAt = -1;                                                 // a phone back on this screen just after it was picked up
+        duo = mateHere(); say();
+        // the walk as they left it, won: what is heavy in its place (the bridge laid, the ladder up, the furniture in the ute)
+        if (onWalk) walk = Platform(sc, place, { got: [], beaten: [], set: Room.course.platform(sc).heavy.map((h) => h.id), heavyAt: {}, out: {}, fin: {}, hp: { ken: 3, kel: 3 }, max: 3, hold: { ken: null, kel: null }, carry: null, power: 0, wave0: null }, true);
+        draft(sc.bg);
+      },
+      sync(s) {
+        if (bagBtn) bagBtn.count();
+        if (!gotAt && s.where.got) pick(false);                                         // the other one was quicker
+        if (duo !== mateHere()) { duo = mateHere(); say(); }
+      },
+      tap(x, y) {
+        if (gotAt) return;
+        const m = mid();
+        if (Math.hypot(x - m.x, y - m.y) < 28) return pick(true);
+        beep(300); rings.push({ x, y, at: t }); missAt = t;                                 // not there: a ring where the finger landed, and the hand shows the way
+      },
+      update(dt) {
+        t += dt;
+        // picked up here, but the room never heard of it (a message lost on the way): it lies there again, to tap again
+        if (gotAt > 0 && t - gotAt > 2.5 && !st().where.got && !haveThing(id)) { gotAt = 0; say(); }
+      },
+      draw() {
+        if (!K.picture(sc.bg)) return K.background(sc.bg);                              // the picture is still on its way: only the loading dots
+        if (walk) walk.scenery(cam, t); else K.background(sc.bg, 0, place.look);
+        kids();
+        const m = mid(), here = gotAt === 0, a = here ? Math.min(1, t / 0.8) : gotAt > 0 ? Math.max(0, 1 - (t - gotAt) / 0.4) : 0;
+        if (a > 0) {                                                                      // a little darker round it, so the eye goes there
+          ctx.save(); ctx.fillStyle = `rgba(26,27,54,${(0.32 * a).toFixed(3)})`; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(m.x, m.y, 30, 0, Math.PI * 2); ctx.fill('evenodd'); ctx.restore();
+        }
+        for (const r of rings) { const u = (t - r.at) / 0.4; if (u < 1) { const k = Math.round(4 + u * 8); ctx.strokeStyle = `rgba(255,248,231,${1 - u})`; ctx.lineWidth = 1; ctx.strokeRect(Math.round(r.x - k) + 0.5, Math.round(r.y - k) + 0.5, 2 * k, 2 * k); } }
+        if (!here) return;
+        const u = (t % 1.3) / 1.3, r = 10 + u * 14, fade = (1 - u).toFixed(2);           // a ring growing out of it and fading, again and again (dark under it, to show on a light wall too)
+        for (let k = 0; k < 16; k++) {
+          const q = (k / 16) * Math.PI * 2, x = Math.round(m.x + Math.cos(q) * r) - 1, y = Math.round(m.y + Math.sin(q) * r) - 1;
+          rect(x + 1, y + 1, 2, 2, `rgba(43,31,26,${(fade * 0.6).toFixed(2)})`); rect(x, y, 2, 2, k % 2 ? `rgba(255,212,58,${fade})` : `rgba(255,248,231,${fade})`);
+        }
+        if (foot !== null) {                                                              // lying there: it rises a little off the ground, over its shadow
+          const lift = Math.round(1 - Math.cos(t * 3)), sw = 12 - lift * 2;
+          rect(Math.round(m.x - sw / 2), foot - 1, sw, 2, 'rgba(43,31,26,.35)');
+          thingAt(id, m.x, m.y - lift, PX);
+        } else thingAt(id, m.x, m.y + Math.round(Math.sin(t * 3) * 1.5), PX);
+        glint(m.x + 5, m.y - 6, t, 1.2);
+        if (t > 4 || missAt > 0) pointAt(m);
+      },
+    };
+  };
+
   // ---- which screen is up: the room says where everyone is, and both devices follow ----
   let shown = null, away = false;               // away: looking at the album, which is one's own business
   const waiting = document.getElementById('wait');
   function route() {
     const s = st(); if (!s) return;
     if (!knownWhere(s.where)) { waiting.hidden = false; waiting.textContent = 'Hra má novou verzi. Zavřete ji a otevřete znovu.'; return; }   // a newer game is live and this page could not load it
-    const key = s.where.screen === 'scene' ? 'scene:' + s.scene.key : s.where.screen + ':' + (s.where.place || s.where.region || '') + (s.where.screen === 'gate' ? ':' + s.where.index : '');
+    const key = s.where.screen === 'scene' ? 'scene:' + s.scene.key : s.where.screen + ':' + (s.where.place || s.where.region || '') + (s.where.screen === 'gate' || s.where.screen === 'look' ? ':' + s.where.index : '');
     if (key !== shown) {
       shown = key; away = false;
       const p = places.find((x) => x.id === s.where.place);
-      go(s.where.screen === 'region' ? Region(s.where.region) : s.where.screen === 'scene' ? Play(p, s.scene) : s.where.screen === 'rescued' ? Rescued(p) : s.where.screen === 'gate' ? Gate(p, s.where.index) : s.where.screen === 'planet' ? Planet : Czechia);
+      go(s.where.screen === 'region' ? Region(s.where.region) : s.where.screen === 'scene' ? Play(p, s.scene) : s.where.screen === 'rescued' ? Rescued(p) : s.where.screen === 'gate' ? Gate(p, s.where.index) : s.where.screen === 'look' ? Look(p, s.where.index) : s.where.screen === 'planet' ? Planet : Czechia);
     } else if (!away && K.scene && K.scene.sync) K.scene.sync(s);
     if (bagUi && bagUi.el.isConnected) bagUi.count();
     waiting.hidden = s.ready;
