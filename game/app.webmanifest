@@ -1,6 +1,7 @@
 {
   "name": "Kellyn a Ken",
   "short_name": "Kellyn a Ken",
+  "id": "./",
   "lang": "cs",
   "start_url": "./",
   "scope": "./",
@@ -11,6 +12,7 @@
   "theme_color": "#2B1F1A",
   "icons": [
     { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

@@ -18,9 +18,9 @@ html{background:var(--ink);-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{position:fixed;inset:0;background:var(--ink);color:var(--paper);
   font-family:'Kellyn Pixel','Courier New',monospace;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
 /* The safe area: the window less the notch, the rounded corners and the home bar (with viewport-fit=cover, also the
-   status bar of the game opened from the home screen). The engine measures it on #safe and fits the screen inside,
-   in the middle (--x, --y: where the screen's top left corner goes). */
-:root{--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px);--x:0px;--y:0px}
+   status bar of the game opened from the home screen). The engine measures it on #safe and fits the screen inside it
+   (--x, --y: where the screen's top left corner goes; --below: the room left under it). */
+:root{--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px);--x:0px;--y:0px;--below:0px}
 #safe{position:fixed;inset:0;padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);visibility:hidden;pointer-events:none}
 #stage{position:absolute;left:var(--x);top:var(--y);width:calc(192px * var(--s));height:calc(288px * var(--s))}
 #screen{position:absolute;inset:0;display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none}
@@ -90,7 +90,9 @@ button{font:inherit;color:inherit}
 .card.top{inset:1.5em 1em auto}
 .card.low{inset:auto 1em 1.5em}                                   /* the concert: under the stage, so the band is seen celebrating */
 /* The buttons along the bottom of a game: arrows on the left, the main button on the right, in every game alike. */
-#ui > .pad{position:absolute;inset:auto .6em .9em;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
+/* Over the picture's bottom edge; when there is a band under the picture, as low in it as fits (still above its own
+   shadow), so it covers only as much as the band is too low for it. In a roomy band it goes under the picture (below). */
+#ui > .pad{position:absolute;inset:auto .6em calc(max(.5em, .9em - var(--below)) - var(--below));display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
 .pad > div{display:flex;gap:.5em}
 .key{pointer-events:auto;position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;min-width:3.75em;height:3.75em;padding:0 .9em;display:grid;place-items:center;touch-action:none;cursor:pointer;
   font:inherit;font-weight:700;text-transform:uppercase;color:var(--ink);background:var(--paper);border:.25em solid var(--ink);

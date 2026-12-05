@@ -13,34 +13,44 @@ const K = (() => {
   ctx.imageSmoothingEnabled = false;
 
   // The screen fills the room it has: the window less the notch, the rounded corners and the home bar (the safe area,
-  // which #safe in game.css measures). It is kept a whole number of real pixels per canvas pixel when that costs
-  // almost nothing (iPhone 12 to 16: twice as big, 98 % of the width); otherwise it takes all the room, each canvas
-  // pixel then a pixel or so wider or narrower here and there, still drawn sharp, never blurred.
-  const safe = document.getElementById('safe'), PAD = 51;            // PAD: room for the buttons under the picture (6.375em: gap, key, shadow)
+  // which #safe in game.css measures). On a tall phone it leaves a band under itself for the game's buttons, so they
+  // cover nothing, whenever that costs it at most 6 % of its size (every iPhone upright, in Safari or from the home screen).
+  // It keeps a whole number of real pixels per canvas pixel when that fills at least 94 % of the room. Otherwise it takes
+  // all the room, each canvas pixel then a real pixel wider here and there, still sharp, never blurred, but only on a
+  // screen fine enough to hide that (a game pixel of 4 real pixels or more: phones, iPads, a Mac). On a coarser screen
+  // (a computer at 100 %) it takes a whole number of real pixels per game pixel, when that fills 80 % of the room.
+  const safe = document.getElementById('safe');
+  const PAD = 51.3;       // the room the buttons need under the picture: 6.4125em (gap .75, walk key 5.25, the big key's shadow .4125)
   function fit() {
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);         // iOS may have scrolled the page to show the save-code field
     const box = safe.getBoundingClientRect(), cs = getComputedStyle(safe), px = (v) => parseFloat(v) || 0;
     const l = px(cs.paddingLeft), t = px(cs.paddingTop), w = box.width - l - px(cs.paddingRight), h = box.height - t - px(cs.paddingBottom);
     if (w <= 0 || h <= 0) return;
-    const dpr = window.devicePixelRatio || 1, most = Math.min(w / W, h / H);
-    const steps = Math.floor(most * dpr / FINE), crisp = steps * FINE / dpr;     // real pixels per canvas pixel
-    // Otherwise as big as fits, its width a whole (even) number of real pixels, so its edges and its height land on them too.
-    const k = steps >= 1 && crisp >= most * 0.94 ? crisp : Math.max(2, Math.floor(W * most * dpr / 2) * 2) / (W * dpr);
-    // On a tall phone there is a band below the picture: the game's buttons go there, under the thumbs, covering nothing.
-    // The picture sits in the middle; if the band under it is too low for the buttons, it moves up to make room for them.
-    const band = h - H * k, roomy = band >= PAD * k, below = roomy ? Math.max(band / 2, PAD * k) : band / 2;
-    const snap = (v) => Math.round(v * dpr) / dpr, root = document.documentElement.style;
+    const dpr = window.devicePixelRatio || 1;
+    const fine = (m) => Math.floor(m * dpr / FINE) * FINE / dpr;          // every canvas pixel a whole number of real pixels
+    const whole = (m) => Math.floor(m * dpr) / dpr;                      // every game pixel a whole number of real pixels
+    const full = (m) => Math.max(2, Math.floor(W * m / 2) * 2) / W;      // all the room, an even number of CSS pixels wide (so its height is whole too)
+    const sharp = (m) => fine(m) > 0 && fine(m) >= m * 0.94 ? fine(m) : m * dpr >= 4 ? full(m) : whole(m) > 0 && whole(m) >= m * 0.8 ? whole(m) : full(m);
+    const most = Math.min(w / W, h / H), under = Math.min(w / W, h / (H + PAD));
+    const k = sharp(under >= most * 0.94 ? under : most);
+    // The band left under the picture: tall enough for the buttons (roomy), the picture sits in the middle, moved up as far
+    // as the buttons need. Otherwise it goes to the top, and the buttons stand at the bottom of the room, over the picture
+    // only as much as the band is too low for them (--below: the band, which game.css takes off their place on the picture).
+    const band = h - H * k, roomy = band >= PAD * k, y = roomy ? Math.min(band / 2, band - PAD * k) : 0;
+    const root = document.documentElement.style;
     root.setProperty('--s', k);
-    root.setProperty('--x', snap(l + (w - W * k) / 2) + 'px');
-    root.setProperty('--y', snap(t + band - below) + 'px');
+    root.setProperty('--x', Math.round(l + (w - W * k) / 2) + 'px');     // whole CSS pixels: WebKit draws the canvas there, and the UI over it too
+    root.setProperty('--y', Math.round(t + y) + 'px');
+    root.setProperty('--below', Math.max(0, Math.round(band - y)) + 'px');
     document.documentElement.classList.toggle('roomy', roomy);
   }
-  // Again whenever the window changes: turned, Safari's bars, a split screen. Taps find their place on the canvas as it
-  // is at that moment (getBoundingClientRect, below), so they stay true after a refit.
-  let refit = 0;
-  const later = () => { clearTimeout(refit); refit = setTimeout(fit, 60); };
-  window.addEventListener('resize', later);
-  window.addEventListener('orientationchange', () => { later(); setTimeout(fit, 400); });   // iPhones settle a moment after turning
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', later);
+  // Again whenever the room changes: turned, Safari's bars, a split screen, the safe area (an app opened from the home
+  // screen may get it a moment late, with no resize). Taps find their place on the canvas as it is at that moment
+  // (getBoundingClientRect, below), so they stay true after a refit.
+  window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', () => { fit(); setTimeout(fit, 400); });     // iPhones settle a moment after turning
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
+  if (window.ResizeObserver) new ResizeObserver(() => fit()).observe(safe);
   fit();
 
   // ---- small helpers ----
