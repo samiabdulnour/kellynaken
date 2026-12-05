@@ -288,8 +288,9 @@
 
   // ---- the lock of the new level: it waits for the thing found in the level before it. Choose it in the bag, then
   // tap the lock. Without it: to the place in that level where it was left behind, to pick it up there (Look), not to
-  // play the whole level again. ----
-  const Gate = (place, index) => {
+  // play the whole level again. Fetched so (`fetched`: they come from there, or it reached the bag while the lock was
+  // up), the thing beckons in the strip, and once chosen the lock does, for whoever cannot read the hint. ----
+  const Gate = (place, index, fetched) => {
     const l = levelOf(place, index), need = Room.needOf(LEVELS, l.g, WORLD), from = Room.prevOf(WORLD, LEVELS, l.g), info = WORLD.things[need] || { name: need, lock: '' };
     let t = 0, held = null, shake = -9, opened = -9, sent = false, text = null, strip = null, bagBtn = null, find = null, away = null, duo = null;
     const LX = W / 2, LY = 150;                                          // where the lock hangs on the picture
@@ -301,7 +302,7 @@
       if (!mine.length) { strip.hidden = true; return; }
       strip.hidden = false;
       for (const id of mine) {
-        const b = document.createElement('button'); b.className = 'slot' + (held === id ? ' held' : ''); b.dataset.id = id; b.appendChild(thingIcon(id, 2)); b.setAttribute('aria-label', thingName(id));
+        const b = document.createElement('button'); b.className = 'slot' + (held === id ? ' held' : fetched && !held && id === need && opened < 0 ? ' want' : ''); b.dataset.id = id; b.appendChild(thingIcon(id, 2)); b.setAttribute('aria-label', thingName(id));
         b.addEventListener('click', () => { beep(660); held = held === id ? null : id; fillStrip(); say(held ? `${thingName(held)}: teď klepni na zámek.` : info.lock); });
         strip.appendChild(b);
       }
@@ -316,7 +317,7 @@
     // The way to the thing left behind, while they do not have it: a button with its picture on it, for whoever cannot
     // read yet. Not once it is used either: on opening, the thing goes from the bag to the collection, and the button
     // must not come back while the lock springs open. True when that changed.
-    function showFind() { const now = !haveThing(need); if (now === away) return false; away = now; find.hidden = !now; return true; }
+    function showFind() { const now = !haveThing(need); if (now === away) return false; if (away && !now) fetched = true; away = now; find.hidden = !now; return true; }
     function useOn() {
       if (opened > 0) return;
       if (!held) { beep(180); shake = t; return hint(); }
@@ -332,14 +333,15 @@
         find.prepend(thingIcon(need, 1.6));
         find.addEventListener('click', () => { beep(520, 780); Net.send({ type: 'look' }); });   // the room takes both of them to where it lies
         bagBtn = bagButton();
-        fillStrip(); showFind(); duo = mateHere(); hint();
+        showFind(); fillStrip(); duo = mateHere(); hint();
         draft(l.sc.bg);
       },
       sync(s) {
         if (bagBtn) bagBtn.count();
         if (held && !bag().includes(held)) held = null;
+        const changed = showFind();
         fillStrip();
-        if ((showFind() || duo !== mateHere()) && !held && opened < 0) hint();            // fetched, or one of them came or went
+        if ((changed || duo !== mateHere()) && !held && opened < 0) hint();                // fetched, or one of them came or went
         duo = mateHere();
         const o = s.opened;
         if (o && o.key === `${place.id}:${index}` && opened < 0 && Net.now() - o.at < 5000) {      // it opened (here, or on the other phone)
@@ -370,6 +372,7 @@
         if (opened < 0) {                                                                         // what it waits for, faint above it (or in the hand, held)
           ctx.save(); ctx.globalAlpha = held ? 1 : 0.35; thingAt(held || need, x, y - 46 + Math.round(Math.sin(t * 3) * 2), 22); ctx.restore();
           if (!held) { rect(x - 1, y - 62, 3, 3, '#FFF8E7'); glint(x + 12, y - 52, t, 1.6); }
+          else if (fetched && held === need) beacon(LX, y - 8, t, 26, 12);                       // fetched and chosen: now the lock
         } else for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, r = (t - opened) * 70; if (r < 60) rect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), 2, 2, i % 2 ? '#FFD43A' : '#FFF8E7'); }
       },
     };
@@ -480,9 +483,9 @@
     if (!knownWhere(s.where)) { waiting.hidden = false; waiting.textContent = 'Hra má novou verzi. Zavřete ji a otevřete znovu.'; return; }   // a newer game is live and this page could not load it
     const key = s.where.screen === 'scene' ? 'scene:' + s.scene.key : s.where.screen + ':' + (s.where.place || s.where.region || '') + (s.where.screen === 'gate' || s.where.screen === 'look' ? ':' + s.where.index : '');
     if (key !== shown) {
-      shown = key; away = false;
+      const was = shown || ''; shown = key; away = false;
       const p = places.find((x) => x.id === s.where.place);
-      go(s.where.screen === 'region' ? Region(s.where.region) : s.where.screen === 'scene' ? Play(p, s.scene) : s.where.screen === 'rescued' ? Rescued(p) : s.where.screen === 'gate' ? Gate(p, s.where.index) : s.where.screen === 'look' ? Look(p, s.where.index) : s.where.screen === 'planet' ? Planet : Czechia);
+      go(s.where.screen === 'region' ? Region(s.where.region) : s.where.screen === 'scene' ? Play(p, s.scene) : s.where.screen === 'rescued' ? Rescued(p) : s.where.screen === 'gate' ? Gate(p, s.where.index, was.startsWith('look:')) : s.where.screen === 'look' ? Look(p, s.where.index) : s.where.screen === 'planet' ? Planet : Czechia);
     } else if (!away && K.scene && K.scene.sync) K.scene.sync(s);
     if (bagUi && bagUi.el.isConnected) bagUi.count();
     waiting.hidden = s.ready;
