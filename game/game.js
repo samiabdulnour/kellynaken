@@ -1216,7 +1216,8 @@
     function drift(dt) {
       const someone = out(who) ? who : mateHere() && out(mate()) ? mate() : null;
       if (!someone) { s.bub = null; return; }
-      const walker = someone === who ? s.mate : s.me, moving = someone === who ? WALKS.includes(s.mate.pose) : s.dir !== 0;
+      // moving: actually getting somewhere (pushing against a wall is standing), the same on both phones
+      const walker = someone === who ? s.mate : s.me, moving = someone === who ? WALKS.includes(s.mate.pose) : !!s.me.walking;
       const to = { x: walker.x - walker.face * (moving ? 22 : 0), y: walker.y + 62 };
       const lift = floating(someone) ? 20 : 62;                                                // a float's bubble starts round the hero, where its ring closed
       if (!s.bub) s.bub = someone === who ? { x: s.me.x, y: s.me.y + lift } : { x: s.mate.x, y: s.mate.y + lift };
@@ -1462,10 +1463,12 @@
       }
     }
     // Letting the partner out of the bubble: the room hears where this hero took off from (on their feet, safely),
-    // and the partner comes out there, on both phones the same.
+    // and the partner comes out there, on both phones the same: a step behind this hero (or in front), where the floor
+    // is just as high and nothing is in the way, so the two stand side by side, not one inside the other.
     function revive() {
-      const m = s.me;
-      s.freed = t(); Net.send({ type: 'ev', e: 'revive', x: Math.round(m.gx), y: Math.round(m.gy) }); beep(523, 659, 784, 1047);
+      const m = s.me, side = (q) => q > 8 && q < LEN - 8 && standFloor(q, m.gy + 1) === m.gy && !blocks(q, m.gy, true) && !inWater(q, m.gy);
+      const x = [m.gx - m.face * 10, m.gx + m.face * 10].find(side) ?? m.gx;
+      s.freed = t(); s.popNear = 0; Net.send({ type: 'ev', e: 'revive', x: Math.round(x), y: Math.round(m.gy) }); beep(523, 659, 784, 1047);
       if (SOFT) { m.inv = Math.max(m.inv, 1.2); cheer(mate() === 'kel' ? 'Volná!' : 'Volný!'); }                             // forgiving: the one who helped is safe a moment too
     }
     // ---- the heavy things, as this phone sees them ----
@@ -1672,25 +1675,39 @@
       // door, looking for something, is not stuck)
       const due = wall ? 15 : door ? 25 : far ? 30 : Infinity, u = wall ? q.n : Math.min(q.n, q.still);
       if (u < due - RING) { q.ring = null; return; }
-      const dots = clamp(Math.floor((u - (due - RING)) / 0.15) + 1, 1, 40);
-      if (!q.ring) { q.ring = { dots, beep: s.t }; beep(330, 440); say(`Bublina tě donese ke ${DAT[mate()]}.`); }
+      const dots = clamp(Math.floor((u - (due - RING)) / 0.15) + 1, 1, 40), text = `Bublina tě donese ke ${DAT[mate()]}.`;
+      if (!q.ring) { q.ring = { dots, beep: s.t }; beep(330, 440); say(text); }
       else { q.ring.dots = dots; if (s.t - q.ring.beep >= 2) { q.ring.beep = s.t; beep(330, 440); } }
+      if (view.tip.textContent === text) s.tipAt = s.t;                                          // the tip stays while the ring closes
       if (u >= due) floatOff();
     }
     // Off in the bubble: the room hears it (and, if it has not taken it in 3 s, hears it again while it is still due).
     // It says how many times this hero has floated, as far as this phone knows: a word that comes late, after the room
     // has already taken it (or after they were let out again), is not taken twice.
     function floatOff() { const q = s.lone; if (!q || s.t - q.sent < 3) return; q.sent = s.t; Net.send({ type: 'ev', e: 'float', k: (live.floats && live.floats[who]) | 0 }); }
-    // The partner floating after me: once I stand still on my feet with the bubble just over my head for 1.5 s, they
-    // are let out here, as if I had jumped into it.
+    // The partner floating after me: once I have stood on my feet, not getting anywhere, with the bubble just over my
+    // head for 1.5 s, they are let out here, as if I had jumped into it. A knock, a wave or a step does not start it
+    // all over again (it only runs back a little), and with the bubble by me for 4 s and still not out, I am told to
+    // jump into it.
     function popFloat(dt) {
       const m = s.me, bb = mateHere() && floating(mate()) && !out(who) ? bubbleAt() : null;
-      const near = bb && m.ground && !m.on && !m.walking && !s.dir && !s.pull && t() - s.freed > 1 && Math.abs(bb.x - m.x) <= 12 && Math.abs(bb.y - (m.y + 62)) <= 12;
-      s.popWait = near ? (s.popWait || 0) + dt : 0;
-      if (s.popWait >= 1.5) { s.popWait = 0; revive(); }
+      if (!bb) { s.popWait = 0; s.popNear = 0; return; }
+      const dx = Math.abs(bb.x - m.x), dy = Math.abs(bb.y - (m.y + 62));
+      const over = m.ground && !m.on && !m.walking && !s.pull && t() - s.freed > 1 && dx <= 12 && dy <= 12;
+      s.popWait = over ? (s.popWait || 0) + dt : Math.max(0, (s.popWait || 0) - dt);
+      if (s.popWait >= 1.5) { s.popWait = 0; revive(); return; }
+      s.popNear = dx < 40 && dy < 40 ? (s.popNear || 0) + dt : 0;
+      if (s.popNear >= 4 && t() - (s.popTold || -99) > 8 && !s.over) { s.popTold = t(); say('Vyskoč do bubliny!'); }
     }
-    // The closing ring (dots of the bubble's rim, `n` of its 40), round the hero's middle.
-    function ring(x, y, n) { for (let a = 0; a < n; a++) { const v = a / 40 * Math.PI * 2; rect(Math.round(x + Math.cos(v) * 13), Math.round(y + Math.sin(v) * 13), 1, 1, a % 5 ? '#BFE8FF' : '#FFFFFF'); } }
+    // The closing ring (`n` of its 40 little bubbles), round the whole hero, from the top round: big enough to see on
+    // a phone, and a little pulse so the eye goes to it.
+    function ring(x, y, n, tt) {
+      const r = 27 + (Math.sin(tt * 6) > 0.6 ? 1 : 0);
+      for (let a = 0; a < n; a++) {
+        const v = a / 40 * Math.PI * 2 - Math.PI / 2, px = Math.round(x + Math.cos(v) * r) - 1, py = Math.round(y + Math.sin(v) * r) - 1;
+        rect(px + 1, py + 1, 2, 2, '#3F7FB5'); rect(px, py, 2, 2, a % 5 ? '#BFE8FF' : '#FFFFFF');   // a little bubble, with a shadow to stand out
+      }
+    }
     const t = () => s.t;
     // How old the partner's newest word of where they are is, in seconds (Infinity before the first): since it came,
     // and how much longer than the quickest of late it took to come. Since anything at all was heard from them.
@@ -1749,7 +1766,7 @@
           left: missing().map((it) => { const at = posOf(it); return { id: it.id, x: at.x, h: at.h, gull: !scrapAt(it) }; }), hunt: s.hunt, shut: missing().length > 0, bottle: BOTTLE,
           gulls: GULLS.map((it) => { const g = gullCarry(it); return g && { x: g.x, y: g.y }; }).filter(Boolean), opened: !!s.openAt, wet: s.t - s.wetAt < 0.6 } }),
       sync(n) {
-        const wasOut = out(who), mateWas = mateHere() && out(mate()), wasFloat = floating(who);
+        const wasOut = out(who), mateWas = mateHere() && out(mate()), wasFloat = floating(who), mateFloated = mateHere() && floating(mate());
         for (const id of n.beaten || []) if (!s.popped.has(id) && !live.beaten.includes(id)) {   // knocked out by the other one: it flies off here too
           s.popped.add(id); const f = L.foes[parseInt(id, 10)], p = f && dive(f, L.at(f, s.t));
           if (p && Math.abs(p.x - s.cam - W / 2) < W) s.pops.push({ x: p.x, y: p.y + 10, at: s.t, kind: f.kind, dir: p.dir || 1, away: p.x >= s.mate.x ? 1 : -1, how: 'hit' });
@@ -1760,10 +1777,15 @@
           const f = live.freed && live.freed[who], b = s.mate;
           const at = f ? f : b.tx !== null && mateAge() <= 1.5 ? { x: b.tx, y: b.ty } : s.bub ? { x: s.bub.x, y: s.bub.y - 62 } : { x: b.x, y: b.y };
           standAt(at.x, at.y); s.me.inv = 1.6; s.lone = null;
-          say(wasFloat ? (out(mate()) ? 'Teď jdeš ty!' : `Jsi u ${ACC[mate()]}!`) : who === 'kel' ? 'Jsi volná! Díky.' : 'Jsi volný! Díky.');   // floated: next to the partner (or on alone, the partner out of hearts)
+          // floated: next to the partner (or on alone, the partner just out of hearts, their bubble now following me)
+          say(wasFloat ? (out(mate()) ? `Teď jdeš ty! Vysvoboď ${ACC[mate()]} z bubliny.` : `Jsi u ${ACC[mate()]}!`) : who === 'kel' ? 'Jsi volná! Díky.' : 'Jsi volný! Díky.');
         }
-        if (!wasOut && out(who)) say(floating(who) ? `Letíš ke ${DAT[mate()]}.` : mateHere() && !out(mate()) ? `Jsi v bublině. ${heroName(mate())} se zastaví a vyskočí pro tebe.` : 'Došla srdíčka.');
-        if (!mateWas && mateHere() && out(mate()) && !out(who)) say(floating(mate()) ? `${heroName(mate())} letí za tebou. Zastav se!` : `${heroName(mate())} je v bublině! Zastav se a vyskoč.`);
+        if (!wasOut && out(who)) {
+          say(floating(who) ? `Letíš ke ${DAT[mate()]}.` : mateHere() && !out(mate()) ? `Jsi v bublině. ${heroName(mate())} se zastaví a vyskočí pro tebe.` : 'Došla srdíčka.');
+          if (floating(who)) beep(330, 440, 587, 784);                                            // up and away: a rising whoosh
+        }
+        if (mateFloated && !out(mate()) && !out(who)) say(`${heroName(mate())} je u tebe!`);           // the one who floated after me is out, here
+        if (!mateWas && !wasOut && mateHere() && out(mate()) && !out(who)) say(floating(mate()) ? `${heroName(mate())} letí za tebou. Zastav se!` : `${heroName(mate())} je v bublině! Zastav se a vyskoč.`);
         if (live.picked && sc.pickup && !s.told) { s.told = true; say(WORLD.items[sc.pickup].dash); }
         const theirs = (it) => s.mate.load && s.mate.load.it === it;                               // held up over their head here, to fly off from there
         for (const it of scraps) if (live.got.includes(it.id) && !seen.has(it.id)) {               // a piece found by the other one: it flies up into the note here too
@@ -1923,7 +1945,7 @@
         if (!under) drawMate();
         if (out(who)) { if (mateHere() && s.bub) bubble(who, bubbleAt(), X, Y, tt); else K.hero(who, X(m.x), Y(m.y), 'dizzy', tt, m.face < 0); }
         else kid(who, m, true, X, Y, tt, m.inv > 0 && Math.floor(tt * 14) % 2);
-        if (!out(who) && s.lone && s.lone.ring) ring(X(m.x), Y(m.y + 20), s.lone.ring.dots);    // the bubble coming for me
+        if (!out(who) && s.lone && s.lone.ring) ring(X(m.x), Y(m.y + 25), s.lone.ring.dots, tt);   // the bubble coming for me
         if (under) drawMate();
         for (const h of HEAVY) if (upNow(h)) heavyDraw(h, X, Y, tt);
         targets(X, Y, tt);
@@ -2556,10 +2578,12 @@
     // A press in the bubble wobbles it and the one inside waves for help (on both phones; the other's flashes too).
     function bubble(w, b, X, Y, tt) {
       const at = w === who ? s.wobble || -9 : s.mateWave, u = tt - at;
-      const x = X(b.x), y = Y(b.y), r = 13 + (u < 0.4 ? Math.round(Math.sin(u * 30) * 2) : 0), lit = w !== who && u < 0.2;
+      // out of hearts: sitting dizzy; floating after the other (nothing went wrong, it is a ride): standing calmly, in a
+      // bubble big enough to stand in
+      const fl = floating(w), x = X(b.x), y = Y(b.y), r = (fl ? 18 : 13) + (u < 0.4 ? Math.round(Math.sin(u * 30) * 2) : 0), lit = w !== who && u < 0.2;
       for (let a = 0; a < 40; a++) { const v = a / 40 * Math.PI * 2; rect(Math.round(x + Math.cos(v) * r), Math.round(y + Math.sin(v) * r), 1, 1, a % 5 && !lit ? '#BFE8FF' : '#FFFFFF'); }
-      rect(x - 7, y - 9, 3, 2, '#FFFFFF');
-      K.figure(w, x, y + 10, u < 0.3 ? 'cheer' : 'dizzy', tt, false, 0.3);
+      rect(x - (fl ? 11 : 7), y - (fl ? 12 : 9), 3, 2, '#FFFFFF');
+      K.figure(w, x, y + (fl ? 15 : 10), u < 0.3 ? 'cheer' : fl ? 'stand' : 'dizzy', tt, false, 0.3);
     }
     // ---- the beach (cfg.note, cfg.waves) ----
     // A piece of the message picked up here: gone from the sand at once, a sparkle, the hero picks it up, and from
