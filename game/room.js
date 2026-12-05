@@ -297,7 +297,9 @@
     // The shelf of a dish being learnt: what goes in and what does not, shuffled by the seed (the same on both phones).
     // With two each sees only half of it (`who`), and each half has at least one thing that goes in. One who has done
     // nothing for IDLE seconds while their half still holds something that goes in: the room opens the whole shelf
-    // to both (`open`, whose half it was), so the other one is never stuck waiting.
+    // to both (`open`, whose half it was), so the other one is never stuck waiting. In the same way the recipe card
+    // goes on without one who has not tapped Dál for twice as long while the other has (they may be reading); from
+    // then on (`gone`) the next cards wait for them only a moment, until they do something again.
     shelf(seed, d, learn, two) {
       const r = rng((seed + d * 7919) >>> 0), foods = [...learn.with, ...learn.not].map((f) => [f, r()]).sort((a, b) => a[1] - b[1]).map((q) => q[0]);
       const who = foods.map((f, i) => (!two ? null : i % 2 ? 'kel' : 'ken'));
@@ -461,7 +463,8 @@
       // each hand (`hand`), where each works (`at`), when each last did something (`last`, for fairness), what went
       // wrong (`no`: the refusal, for the phone that asked). Learning: which dish and which part of it (`stage`: its
       // card, picking from the shelf, a step by hand, cooking, done), what is in the bowl, the work done on the step (and
-      // for crumbing, `dips`: how many dips so far, which says the next bowl), when each last did something (`busy`).
+      // for crumbing, `dips`: how many dips so far, which says the next bowl), when each last did something (`busy`),
+      // when the card came up (`cardAt`).
       if (sc.play === 'kitchen' && sc.kitchen.mode === 'serve') {
         const cfg = sc.kitchen, k = two ? 1 : 0;
         Object.assign(sn, { mode: 'serve', two, lives: cfg.lives[k], need: cfg.need[k], served: 0, burnt: 0, left: 0, trash: 0, tt: 0, next: 0, serial: 0, orders: [],
@@ -469,7 +472,7 @@
       }
       if (sc.play === 'kitchen' && sc.kitchen.mode !== 'serve')
         Object.assign(sn, { mode: 'learn', two, dish: 0, stage: 'card', step: 0, in: [], n: 0, need: 0, dips: 0, cookAt: 0, doneAt: 0, wrong: 0, burnt: 0, ok: {}, no: null, got: null, cooked: null,
-          by: { ken: 0, kel: 0 }, lastTug: null, lastTugAt: 0, tugAt: { ken: 0, kel: 0 }, turns: 0, combo: 0, comboAt: 0, made: [], busy: { ken: 0, kel: 0 }, pickAt: 0, open: null });
+          by: { ken: 0, kel: 0 }, lastTug: null, lastTugAt: 0, tugAt: { ken: 0, kel: 0 }, turns: 0, combo: 0, comboAt: 0, made: [], busy: { ken: 0, kel: 0 }, cardAt: 0, pickAt: 0, open: null, gone: null });
       if (sn.lives !== undefined) sn.maxLives = sn.lives;                                   // for the stars: how many they started with
     }
     // The echo game: a rhythm to repeat, Simon-style. `tune` makes the whole rhythm once; each round plays one stroke
@@ -550,6 +553,10 @@
       const t = (now() - sn.startAt) / 1000; if (t < 0) return false;
       const cfg = sc.kitchen, book = world.cookbook, K8 = KITCHEN;
       if (sn.mode === 'learn') {
+        if (sn.stage === 'card' && sn.two) {                                                   // one has read the card, the other has gone quiet
+          const late = ['ken', 'kel'].find((w) => !sn.ok[w] && sn.ok[w === 'ken' ? 'kel' : 'ken'] && t - Math.max(sn.cardAt, sn.busy[w]) > (sn.gone === w ? 4 : K8.IDLE * 2));
+          if (late) { Object.assign(sn, { stage: 'pick', ok: {}, pickAt: t, open: late, gone: late }); return true; }
+        }
         if (sn.stage === 'pick' && sn.two && !sn.open) {                                       // one has gone quiet with their half still full
           const learn = book.dishes[cfg.dishes[sn.dish]].learn, half = K8.shelf(sn.seed, sn.dish, learn, true);
           const gone = ['ken', 'kel'].find((w) => t - Math.max(sn.pickAt, sn.busy[w]) > K8.IDLE && half.some((q) => q.who === w && learn.with.includes(q.food) && !sn.in.includes(q.food)));
@@ -559,7 +566,7 @@
         if (sn.stage === 'done' && t >= sn.doneAt + 2.5) {
           sn.made.push(cfg.dishes[sn.dish]);
           if (sn.dish + 1 >= cfg.dishes.length) sn.phase = 'won';
-          else Object.assign(sn, { dish: sn.dish + 1, stage: 'card', step: 0, in: [], n: 0, need: 0, dips: 0, ok: {}, got: null, open: null });
+          else Object.assign(sn, { dish: sn.dish + 1, stage: 'card', step: 0, in: [], n: 0, need: 0, dips: 0, ok: {}, got: null, open: null, cardAt: t });
           return true;
         }
         return false;
@@ -724,7 +731,7 @@
       const learn = world.cookbook.dishes[sc.kitchen.dishes[sn.dish]].learn, t = (now() - sn.startAt) / 1000, other = who === 'ken' ? 'kel' : 'ken';
       if (m.d !== undefined && m.d !== sn.dish) return;
       const no = (why, food) => { sn.no = { who, why, food: food || null, n: (sn.no ? sn.no.n : 0) + 1 }; };
-      if (['ok', 'put', 'work', 'out'].includes(m.e)) sn.busy[who] = Math.max(0, t);
+      if (['ok', 'put', 'work', 'out'].includes(m.e)) { sn.busy[who] = Math.max(0, t); if (sn.gone === who) sn.gone = null; }
       if (m.e === 'ok' && sn.stage === 'card') {
         sn.ok = { ...sn.ok, [who]: true };
         if (solo || !sn.two || !both() || (sn.ok.ken && sn.ok.kel)) { sn.stage = 'pick'; sn.ok = {}; sn.pickAt = Math.max(0, t); sn.open = null; }
