@@ -516,8 +516,9 @@
     // Pergola: the officials come and go by the clock. One comes the first time enough pieces stand (four seconds apart
     // when several are due at once, as after a lost game goes on from its flag). At the end of his round he takes the
     // newest piece off, back onto the pile, and goes away; never while a piece hangs on the hook or is falling (he
-    // waits for it), so the piece let go always lands where it was aimed. After `most` pieces he goes home for good.
-    // From the table, or back from away, he starts a new round. A flag whose piece he took is gone too.
+    // waits for it), so the piece let go always lands where it was aimed; and one piece at a time (two due together
+    // take theirs nearly a second apart, so both phones show each one fly back). After `most` pieces he goes home for
+    // good. From the table, or back from away, he starts a new round. A flag whose piece he took is gone too.
     function copsTick(sc, sn) {
       const cfg = sc.tower.officers, t = (now() - sn.startAt) / 1000; if (t < 0) return false;
       const list = (sn.two && cfg.comeTwo) || cfg.come;
@@ -526,11 +527,11 @@
       for (const c of sn.cops) {
         if (c.ph === 'done' || t < course.cop(cfg, c, t, sn.two).due) continue;
         if (c.ph === 'go') {
-          if (now() < sn.busyUntil || sn.holding) continue;
+          if (now() < sn.busyUntil || sn.holding || (sn.took && t < sn.took.t + 0.9)) continue;
           const built = sn.floors.length - 1;
           if (built > 0) {
             sn.floors.pop(); sn.taken++; c.got++;
-            sn.took = { n: (sn.took ? sn.took.n : 0) + 1, i: built, by: c.id };          // for both phones: it flies back onto the pile
+            sn.took = { n: (sn.took ? sn.took.n : 0) + 1, i: built, by: c.id, t };       // for both phones: it flies back onto the pile
             const every = sc.tower.check || 5; if (sn.check > built - 1) sn.check = Math.floor((built - 1) / every) * every;
           }
           Object.assign(c, { ph: c.got >= cfg.most ? 'done' : 'away', at: t, from: -1 });
