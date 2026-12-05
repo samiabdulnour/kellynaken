@@ -296,9 +296,10 @@
       if (bag().includes(need)) return say(`${info.lock} Vyberte něco z batohu a klepněte na zámek.`);
       say(`${info.lock} Nechali jste to v úrovni ${from.sc.name}. Dojděte si pro to!`);
     }
-    // The way to the thing left behind, while it is not in the bag: a button with its picture on it, for whoever cannot
-    // read yet. True when that changed.
-    function showFind() { const now = !bag().includes(need); if (now === away) return false; away = now; find.hidden = !now; return true; }
+    // The way to the thing left behind, while they do not have it: a button with its picture on it, for whoever cannot
+    // read yet. Not once it is used either: on opening, the thing goes from the bag to the collection, and the button
+    // must not come back while the lock springs open. True when that changed.
+    function showFind() { const now = !haveThing(need); if (now === away) return false; away = now; find.hidden = !now; return true; }
     function useOn() {
       if (opened > 0) return;
       if (!held) { beep(180); shake = t; return hint(); }
