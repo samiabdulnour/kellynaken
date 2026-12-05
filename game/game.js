@@ -34,7 +34,7 @@
       if (m.type === 'state') {
         if (newer(m)) return;
         off = off === null ? m.now - Date.now() : Math.max(off, m.now - Date.now());   // the room's clock, as near as the fastest message shows
-        state = m; save.places = m.save.places; save.album = m.save.album; save.round = m.save.round | 0; save.stars = m.save.stars || {}; save.things = m.save.things || []; save.used = m.save.used || []; write();     // each device remembers too, in case the server forgets
+        state = m; save.places = m.save.places; save.album = m.save.album; save.round = m.save.round | 0; save.stars = m.save.stars || {}; save.things = m.save.things || []; save.used = m.save.used || []; save.paint = m.save.paint || null; write();     // each device remembers too, in case the server forgets
         hear.state(m);
       } else if (m.type === 'fx') hear.fx(m);
       else if (m.type === 'taken') { leave(); hear.taken(); }
@@ -43,14 +43,14 @@
     // The stream to the server. If it breaks (a tunnel, a sleeping server) it is opened afresh, bringing along what this
     // device remembers, so a server that has just woken up with an empty memory is told how far they had got.
     function listen() {
-      const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}) };
+      const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}), ...(save.paint ? { paint: save.paint } : {}) };
       es = new EventSource(`${base}/api/stream?who=${who}&id=${save.id}&save=${encodeURIComponent(JSON.stringify(mine))}`);
       es.onmessage = (e) => { let m = null; try { m = JSON.parse(e.data); } catch (err) {} if (m) take(m); };
       es.onerror = () => { if (!es) return; es.close(); es = null; if (who) again = setTimeout(listen, 1500); };
     }
     function join(w) {
       leave(); who = w;
-      const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}) };
+      const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}), ...(save.paint ? { paint: save.paint } : {}) };
       if (solo) {
         const r = Room.create({ world: WORLD, solo: true, open: INSPECT, now: () => Date.now(), emit: (to, m) => { if (to === 'all' || to === who) { const copy = JSON.parse(JSON.stringify(m)); setTimeout(() => { if (room === r) take(copy); }, 0); } } });
         room = r; clearInterval(ticker); ticker = setInterval(() => { if (room === r) r.tick(); }, 250);
@@ -680,7 +680,7 @@
         const card = add(`<div class="card"><h2>${esc(sc.name)}</h2><p>Tahle část se teprve staví.</p><button class="btn">Dál</button></div>`);
         card.querySelector('button').addEventListener('click', () => { beep(520, 660); Net.send({ type: 'done' }); });
       }
-      if (sn.phase === 'play' && !act) act = { run: Runner, platform: Platform, drums: Drums, shoot: Shoot, echo: Echo, find: Find, salon: Salon, memory: Memory, rescue: Rescue, tower: Tower, flat: Flat, kitchen: Kitchen }[sc.play](sc, place, sn);
+      if (sn.phase === 'play' && !act) act = { run: Runner, platform: Platform, drums: Drums, shoot: Shoot, echo: Echo, find: Find, salon: Salon, memory: Memory, rescue: Rescue, tower: Tower, flat: Flat, kitchen: Kitchen, paint: Paint }[sc.play](sc, place, sn);
       if (act) act.sync(sn);
       if (act && (sn.phase === 'won' || sn.phase === 'lost') && was !== sn.phase) act.over(sn.phase === 'won');
       if (sn.phase === 'won' && was !== 'won' && was !== null && sc.thing && sc.thing.win) {          // a thing that comes with the win: off into the bag
@@ -736,7 +736,7 @@
         if (hid && gotAt === 0 && !act && sn.phase === 'talk' && !sc.talk[sn.line][3] && t > seekAfter && !seek) seek = add('<p class="tip up seek">Něco se tu leskne. Najdi to a klepni na to!</p>');
         else if (seek && (act || sn.phase !== 'talk' || sc.talk[sn.line][3])) { seek.remove(); seek = null; }
         K.hush(!!sn.paused && sn.phase === 'play');                                       // and the music goes quiet
-        if (act && sn.phase === 'play' && !sn.paused) {                                  // 2, 1, Start! while the game gets going
+        if (act && sn.phase === 'play' && !sn.paused && sc.play !== 'paint') {          // 2, 1, Start! while the game gets going (not for calm painting)
           const c = (sn.startAt - Net.now()) / 1000;
           if (!go) go = add('<p class="go"></p>');
           const text = c > 0 ? String(Math.ceil(c)) : c > -0.6 ? 'Start!' : '';
@@ -749,6 +749,7 @@
         if (sc.bg && !K.picture(sc.bg)) return K.background(sc.bg);         // the level's picture is still on its way: only the loading dots
         if (act) return act.draw();
         K.background(sc.bg, 0, place.look);
+        if (sc.play === 'paint') PAINT.easel(12, 134, 46, 226, PAINT.sketch(sc, 46));          // Malování: the easel waiting, the picture in pencil on it
         if (hid && gotAt === 0) { thingAt(hid.id, hid.at[0], hid.at[1], hid.px || 12); glint(hid.at[0] + 4, hid.at[1] - 5, t + 0.7, t > 10 ? 1.4 : 2.6); }   // the longer they look, the more it twinkles
         for (const r of rings) { const u = (t - r.at) / 0.4; if (u < 1) { const k = Math.round(4 + u * 8); ctx.strokeStyle = `rgba(255,248,231,${1 - u})`; ctx.lineWidth = 1; ctx.strokeRect(Math.round(r.x - k) + 0.5, Math.round(r.y - k) + 0.5, 2 * k, 2 * k); } }
         const gy = (sc.ground || GROUND) - 10;                                // a little further back, clear of the speech box
@@ -8142,8 +8143,732 @@
     }
   }
 
+  // ---- Malování: a winter picture painted together on an easel (play 'paint', world.js `paint`) ----
+  // The picture is made in code from the shapes in world.js (Room.course.paint), for each layer: the colour its paint
+  // shows at every pixel, where paint sticks (its shape and 3 px round it, so nothing is spoiled by going over a line)
+  // and the cells the room counts. Paint is an amount per pixel (0 to 1000) that only ever grows, added up the same way
+  // in any order, so the same strokes make the same picture on both phones. Shown in quarters with an ordered dither,
+  // so it stays pixel art. The trees, the light in the window, the smoke and the snowflakes are drawn over it.
+  const PAINT = (() => {
+    const made = new WeakMap(), pics = new Map();
+    const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+    const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+    const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    const hash = (n) => { let h = Math.imul((n | 0) ^ 0x5bd1e995, 0x2c1b3c6d); h ^= h >>> 15; h = Math.imul(h, 0x297a2d39); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
+    const PENCIL = rgb('#6F6A66'), LINEN = rgb('#F3EDDF');
+    const fr = (c, x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); };
+    // Everything about one painting that never changes, worked out once (about 30 ms).
+    function geo(sc) {
+      const cfg = sc.paint; if (made.has(cfg)) return made.get(cfg);
+      const R = Room.course.paint(sc), { S, N, C, HOR } = R, NP = S * S, cb = cfg.cabin;
+      const mtn = new Int8Array(NP), lit = new Uint8Array(NP), cap = new Uint8Array(NP), lake = new Uint8Array(NP), cab = new Uint8Array(NP);
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const p = y * S + x, px = x + 0.5, py = y + 0.5, m = R.mountain(px, py);
+        mtn[p] = m; lit[p] = m >= 0 && R.lit(px, py, m) ? 1 : 0; cap[p] = R.cap(px, py) ? 1 : 0; lake[p] = py >= HOR && R.lake(px, py) ? 1 : 0;
+        cab[p] = R.inRect(px, py, cb.window) ? 4 : R.inRect(px, py, cb.door) ? 5 : R.inRect(px, py, cb.chimney) ? 3 : R.inPoly(px, py, cb.roof) ? 2 : R.inRect(px, py, cb.walls) ? 1 : 0;
+      }
+      const skyCol = (c, y) => { const t = Math.min(1, y / (HOR - 4)); return t < 0.58 ? mix(c[0], c[1], Math.pow(t / 0.58, 1.3)) : mix(c[1], c[2], (t - 0.58) / 0.42); };
+      const skyC = cfg.steps.find((st) => st.k === 'sky').colors.map(rgb);
+      // the colour a layer's paint shows at a pixel, and how much it covers what is under it; null: not this layer's
+      function field(k, c, x, y, p) {
+        if (k === 'sky') {
+          if (y >= HOR + 1) return null;
+          let v = skyCol(c, y);
+          for (const [cy, ph] of [[30, 0], [47, 2], [66, 4.5], [84, 1.3]]) {                         // thin clouds lit from below
+            const dy = Math.abs(y - cy - Math.sin(x * 0.045 + ph) * 3), w = clamp((Math.sin(x * 0.06 + ph * 1.7) + 0.2) / 0.9, 0, 1);
+            if (dy < 2.2 && w > 0) v = mix(v, mix(c[1], [255, 240, 230], 0.4), (1 - dy / 2.2) * 0.36 * w);
+          }
+          if (y < 34 && hash(p * 7 + 3) > 0.993) v = [236, 238, 250];                                 // the first stars
+          return [v, 1];
+        }
+        if (k === 'hills') {
+          const m = mtn[p]; if (m < 0) return null;
+          let v = lit[p] ? c[0] : c[1];
+          if (m === 0) v = mix(v, skyCol(skyC, y), 0.35);                                              // the far one, paler in the air
+          if (m === 2) v = mix(v, [40, 44, 70], 0.1);
+          v = mix(v, [201, 198, 222], clamp((y - (HOR - 34)) / 34, 0, 1) * 0.3);                        // misty at the foot
+          if (!lit[p] && (x * 3 + y * 2) % 13 === 0) v = mix(v, [40, 44, 70], 0.12);                  // lines in the rock
+          return [v, 1];
+        }
+        if (k === 'peaks') {
+          if (cap[p]) return [lit[p] ? c[0] : c[1], 1];
+          if (mtn[p] >= 0 && y >= HOR - 12 && y < HOR + 1) return [mix(c[0], c[1], 0.25), 0.12 + clamp((y - (HOR - 12)) / 12, 0, 1) * 0.73];   // the mist: thin above
+          return null;
+        }
+        if (k === 'snow') {
+          if (y < HOR - 1) return null;
+          if (lake[p]) {
+            const [lx, ly, lw, lh] = cfg.lake, e = ((x + 0.5 - lx) / lw) ** 2 + ((y + 0.5 - ly) / lh) ** 2, my = 2 * HOR - y - 1;
+            let v = c[0]; const q = my >= 0 && my < S ? my * S + x : -1;
+            if (q >= 0 && mtn[q] >= 0) v = mix(v, lit[q] ? [150, 160, 200] : [118, 128, 172], 0.45);   // the mountains mirrored in the ice
+            if (y % 3 === 0 && hash((y << 8) + (x >> 3)) > 0.6) v = mix(v, [235, 244, 250], 0.5);
+            if (e > 0.75) v = mix(v, [140, 165, 192], 0.45);                                             // its rim
+            return [v, 1];
+          }
+          let v = c[1];
+          const d = Math.sin(x * 0.07 + y * 0.21) + Math.sin(x * 0.15 - y * 0.09 + 1.7);
+          if (d > 0.9) v = mix(v, [196, 210, 230], Math.min(1, (d - 0.9) * 0.9) * 0.7);                 // blue shadows in the drifts
+          if (y < HOR + 4) v = mix(v, [214, 222, 236], 0.55);
+          const sx = cb.walls[0], sy = cb.walls[1] + cb.walls[3];
+          if (x >= sx - 9 && x < sx && y >= sy - 10 && y < sy + 2) v = mix(v, [190, 200, 222], 0.5);     // the cabin's shadow
+          return [v, 1];
+        }
+        if (k === 'cabin') {
+          const q = cab[p]; if (!q) return null;
+          if (q === 1) { let v = (y - cb.walls[1]) % 3 === 2 ? [107, 66, 38] : c[0]; if (x >= cb.walls[0] + cb.walls[2] / 2) v = mix(v, [176, 120, 72], 0.25); return [v, 1]; }   // logs
+          if (q === 2) return [!R.inPoly(x + 0.5, y + 1.5, cb.roof) ? [90, 58, 34] : x + 0.5 < cb.roof[1][0] ? [178, 192, 214] : [222, 230, 242], 1];   // snow on the roof, its wooden edge under it
+          if (q === 3) return [y < cb.chimney[1] + 1 ? [238, 242, 248] : [140, 75, 59], 1];
+          if (q === 4) return [[59, 47, 44], 1];
+          return [[90, 58, 34], 1];
+        }
+        return null;
+      }
+      // for the pencil lines: the parts of a layer's shape (a line is drawn where they meet, on the inner side)
+      const label = (k, p, y) => (k === 'sky' ? (y + 0.5 < HOR && mtn[p] < 0 ? 1 : 0) : k === 'hills' ? (mtn[p] >= 0 ? mtn[p] * 2 + 1 + lit[p] : 0)
+        : k === 'peaks' ? cap[p] : k === 'snow' ? (y + 0.5 >= HOR ? 1 + lake[p] : 0) : k === 'cabin' ? cab[p] : 0);
+      const edgeBits = new Uint16Array(NP), base = new Uint8ClampedArray(NP * 3);
+      for (let p = 0; p < NP; p++) { const n = (hash(p) - 0.5) * 7; for (let i = 0; i < 3; i++) base[p * 3 + i] = LINEN[i] + n; }   // the linen
+      const steps = cfg.steps.map((st, s) => {
+        const c = st.colors.map(rgb), F = new Uint8ClampedArray(NP * 3), A = new Uint8Array(NP), core = new Uint8Array(NP);
+        for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+          const p = y * S + x, f = field(st.k, c, x, y, p); if (!f) continue;
+          const b = BAYER[(y & 3) * 4 + (x & 3)];
+          for (let i = 0; i < 3; i++) F[p * 3 + i] = Math.floor(f[0][i] / 8 + b) * 8;
+          A[p] = Math.round(f[1] * 255); core[p] = 1;
+        }
+        let mask = core;                                                                               // and a little round it, with the colour next to it
+        for (let it = 0; it < (st.k === 'cabin' ? 2 : 3); it++) {
+          const next = mask.slice();
+          for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+            const p = y * S + x; if (mask[p]) continue;
+            for (const [dx, dy] of NB) {
+              const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= S || yy >= S) continue;
+              const q = yy * S + xx; if (!mask[q]) continue;
+              next[p] = 1; F[p * 3] = F[q * 3]; F[p * 3 + 1] = F[q * 3 + 1]; F[p * 3 + 2] = F[q * 3 + 2]; A[p] = A[q]; break;
+            }
+          }
+          mask = next;
+        }
+        const rs = R.steps[s], zone = new Uint8Array(N * N);                                            // whose cell it is with two: 1 Kendrick's, 2 Kellyn's
+        rs.cells.forEach((cell, i) => { zone[cell] = rs.who[i] === 'ken' ? 1 : 2; });
+        const edges = [], ezone = [];
+        for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+          const p = y * S + x, l = label(st.k, p, y); if (!l) continue;
+          const edge = NB.slice(0, 4).some(([dx, dy]) => { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= S || yy >= S) return false; const m = label(st.k, yy * S + xx, yy); return m !== l && (m === 0 || m < l); });
+          if (!edge) continue;
+          edgeBits[p] |= 1 << s; edges.push(p);
+          const ci = Math.floor(x / C), cj = Math.floor(y / C);
+          let z = zone[cj * N + ci];
+          for (const [dx, dy] of NB) { if (z) break; const i2 = ci + dx, j2 = cj + dy; if (i2 >= 0 && j2 >= 0 && i2 < N && j2 < N) z = zone[j2 * N + i2]; }
+          ezone.push(z);
+        }
+        // the colour on each kid's brush: the middle of their part
+        const pick = (w) => {
+          const list = rs.cells.filter((_, i) => !w || rs.who[i] === w), cell = list[list.length >> 1]; if (cell === undefined) return st.colors[0];
+          const p = (Math.floor(cell / N) * C + 2) * S + (cell % N) * C + 2; return `rgb(${F[p * 3]},${F[p * 3 + 1]},${F[p * 3 + 2]})`;
+        };
+        return { k: st.k, F, A, core, mask, zone, edges: Int32Array.from(edges), ezone: Uint8Array.from(ezone), paintable: core.some((v) => v), tip: { ken: pick('ken'), kel: pick('kel'), all: pick(null) } };
+      });
+      const g = { R, cfg, S, N, C, HOR, NP, steps, base, edgeBits };
+      made.set(cfg, g);
+      return g;
+    }
+    const layers = (g) => g.steps.map((st) => (st.paintable ? new Uint16Array(g.NP) : null));
+    // One dab of the brush at (cx, cy) on layer s, radius r: most paint in the middle, streaks of the bristles along the
+    // way it moves (ux, uy). Only where the layer's paint sticks, or (`inside`, rebuilt from cells) inside its lines.
+    function stamp(g, A, s, cx, cy, r, ux, uy, k, inside) {
+      const S = g.S, st = g.steps[s], M = inside ? st.core : st.mask, rr = r * r;
+      const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(S - 1, Math.floor(cx + r)), y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(S - 1, Math.floor(cy + r));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const ox = x + 0.5 - cx, oy = y + 0.5 - cy, d2 = ox * ox + oy * oy; if (d2 >= rr) continue;
+        const p = y * S + x; if (!M[p]) continue;
+        let f = 1 - d2 / rr;
+        if (ux || uy) f *= 0.7 + 0.6 * hash(Math.floor((oy * ux - ox * uy) * 1.4 + 64) * 31 + s);
+        const inc = Math.round(240 * k * f); if (inc > 0) { const v = A[p] + inc; A[p] = v > 1000 ? 1000 : v; }
+      }
+      return x1 >= x0 && y1 >= y0 ? [x0, y0, x1, y1] : null;
+    }
+    const grow = (a, b) => (!b ? a : !a ? b.slice() : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+    // A stroke through points (whole canvas pixels, [x0, y0, x1, y1, …]): a firm dab where it starts, then dabs every
+    // r/5 pixels along each piece. `from`: where the stroke was before these points.
+    function stroke(g, A, s, pts, r, from, start) {
+      let box = null, last = from, sp = Math.max(1, r / 5);
+      for (let i = 0; i + 1 < pts.length; i += 2) {
+        const x = pts[i], y = pts[i + 1];
+        if (!last || (start && i === 0)) box = grow(box, stamp(g, A, s, x, y, r, 0, 0, 2.5, false));
+        else {
+          const dx = x - last[0], dy = y - last[1], len = Math.sqrt(dx * dx + dy * dy);
+          if (len) { const n = Math.ceil(len / sp); for (let k = 1; k <= n; k++) box = grow(box, stamp(g, A, s, last[0] + (dx * k) / n, last[1] + (dy * k) / n, r, dx / len, dy / len, 1, false)); }
+        }
+        last = [x, y];
+      }
+      return { box, last };
+    }
+    const cellXY = (g, c) => [(c % g.N) * g.C + g.C / 2, Math.floor(c / g.N) * g.C + g.C / 2];
+    // Painted enough to count: the four pixels in the middle of the cell, on average.
+    const covered = (g, A, c) => { const S = g.S, x = (c % g.N) * g.C + 1, y = Math.floor(c / g.N) * g.C + 1, p = y * S + x; return A[p] + A[p + 1] + A[p + S] + A[p + S + 1] >= 1800; };
+    // A soft blob of paint on one cell, inside the lines (a cell the room has but this phone never saw painted).
+    const blob = (g, A, s, c) => { const [x, y] = cellXY(g, c); return stamp(g, A, s, x, y, 4.6, 0, 0, 5, true); };
+    // When a layer is done its paint settles into the bits of its shape no cell counts (behind the mountains, the edges);
+    // a layer done well (`full`: gold, `cfg.gold` of it painted) flows into the last bare spots too and looks finished.
+    function settle(g, A, s, full) {
+      const st = g.steps[s], S = g.S, N = g.N, C = g.C;
+      for (let p = 0; p < g.NP; p++) if (st.core[p] && (full || !st.zone[Math.floor(Math.floor(p / S) / C) * N + Math.floor((p % S) / C)])) A[p] = 1000;
+    }
+    const wellDone = (g, s, pct) => pct >= g.cfg.gold && g.R.steps[s].cells.length > 0;
+    // A layer painted back from the room's cells (a phone coming in, a reload, the painting kept in the save). In a
+    // finished layer a thin line or a speck left between strokes (most cells round it painted) gets a thin coat, as it had.
+    function fill(g, A, s, bits, done, full) {
+      const rs = g.R.steps[s], N = g.N;
+      rs.cells.forEach((c, i) => { if (bits[i]) blob(g, A, s, c); });
+      if (!done) return;
+      rs.cells.forEach((c, i) => {
+        if (bits[i]) return;
+        let n = 0; const ci = c % N, cj = Math.floor(c / N);
+        for (const [dx, dy] of NB) { const i2 = ci + dx, j2 = cj + dy; if (i2 < 0 || j2 < 0 || i2 >= N || j2 >= N) continue; const k = rs.at.get(j2 * N + i2); if (k !== undefined && bits[k]) n++; }
+        if (n >= 5) { const [x, y] = cellXY(g, c); stamp(g, A, s, x, y, 4.6, 0, 0, 1.8, true); }
+      });
+      settle(g, A, s, full !== undefined ? full : wellDone(g, s, bits.reduce((a, b) => a + b, 0) / Math.max(1, bits.length)));
+    }
+    // The picture as pixels into `out` (RGBA) for x0..x1, y0..y1: the linen, every layer by how much paint it has
+    // (in quarters, dithered), the pencil lines of the layers still to paint (`pencil`: from that layer on), and a light
+    // tint of the kid's colour on the cells of their part of layer `cur` not painted yet (`tint`: 1 Kendrick's,
+    // 2 Kellyn's, 3 all, in the colour `tintC`).
+    function compose(g, out, L, o, x0 = 0, y0 = 0, x1 = g.S - 1, y1 = g.S - 1) {
+      const { S, N, C, steps, base, edgeBits } = g, n = steps.length, pen = o.pencil === undefined ? -1 : o.pencil, cur = o.cur, tint = o.tint ? rgb(o.tintC) : null;
+      const Z = tint && steps[cur] ? steps[cur].zone : null, TL = Z && L[cur];
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const p = y * S + x, b = BAYER[(y & 3) * 4 + (x & 3)];
+        let r = base[p * 3], gg = base[p * 3 + 1], bb = base[p * 3 + 2];
+        for (let s = 0; s < n; s++) {
+          const A = L[s], a = A ? A[p] : 0; if (!a) continue;
+          const st = steps[s], q = (Math.min(4, Math.floor(a * 0.004 + b)) * 0.25 * st.A[p]) / 255; if (!q) continue;
+          r += (st.F[p * 3] - r) * q; gg += (st.F[p * 3 + 1] - gg) * q; bb += (st.F[p * 3 + 2] - bb) * q;
+        }
+        if (TL && ((x + y) & 1) === 0 && TL[p] < 450) { const z = Z[Math.floor(y / C) * N + Math.floor(x / C)]; if (z & o.tint) { r += (tint[0] - r) * 0.22; gg += (tint[1] - gg) * 0.22; bb += (tint[2] - bb) * 0.22; } }
+        if (pen >= 0 && edgeBits[p] >> pen) { r += (PENCIL[0] - r) * 0.4; gg += (PENCIL[1] - gg) * 0.4; bb += (PENCIL[2] - bb) * 0.4; }
+        const i = p * 4; out[i] = r; out[i + 1] = gg; out[i + 2] = bb; out[i + 3] = 255;
+      }
+    }
+    // A tree with its foot at (x, y) on the canvas (drawn at ox, oy): tiers of dark green with snow on them, smaller
+    // further back; `n` of its 4 tiers grown.
+    const treeH = (g, y) => 10 + (y - g.HOR) * 0.45;
+    function tree(c, g, ox, oy, x, y, n) {
+      const h = treeH(g, y), X = Math.round(ox + x), Y = Math.round(oy + y);
+      fr(c, X - 1, Y - 3, 2, 3, '#5A3A22');
+      for (let t = 0; t < n; t++) {
+        const w = h * 0.36 * (1 - t * 0.17), th = Math.max(3, Math.round(h * 0.3)), by = Math.round(Y - 3 - t * h * 0.19);
+        for (let r = 0; r < th; r++) {
+          const half = Math.max(1, Math.round((w * (r + 1)) / th)), yy = by - th + r;
+          fr(c, X - half, yy, half, 1, '#2E4A3A'); fr(c, X, yy, half + 1, 1, '#3F6B4F');
+          if (r === 0) fr(c, X - 1, yy, 2, 1, '#EEF2F8');
+          else if (r === 1) fr(c, X - 1, yy, 3, 1, '#DCE4EE');
+          else if (r === th - 1 && half > 2) { fr(c, X + Math.round(half * 0.3), yy, 2, 1, '#E4EAF2'); fr(c, X - Math.round(half * 0.7), yy, 2, 1, '#B9C6D6'); }   // a little snow on its branches
+        }
+      }
+    }
+    // The light in the window, smoke from the chimney, snowflakes in the sky (`e`: { lit, smoke, flakes }), at time t.
+    function extras(c, g, ox, oy, e, t) {
+      const cb = g.cfg.cabin, [wx, wy, ww, wh] = cb.window;
+      if (e.lit) {
+        fr(c, ox + wx - 2, oy + wy - 2, ww + 4, wh + 4, 'rgba(255,214,122,0.3)');
+        fr(c, ox + wx - 1, oy + cb.walls[1] + cb.walls[3] + 1, ww + 2, 2, 'rgba(255,214,122,0.35)');      // its light on the snow
+        fr(c, ox + wx, oy + wy, ww, wh, '#FFD27A'); fr(c, ox + wx + ww / 2 - 0.5, oy + wy, 1, wh, '#7A4A2A'); fr(c, ox + wx, oy + wy + wh / 2 - 0.5, ww, 1, '#7A4A2A');
+      }
+      if (e.smoke) {
+        const [hx, hy, hw] = cb.chimney;
+        for (let k = 0; k < 5; k++) {
+          const u = (t * 0.35 + k / 5) % 1, x = ox + hx + hw / 2 - u * 14 + Math.sin(u * 6 + k) * 1.5, y = oy + hy - 1 - u * 22, sz = Math.round(2 + u * 3);
+          fr(c, x - sz / 2, y - sz / 2, sz, sz, `rgba(138,146,168,${(0.8 * (1 - u)).toFixed(2)})`); fr(c, x - sz / 2, y - sz / 2, sz - 1, 1, `rgba(236,238,244,${(0.7 * (1 - u)).toFixed(2)})`);
+        }
+      }
+      (e.flakes || []).forEach(([x, y], k) => {
+        const X = ox + x, Y = oy + y + Math.round(Math.sin(t * 1.5 + k) * 0.6), tw = Math.sin(t * 3 + k * 1.7) > 0.6;
+        fr(c, X - 1, Y, 3, 1, '#FFFFFF'); fr(c, X, Y - 1, 1, 3, '#FFFFFF');
+        if (tw) { fr(c, X - 2, Y, 1, 1, 'rgba(255,255,255,0.6)'); fr(c, X + 2, Y, 1, 1, 'rgba(255,255,255,0.6)'); fr(c, X, Y - 2, 1, 1, 'rgba(255,255,255,0.6)'); fr(c, X, Y + 2, 1, 1, 'rgba(255,255,255,0.6)'); }
+      });
+    }
+    // Where trees and snowflakes go on the picture shown when none has been painted yet.
+    function plain(g) {
+      const trees = [];
+      for (const [x, y] of [[8, 120], [24, 150], [10, 140], [40, 164], [62, 172], [82, 152], [104, 166], [110, 146], [172, 118], [170, 152]]) if (g.R.treeOk(x, y, trees)) trees.push({ x, y, n: 4 });
+      return { done: null, trees, lit: 1, smoke: 1, flakes: [[20, 14], [62, 24], [100, 10], [150, 30], [80, 36], [130, 16]] };
+    }
+    // The finished painting as a little canvas of its own: from a painting kept in the save, or (none) the whole picture.
+    function picture(sc, rec) {
+      const key = rec ? `p${rec.at}:${rec.done.join('').length}:${rec.trees.length}` : 'plain'; if (pics.has(key)) return pics.get(key);
+      const g = geo(sc), L = layers(g), e = rec ? { trees: rec.trees.map(([x, y, n]) => ({ x, y, n })), lit: rec.lit, smoke: rec.smoke, flakes: rec.flakes } : plain(g);
+      g.steps.forEach((st, s) => { if (!st.paintable) return; const n = g.R.steps[s].cells.length; fill(g, L[s], s, rec ? Room.course.unhex(rec.done[s], n) : new Uint8Array(n).fill(1), true); });
+      const cv = document.createElement('canvas'); cv.width = cv.height = g.S;
+      const c = cv.getContext('2d'), im = c.createImageData(g.S, g.S);
+      compose(g, im.data, L, {}); c.putImageData(im, 0, 0);
+      e.trees.slice().sort((a, b) => a.y - b.y).forEach((t) => tree(c, g, 0, 0, t.x, t.y, t.n));
+      extras(c, g, 0, 0, e, 0.4);
+      pics.set(key, cv);
+      return cv;
+    }
+    // A canvas made smaller in halves, smoothly, then to `w` across (for hanging it on a wall).
+    function shrink(src, w) {
+      let cur = src;
+      while (cur.width / 2 >= w * 1.5) { const c2 = document.createElement('canvas'); c2.width = c2.height = Math.round(cur.width / 2); const x = c2.getContext('2d'); x.imageSmoothingEnabled = true; x.drawImage(cur, 0, 0, c2.width, c2.height); cur = c2; }
+      const out = document.createElement('canvas'); out.width = out.height = w; const x = out.getContext('2d'); x.imageSmoothingEnabled = true; x.drawImage(cur, 0, 0, w, w);
+      return out;
+    }
+    function small(sc, rec, w) {
+      const key = `s${w}:${rec ? `${rec.at}:${rec.done.join('').length}:${rec.trees.length}` : 'plain'}`;
+      if (!pics.has(key)) pics.set(key, shrink(picture(sc, rec), w));
+      return pics.get(key);
+    }
+    // The pencil sketch on its own, small: for the easel while the story is told.
+    function sketch(sc, w) {
+      const key = `k${w}`; if (pics.has(key)) return pics.get(key);
+      const g = geo(sc), cv = document.createElement('canvas'); cv.width = cv.height = g.S;
+      const c = cv.getContext('2d'), im = c.createImageData(g.S, g.S); compose(g, im.data, [], { pencil: 0 }); c.putImageData(im, 0, 0);
+      pics.set(key, shrink(cv, w));
+      return pics.get(key);
+    }
+    // A wooden easel with a canvas of w x w at (x, y), its legs down to `floor`; `pic` on it.
+    function easel(x, y, w, floor, pic) {
+      const mid = x + w / 2;
+      rect(mid - 1, y + w, 3, floor - 12 - y - w, '#5E3C22');                                        // the back leg
+      for (const [a, b] of [[x + 4, x - 4], [x + w - 5, x + w + 3]]) for (let yy = y + w; yy < floor; yy++) rect(a + ((b - a) * (yy - y - w)) / (floor - y - w), yy, 3, 1, '#7A4E2C');
+      rect(x - 3, y - 3, w + 6, w + 6, '#7A4E2C'); rect(x - 3, y - 3, w + 6, 1, '#A87A4C'); rect(x - 2, y - 2, w + 4, w + 4, '#5E3C22');
+      rect(x - 6, y + w + 1, w + 12, 3, '#8A5A34'); rect(x - 6, y + w + 1, w + 12, 1, '#B08458'); rect(x - 6, y + w + 4, w + 12, 1, '#4A2E1A');   // the ledge
+      rect(mid - 2, y - 8, 4, 6, '#7A4E2C');                                                          // the clamp on top
+      if (pic) ctx.drawImage(pic, x, y, w, w); else rect(x, y, w, w, '#F3EDDF');
+    }
+    return { geo, layers, stamp, stroke, covered, blob, settle, wellDone, fill, compose, tree, treeH, extras, picture, small, sketch, easel, cellXY, fr };
+  })();
+
+  // The level: the canvas on the easel fills the screen, the palette on a stool and the two of them with their brushes
+  // below. Six layers, one after the other: drag to paint (each kid's part of the layer tinted in their colour, its
+  // outline glowing), tap trees onto the snow and tap them to grow, tap the window, the chimney and the sky at the
+  // end. A layer is done with Hotovo (both of them) once enough of it is painted, or by itself when nearly all is.
+  // No clock, nothing to lose. What one paints shows on the other phone stroke by stroke (`fx` 'st'); the cells go to
+  // the room (`ev` 'cells'), which keeps count, and any cell this phone never saw painted is painted in from there.
+  function Paint(sc, place, sn) {
+    const who = me(), cfg = sc.paint, g = PAINT.geo(sc), R = g.R, S = g.S, N = g.N, [OX, OY] = cfg.canvas, NS = cfg.steps.length, COL = FLAT.COL;
+    const L = PAINT.layers(g), cv = document.createElement('canvas'); cv.width = cv.height = S;
+    const cvx = cv.getContext('2d'), img = cvx.createImageData(S, S);
+    let live = sn, own = new Uint8Array(0), sentAt = new Float64Array(0), roomBits = new Uint8Array(0), roomFor = '';
+    const s = { t: 0, over: false, endAt: 0, endShown: false, step: -1, stroke: null, pts: [], start: false, fxK: 0, fxR: 6, fxAt: 0, flushAt: 0, repairAt: 0, seen: new Map(), dirty: null, full: true, look: '',
+      idleAt: 0, hint: null, hintFor: '', tipFor: -1, tipAt: 0, firstAt: -1, sayAt: -99, said: '', encAt: 0, enc: 0, mixed: false, sparks: [], sparkAt: -9,
+      mate: { last: null, at: -9, r: 6 }, paintingAt: -9, pend: [], grow: {}, lit: false, smoke: false, flakes: [], dry: null, rings: [], planted: false, html: '', hud: '' };
+    const two = () => !!live.two && mateHere();
+    const stepCfg = () => cfg.steps[live.step];
+    const brushR = () => { const st = stepCfg(); return st && st.r ? st.r[live.two ? (who === 'kel' ? 0 : 1) : 2] : 6; };
+    const tipOf = (st) => st.tip[live.two ? (who === 'ken' ? 0 : 1) : 2];
+    const myZone = () => (two() ? (who === 'ken' ? 1 : 2) : 3);
+    const view = stage('<span class="dots"></span><span class="pname"></span><span class="meter"><i></i></span>', '');
+    view.tip.classList.add('paint');
+    const dots = view.hud.querySelector('.dots'), pname = view.hud.querySelector('.pname'), meter = view.hud.querySelector('.meter'), bar = meter.querySelector('i');
+    dots.innerHTML = cfg.steps.map(() => '<i></i>').join('');
+    const keys = pad([{ id: 'done', label: 'Hotovo ✓', side: 'right', big: true, hidden: true, press: hotovo }]);
+    const tip = (html) => { if (s.html !== html) { s.html = html; view.tip.innerHTML = html; } };
+    const say = (text, mood) => { s.said = (mood !== undefined ? face('monika', mood) : '') + esc(text); s.sayAt = s.t; };
+    const bare = (k, i) => !roomBits[i] && !PAINT.covered(g, L[k], R.steps[k].cells[i]);
+    const dirty = (box) => { if (box) s.dirty = !s.dirty ? box.slice() : [Math.min(s.dirty[0], box[0]), Math.min(s.dirty[1], box[1]), Math.max(s.dirty[2], box[2]), Math.max(s.dirty[3], box[3])]; };
+    const room = () => Room.course.paintStep(sc, live);
+    const unhexOf = (() => { const memo = new Map(); return (k, h) => { const key = `${k}:${h}`; if (!memo.has(key)) { if (memo.size > 40) memo.clear(); memo.set(key, Room.course.unhex(h, R.steps[k].cells.length)); } return memo.get(key); }; })();
+
+    // ---- the painting on this phone, from the room ----
+    function rebuild() {
+      L.forEach((A, k) => {
+        if (!A) return; A.fill(0);
+        if (k < live.step) PAINT.fill(g, A, k, unhexOf(k, live.done[k] || ''), true, PAINT.wellDone(g, k, live.pct[k] || 0));
+        else if (k === live.step) PAINT.fill(g, A, k, unhexOf(k, live.cov || ''), false);
+      });
+      s.full = true;
+    }
+    function newStep() {
+      const n = R.steps[live.step] ? R.steps[live.step].cells.length : 0;
+      own = new Uint8Array(n); sentAt = new Float64Array(n).fill(-99); roomFor = ''; roomBits = new Uint8Array(n);
+      s.firstAt = -1; s.idleAt = s.t; s.hint = null; s.sparks = []; s.planted = false; s.full = true;
+    }
+    function readRoom() {
+      if (roomFor === live.cov && roomBits.length === (R.steps[live.step] ? R.steps[live.step].cells.length : 0)) return;
+      roomFor = live.cov; roomBits = R.steps[live.step] ? unhexOf(live.step, live.cov || '') : new Uint8Array(0);
+    }
+    // cells the room counts but this phone never saw painted (a stroke lost on the way, a phone that came in late):
+    // after a moment, painted in from there
+    function repair() {
+      for (let k = 0; k <= Math.min(live.step, NS - 1); k++) {
+        const A = L[k]; if (!A) continue;
+        const bits = k < live.step ? unhexOf(k, live.done[k] || '') : roomBits, cells = R.steps[k].cells;
+        for (let i = 0; i < cells.length; i++) {
+          if (!bits[i] || PAINT.covered(g, A, cells[i])) continue;
+          const key = k * 4096 + i, at = s.seen.get(key);
+          if (at === undefined) s.seen.set(key, s.t);
+          else if (s.t - at > 1.5) { dirty(PAINT.blob(g, A, k, cells[i])); s.seen.delete(key); if (k !== live.step) s.full = true; }
+        }
+      }
+    }
+    // the cells of this layer my own strokes have covered, and those the room has not got yet go to it (again after
+    // 3 s if the room still has not got them), at most 150 in a message
+    function mine(box, k) {
+      if (!box || k !== live.step || !L[k]) return;
+      const at = R.steps[k].at, A = L[k];
+      for (let j = Math.floor(box[1] / g.C); j <= Math.floor(box[3] / g.C); j++) for (let i = Math.floor(box[0] / g.C); i <= Math.floor(box[2] / g.C); i++) {
+        const c = j * N + i, n = at.get(c); if (n !== undefined && !own[n] && PAINT.covered(g, A, c)) own[n] = 1;
+      }
+    }
+    function flush(now) {
+      if (!own.length || s.over || live.phase !== 'play') return;
+      if (!now && Net.now() - s.flushAt < 400) return;
+      s.flushAt = Net.now(); readRoom();
+      const cells = R.steps[live.step].cells, out = [];
+      for (let i = 0; i < own.length && out.length < 150; i++) if (own[i] && !roomBits[i] && s.t - sentAt[i] > 3) { out.push(cells[i]); sentAt[i] = s.t; }
+      if (out.length) Net.send({ type: 'ev', e: 'cells', l: live.step, c: out });
+    }
+    // my stroke to the other phone, a few points at a time; each piece starts from the point the last one ended at (or,
+    // `s`, is the start of a stroke), so it is painted the same whatever order the pieces arrive in
+    function sendFx() {
+      if (!s.pts.length || (!s.start && s.pts.length <= 2)) return;
+      if (mateHere()) Net.send({ type: 'fx', k: 'st', l: s.fxK, r: s.fxR, ...(s.start ? { s: 1 } : {}), p: s.pts });
+      s.pts = s.pts.slice(-2); s.start = false; s.fxAt = Net.now();
+    }
+
+    // ---- what the fingers do ----
+    const inCanvas = (x, y, m = 0) => x >= OX - m && x < OX + S + m && y >= OY - m && y < OY + S + m;
+    const open = () => !s.over && live.phase === 'play' && !live.paused && Net.now() >= live.stepAt && !!stepCfg();
+    function target(cx, cy) {                                                                        // the cabin layer: what a tap there is for
+      const cb = cfg.cabin, [wx, wy, ww, wh] = cb.window, [hx, hy, hw] = cb.chimney;
+      if (cx >= wx - 4 && cx < wx + ww + 4 && cy >= wy - 4 && cy < wy + wh + 4) return 'window';
+      if (cx >= hx - 4 && cx < hx + hw + 4 && cy >= hy - 6 && cy < hy + 4) return 'chimney';
+      if (cy < g.HOR - 6) return 'sky';
+      return null;
+    }
+    function treesNow() {                                                                           // the room's, with my own not answered yet
+      const list = live.trees.map((t) => ({ id: t.id, x: t.x, y: t.y, n: Math.max(t.n, s.grow[t.id] && s.t - s.grow[t.id].at < 3 ? s.grow[t.id].n : 0) }));
+      for (const p of s.pend) if (s.t - p.at < 3 && !live.trees.some((t) => Math.abs(t.x - p.x) <= 1 && Math.abs(t.y - p.y) <= 1)) list.push({ id: -1, x: p.x, y: p.y, n: 1 });
+      return list;
+    }
+    const flakesNow = () => [...live.flakes, ...s.flakes.filter((f) => s.t - f.at < 3 && !live.flakes.some((q) => q[0] === f.x && q[1] === f.y)).map((f) => [f.x, f.y])];
+    function treeTap(cx, cy) {
+      const list = treesNow();
+      const tall = (t) => { const h = PAINT.treeH(g, t.y); return 3 + (t.n - 1) * h * 0.19 + Math.max(3, Math.round(h * 0.3)); };   // as grown so far
+      const hit = list.filter((t) => Math.abs(cx - t.x) <= 6 && cy <= t.y + 3 && cy >= t.y - tall(t) - 2).sort((a, b) => b.y - a.y)[0];   // the one in front
+      if (hit) {
+        if (hit.id < 0) return;
+        if (hit.n >= 4) { say('Ten už je velký. Zasaď další!'); return beep(330); }
+        s.grow[hit.id] = { n: hit.n + 1, at: s.t }; Net.send({ type: 'ev', e: 'grow', l: live.step, id: hit.id }); return beep(660 + hit.n * 110);
+      }
+      const x = Math.round(cx), y = Math.round(clamp(cy + 3, cfg.trees.band[0], cfg.trees.band[1])), [lx, ly, lw, lh] = cfg.lake, cb = cfg.cabin;
+      s.rings.push({ x: OX + cx, y: OY + cy, at: s.t });
+      if (cy < g.HOR - 4) { say('Stromečky rostou na sněhu.'); return beep(220); }
+      if (list.length >= cfg.trees.most) { say('Víc stromečků se už nevejde.'); return beep(220); }
+      if (!R.treeOk(x, y, list)) {
+        const ice = ((x - lx) / (lw + 4)) ** 2 + ((y - ly) / (lh + 3)) ** 2 <= 1, home = x >= cb.roof[0][0] - 4 && x < cb.roof[2][0] + 4 && y >= cb.roof[1][1] - 4 && y < cb.walls[1] + cb.walls[3] + 4;
+        say(ice ? 'Na led ne. Na sníh!' : home ? 'Kousek dál od chaloupky.' : 'Kousek dál od stromečku.'); return beep(220);
+      }
+      s.pend.push({ x, y, at: s.t }); Net.send({ type: 'ev', e: 'plant', l: live.step, x, y }); beep(523, 659);
+      if (!s.planted) { s.planted = true; say('Klepej na stromek, ať vyroste.'); }
+    }
+    function cabinTap(cx, cy) {
+      const tg = target(cx, cy); if (!tg) return;
+      if (tg === 'window') { if (live.lit || s.lit) return; s.lit = true; Net.send({ type: 'ev', e: 'lit', l: live.step }); return beep(880, 1175); }
+      if (tg === 'chimney') { if (live.smoke || s.smoke) return; s.smoke = true; Net.send({ type: 'ev', e: 'smoke', l: live.step }); return beep(440, 523); }
+      const x = Math.round(cx), y = Math.round(cy), all = flakesNow();
+      if (x < 2 || x >= S - 2 || y < 2) return;
+      if (all.length >= 16) { say('Sněhu už je dost.'); return beep(330); }
+      if (all.some((f) => Math.abs(f[0] - x) < 4 && Math.abs(f[1] - y) < 4)) return;
+      s.flakes.push({ x, y, at: s.t }); Net.send({ type: 'ev', e: 'flake', l: live.step, x, y }); beep(1320);
+    }
+    function hotovo() {
+      if (s.over || !open() || !room().enough) return;
+      flush(true); Net.send({ type: 'ev', e: 'next', l: live.step }); beep(520, 660);
+    }
+
+    // ---- drawing ----
+    function draft() {                                                                                // the picture's pixels, where they changed
+      const tint = live.phase === 'play' && !s.over && L[live.step] ? myZone() : 0, look = `${live.step} ${tint} ${who}`;
+      if (look !== s.look) { s.look = look; s.full = true; }
+      const box = s.full ? [0, 0, S - 1, S - 1] : s.dirty; if (!box) return;
+      PAINT.compose(g, img.data, L, { pencil: s.over ? -1 : live.step, cur: live.step, tint, tintC: COL[who] }, box[0], box[1], box[2], box[3]);
+      cvx.putImageData(img, 0, 0, box[0], box[1], box[2] - box[0] + 1, box[3] - box[1] + 1);
+      s.full = false; s.dirty = null;
+    }
+    function outline() {                                                                              // the layer being painted: its lines glow, mine moving
+      const st = g.steps[live.step]; if (!st || s.over || Net.now() < live.stepAt) return;
+      const E = st.edges, Z = st.ezone, mz = myZone(), ph = Math.floor(s.t * 6);
+      ctx.fillStyle = COL[who];
+      for (let i = 0; i < E.length; i++) { const z = Z[i]; if (z && !(z & mz)) continue; const x = E[i] % S, y = (E[i] / S) | 0; if (((x + y + ph) >> 2) & 1) ctx.fillRect(OX + x, OY + y, 1, 1); }
+      if (mz !== 3) {
+        ctx.globalAlpha = 0.5; ctx.fillStyle = COL[mate()];
+        for (let i = 0; i < E.length; i++) { const z = Z[i]; if (!z || z & mz) continue; const x = E[i] % S, y = (E[i] / S) | 0; if (((x + y) >> 2) & 1) ctx.fillRect(OX + x, OY + y, 1, 1); }
+        ctx.globalAlpha = 1;
+      }
+    }
+    function ring(x, y, r, col, a) {
+      ctx.globalAlpha = a; ctx.fillStyle = col;
+      const n = Math.max(12, Math.round(r * 4));
+      for (let k = 0; k < n; k++) { const u = (k / n) * Math.PI * 2; ctx.fillRect(Math.round(x + Math.cos(u) * r), Math.round(y + Math.sin(u) * r), 1, 1); }
+      ctx.globalAlpha = 1;
+    }
+    function hand(x, y) { bits(HAND, Math.round(x) - 3, Math.round(y), '#FFF8E7'); }
+    // with nothing done for a while: the hand shows where (the biggest bare patch of my part, a spot for a tree, the
+    // window or the chimney)
+    function findHint() {
+      const st = stepCfg(), k = live.step; if (!st) return null;
+      const cb = cfg.cabin, taps = () => (!live.lit && !s.lit ? { x: cb.window[0] + 3, y: cb.window[1] + 3, tap: true } : !live.smoke && !s.smoke ? { x: cb.chimney[0] + 2, y: cb.chimney[1] + 1, tap: true } : null);
+      if (st.k === 'trees') {
+        const list = treesNow(), young = list.find((t) => t.id >= 0 && t.n < 4); if (young) return { x: young.x, y: young.y - 4, tap: true };
+        for (const [x, y] of [[8, 120], [24, 150], [10, 140], [40, 164], [62, 172], [82, 152], [104, 166], [110, 146], [172, 118], [170, 152]]) if (R.treeOk(x, y, list)) return { x, y: y - 3, tap: true };
+        return null;
+      }
+      if (st.k === 'cabin' && (!live.two || who === 'kel') && taps()) return taps();
+      if (!L[k]) return null;
+      readRoom();
+      const rs = R.steps[k], mz = myZone(), counts = new Map();
+      let best = null, most = 0;
+      rs.cells.forEach((c, i) => { if ((rs.who[i] === 'ken' ? 1 : 2) & mz && bare(k, i)) counts.set(c, i); });
+      if (!counts.size && st.k === 'cabin' && taps()) return taps();                                 // Kendrick's walls done, and Kellyn has not tapped yet
+      if (!counts.size) rs.cells.forEach((c, i) => { if (bare(k, i)) counts.set(c, i); });
+      for (const c of counts.keys()) {
+        let n = 0; const ci = c % N, cj = Math.floor(c / N);
+        for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) if (counts.has((cj + dj) * N + ci + di) && ci + di >= 0 && ci + di < N) n++;
+        if (n > most) { most = n; best = c; }
+      }
+      if (best === null) return null;
+      const [x, y] = PAINT.cellXY(g, best); return { x, y, tap: false };
+    }
+    function kids() {
+      const list = two() ? ['ken', 'kel'] : [who];
+      const st = g.steps[Math.min(live.step, NS - 1)];
+      for (const w of list) {
+        const left = w === 'ken', x = left ? 34 : 158, flip = !left, mineK = w === who;
+        if (s.over && s.t - s.endAt > 0.4) { const hop = Math.round(Math.abs(Math.sin(s.t * 6 + (left ? 0 : 2))) * 6); K.hero(w, x, 284 - hop, 'cheer', s.t, flip); continue; }
+        const busy = mineK ? s.t - s.paintingAt < 0.35 : s.t - s.mate.at < 0.35, f = Math.floor(s.t * 7) % 2;
+        const pose = busy ? 'point' : 'stand';
+        K.hero(w, x, 284, pose, busy ? K.frame(f) : K.loop(s.t + (left ? 0 : 0.4), 1.5), flip);
+        const h = K.hand(w, pose, busy ? f : 0, flip), hx = Math.round(x + h.x), hy = Math.round(284 + h.y), d = flip ? -1 : 1;
+        for (let k = 0; k < 8; k++) rect(hx + Math.round(d * k * 0.6), hy - k, 1, 1, '#8A5A34');            // the brush, its tip in the colour of my part
+        rect(hx + Math.round(d * 4.8) - 1, hy - 10, 3, 3, INK);
+        rect(hx + Math.round(d * 4.8), hy - 9, 1, 1, st ? st.tip[live.two ? w : 'all'] : '#FFFFFF');
+      }
+    }
+    function palette() {                                                                              // the palette on a stool, the layer's colours on it
+      rect(80, 254, 32, 3, '#7A4E2C'); rect(80, 254, 32, 1, '#A87A4C'); rect(83, 257, 3, 27, '#5E3C22'); rect(106, 257, 3, 27, '#5E3C22'); rect(94, 257, 3, 22, '#4A2E1A');
+      for (let j = 0; j < 12; j++) { const hw = Math.round(17 * Math.sqrt(1 - ((j - 5.5) / 6) ** 2)); rect(96 - hw - 1, 241 + j, hw * 2 + 2, 1, INK); rect(96 - hw, 241 + j, hw * 2, 1, '#D8B27A'); }
+      rect(103, 249, 3, 2, '#B08458');
+      const st = cfg.steps[Math.min(live.step, NS - 1)], mz = g.steps[Math.min(live.step, NS - 1)].tip[live.two ? who : 'all'];
+      st.colors.forEach((c, i) => {
+        const x = 84 + i * 8, y = 244 + (i % 2) * 3;
+        rect(x - 1, y - 1, 7, 6, INK); rect(x, y, 5, 4, c); rect(x + 1, y, 2, 1, 'rgba(255,255,255,0.5)');
+      });
+      rect(84 + st.colors.length * 8, 245, 6, 5, INK); rect(85 + st.colors.length * 8, 246, 4, 3, mz);       // my own mix
+    }
+    function signature() { const K2 = ['#..#', '#.#.', '##..', '#.#.', '#..#']; bits(K2, OX + 153, OY + 167, INK); rect(OX + 158, OY + 169, 1, 1, INK); bits(K2, OX + 160, OY + 167, INK); }
+
+    rebuild(); s.step = live.step; newStep(); readRoom();
+    if (live.resumed) say('Pokračujeme, kde jste skončili.', 3);
+
+    return {
+      sync(sn2) {
+        live = sn2;
+        if (live.step !== s.step) {
+          const was = s.step;
+          if (was >= 0 && live.step > was) {
+            for (let k = was; k < live.step && k < NS; k++) if (L[k]) { if (k > was) PAINT.fill(g, L[k], k, unhexOf(k, live.done[k] || ''), false); PAINT.settle(g, L[k], k, PAINT.wellDone(g, k, live.pct[k] || 0)); }
+            if (s.stroke) { sendFx(); s.stroke = null; }
+            const gold = !!live.gold[was];
+            s.dry = { at: s.t, k: was }; cheer(gold ? 'Zlatá tečka!' : 'Krásně!'); beep(...(gold ? [784, 988, 1319] : [523, 659, 784]));
+          } else rebuild();
+          s.step = live.step; newStep();
+        }
+        readRoom();
+        s.pend = s.pend.filter((p) => s.t - p.at < 3 && !live.trees.some((t) => Math.abs(t.x - p.x) <= 1 && Math.abs(t.y - p.y) <= 1));
+      },
+      over() {
+        if (s.over) return;
+        s.over = true; s.endAt = s.t; s.stroke = null; keys.show('done', false); s.full = true;
+        for (let k = 0; k < NS; k++) if (L[k] && k < live.done.length) PAINT.settle(g, L[k], k, PAINT.wellDone(g, k, live.pct[k] || 0));
+        beep(523, 659, 784, 1047);
+      },
+      fx(m) {
+        if (m.k !== 'st' || !Array.isArray(m.p)) return;
+        const k = m.l | 0; if (!L[k]) return;
+        const pts = m.p.slice(0, 80).map((v) => Math.round(+v) || 0), r = clamp(+m.r || 6, 2, 14); if (pts.length < 2) return;
+        const res = m.s ? PAINT.stroke(g, L[k], k, pts, r, null, true) : PAINT.stroke(g, L[k], k, pts.slice(2), r, [pts[0], pts[1]], false);
+        s.mate.last = res.last; s.mate.at = s.t; s.mate.r = r; dirty(res.box);
+        if (!s.mixed && res.box && k === live.step && two()) {                                       // our colours met
+          const at = R.steps[k].at;
+          for (let j = Math.floor(res.box[1] / g.C); j <= Math.floor(res.box[3] / g.C) && !s.mixed; j++) for (let i = Math.floor(res.box[0] / g.C); i <= Math.floor(res.box[2] / g.C); i++) { const n = at.get(j * N + i); if (n !== undefined && own[n]) { s.mixed = true; say('Vaše barvy se potkaly a smíchaly!', 3); break; } }
+        }
+      },
+      down(x, y, id) {
+        if (s.stroke || !open() || !L[live.step] || !inCanvas(x, y, 4)) return;
+        const cx = Math.round(clamp(x - OX, 0, S - 1)), cy = Math.round(clamp(y - OY, 0, S - 1));
+        if (stepCfg().k === 'cabin' && target(cx, cy) === 'sky') return;                              // a snowflake (a stroke may start on the window or the chimney: a tap there still lights it)
+        const k = live.step, r = brushR(), res = PAINT.stroke(g, L[k], k, [cx, cy], r, null, true);
+        s.stroke = { id, last: res.last, k, r }; s.pts = [cx, cy]; s.start = true; s.fxK = k; s.fxR = r;
+        dirty(res.box); mine(res.box, k);
+        s.paintingAt = s.t; s.idleAt = s.t; s.hint = null; if (s.firstAt < 0) s.firstAt = s.t;
+      },
+      move(x, y, dx, id) {
+        if (!s.stroke || s.stroke.id !== id) return;
+        if (!open() || s.stroke.k !== live.step) { sendFx(); s.stroke = null; return; }
+        const cx = Math.round(clamp(x - OX, -4, S + 3)), cy = Math.round(clamp(y - OY, -4, S + 3)), [lx, ly] = s.stroke.last;
+        if ((cx - lx) ** 2 + (cy - ly) ** 2 < 4) return;                                             // on by 2 px at least
+        const k = live.step, res = PAINT.stroke(g, L[k], k, [cx, cy], s.stroke.r, s.stroke.last, false);
+        s.stroke.last = res.last; s.pts.push(cx, cy); dirty(res.box); mine(res.box, k);
+        s.paintingAt = s.t; s.idleAt = s.t;
+        if (s.pts.length >= 20 || Net.now() - s.fxAt > 100) sendFx();
+        flush(false);
+      },
+      up(x, y, tapped, id) { if (!s.stroke || s.stroke.id !== id) return; sendFx(); s.stroke = null; flush(true); },
+      tap(x, y) {
+        const st = stepCfg(); if (!st || !open() || !inCanvas(x, y)) return;
+        s.idleAt = s.t; s.hint = null;
+        if (st.k === 'trees') treeTap(x - OX, y - OY);
+        else if (st.k === 'cabin') cabinTap(x - OX, y - OY);
+      },
+      leave() { sendFx(); flush(true); },
+      peek: () => ({ step: live.step, phase: live.phase, n: live.n, q: room(), over: s.over, hint: s.hint, pend: s.pend.length, tip: view.tip.textContent, r: brushR(), two: two(), drying: Net.now() < live.stepAt, done: (() => { const b = K.ui.querySelector('[data-k="done"]'); return !!b && !b.hidden; })(),
+        cov: R.steps.map((rs, k) => (L[k] ? Room.course.hex(rs.cells.map((c) => (PAINT.covered(g, L[k], c) ? 1 : 0))) : '')),
+        px: () => { const d = new Uint8ClampedArray(S * S * 4); PAINT.compose(g, d, L, {}); let b = ''; for (let i = 0; i < d.length; i += 4) b += String.fromCharCode(d[i], d[i + 1], d[i + 2]); return btoa(b); } }),
+      update(dt) {
+        s.t += dt;
+        const st = stepCfg(), q = room(), drying = Net.now() < live.stepAt;
+        if (s.t - s.repairAt > 1) { s.repairAt = s.t; repair(); }
+        if (s.stroke && Net.now() - s.fxAt > 100) sendFx();
+        if (!s.stroke && Net.now() - s.flushAt > 2000) flush(true);                                    // anything the room missed, again
+        // the bar: the layers done (gold for a clean one), the one now, how far it is
+        const hud = `${live.step} ${live.gold.join()} ${Math.round(q.pct * 50)} ${q.enough}`;
+        if (hud !== s.hud) {
+          s.hud = hud;
+          dots.querySelectorAll('i').forEach((d, i) => { d.classList.toggle('on', i < live.step); d.classList.toggle('gold', i < live.step && !!live.gold[i]); d.classList.toggle('now', i === live.step && !s.over); });
+          pname.textContent = st ? st.name : ''; bar.style.width = `${Math.round(Math.min(1, q.pct) * 100)}%`; meter.classList.toggle('ok', !!q.enough);
+        }
+        const voted = !!(live.ok && live.ok[who]), theyVoted = !!(live.ok && live.ok[mate()]);
+        keys.show('done', !s.over && !!st && q.enough && !drying); keys.enable('done', !voted); keys.mark('done', theyVoted && !voted);
+        // what the line at the bottom says: drying, waiting for the other one, the layer's job, a word from Babi Monika
+        if (st && !drying && s.tipFor !== live.step) { s.tipFor = live.step; s.tipAt = s.t; }
+        if (s.t - s.encAt > 22 && s.t - s.paintingAt < 4 && s.firstAt >= 0 && s.t - s.firstAt > 8 && s.t - s.sayAt > 8 && !s.over) {
+          s.encAt = s.t;
+          const more = { sky: 'To je ale nebe!', hills: 'Hory jako opravdové.', snow: 'Jako opravdový sníh.', trees: 'Stromečky jsou rády, když jich je víc.', cabin: 'V chaloupce bude teplo.' }[st && st.k];
+          const all = ['Krásně.', 'Jen pomaloučku, není kam spěchat.', more].filter(Boolean);
+          say(all[s.enc++ % all.length], 3);
+        }
+        let html = '';
+        if (s.over) html = '';
+        else if (drying) html = 'Barva schne…';
+        else if (st && two() && voted && !theyVoted) html = esc(`Čeká se na ${heroName(mate())}…`);
+        else if (st && two() && theyVoted && !voted && q.enough) html = esc(`${heroName(mate())} má hotovo. Ty taky?`);
+        else if (s.t - s.sayAt < 3.5) html = s.said;
+        else if (st && (s.firstAt < 0 || s.t - s.firstAt < 6) && s.t - s.tipAt < 16) html = esc(tipOf(st));
+        else if (st && st.r && q.pct >= 0.8 && !q.auto && s.sparks.length) html = face('monika', 3) + esc('Ještě kousek bílého plátna, tady.');
+        tip(html);
+        // the bare spots left once most is done: up to three sparkles
+        if (st && L[live.step] && q.pct >= 0.8 && !drying && s.t - s.sparkAt > 3) {
+          s.sparkAt = s.t; readRoom();
+          const rs = R.steps[live.step], left = [];
+          rs.cells.forEach((c, i) => { if (bare(live.step, i)) left.push(c); });
+          s.sparks = left.length ? [0, 1, 2].map((k) => left[Math.floor(((k * 0.37 + 0.13) % 1) * left.length)]).filter((c, i, a) => a.indexOf(c) === i) : [];
+        } else if (!st || q.pct < 0.8) s.sparks = [];
+        if (!s.over && st && !drying && s.t - s.idleAt > 5 && !s.stroke) { const want = `${live.step} ${q.pct.toFixed(2)} ${live.trees.length} ${live.lit} ${live.smoke}`; if (!s.hint || s.hintFor !== want) { s.hintFor = want; s.hint = findHint(); } }
+        else s.hint = null;
+        s.rings = s.rings.filter((r) => s.t - r.at < 0.4);
+        if (s.over && !s.endShown && s.t - s.endAt > 2.6) { s.endShown = true; view.end(true, 'Obraz je hotový!', 'Krásná zimní krajina. Babi Monika ji pověsí na zeď.'); }
+      },
+      draw() {
+        const pic = K.picture(sc.bg); if (!pic) return K.background(sc.bg);
+        ctx.drawImage(pic, 0, 0);
+        draft();
+        // the easel: its legs and ledge, a wooden edge round the canvas; the canvas itself
+        PAINT.easel(OX, OY, S, 286, cv);
+        ctx.save(); ctx.beginPath(); ctx.rect(OX, OY, S, S); ctx.clip();
+        treesNow().sort((a, b) => a.y - b.y).forEach((t) => PAINT.tree(ctx, g, OX, OY, t.x, t.y, t.n));
+        PAINT.extras(ctx, g, OX, OY, { lit: live.lit || s.lit, smoke: live.smoke || s.smoke, flakes: flakesNow() }, s.t);
+        outline();
+        if (s.dry && s.t - s.dry.at < 1.2) {                                                          // the layer just done dries: a shine runs across it
+          const u = (s.t - s.dry.at) / 1.2, rs = R.steps[s.dry.k];
+          rs.cells.forEach((c) => { const i = c % N, j = Math.floor(c / N); if (Math.abs(i + j - u * 2 * N) < 1.2 && (c * 7) % 3 === 0) { const [x, y] = PAINT.cellXY(g, c); rect(OX + x - 1, OY + y, 3, 1, '#FFF8E7'); rect(OX + x, OY + y - 1, 1, 3, '#FFF8E7'); } });
+        }
+        for (const c of s.sparks) { const [x, y] = PAINT.cellXY(g, c); glint(OX + x, OY + y, s.t + c * 0.13, 1.1); }
+        if (s.stroke) ring(OX + s.stroke.last[0], OY + s.stroke.last[1], s.stroke.r, COL[who], 0.8);
+        if (s.mate.last && s.t - s.mate.at < 0.8) ring(OX + s.mate.last[0], OY + s.mate.last[1], s.mate.r, COL[mate()], 0.8 * (1 - (s.t - s.mate.at) / 0.8));
+        for (const r of s.rings) ring(r.x, r.y, 3 + ((s.t - r.at) / 0.4) * 5, '#FFF8E7', 1 - (s.t - r.at) / 0.4);
+        if (s.over && s.t - s.endAt > 0.3) signature();
+        ctx.restore();
+        if (s.hint) {                                                                                 // the hand: tapping, or sweeping over the bare patch
+          const c = s.t % 1.6, x = OX + s.hint.x + (s.hint.tap ? 0 : Math.sin(s.t * 3) * 10), y = OY + s.hint.y + (s.hint.tap && c < 0.25 ? 2 : 0);
+          hand(x, y);
+        }
+        if (s.over) {                                                                                 // a gold frame closes round it
+          const e = clamp((s.t - s.endAt) / 0.6, 0, 1), w = Math.round(1 + e * 3);
+          ctx.globalAlpha = e;
+          rect(OX - w, OY - w, S + 2 * w, w, '#D9A441'); rect(OX - w, OY + S, S + 2 * w, w, '#8A6420'); rect(OX - w, OY, w, S, '#E8BC52'); rect(OX + S, OY, w, S, '#A87A2E');
+          rect(OX - w, OY - w, S + 2 * w, 1, '#FFE08A');
+          ctx.globalAlpha = 1;
+        }
+        palette();
+        kids();
+        if (s.over && s.t - s.endAt > 0.5 && K.sprites.monika) {                                       // Babi Monika comes to see it, and is so happy
+          const u = s.t - s.endAt - 0.5, walk = clamp(u / 1.1, 0, 1), e = 1 - (1 - walk) * (1 - walk), x = 210 + (124 - 210) * e, there = walk >= 1;
+          const hop = there ? Math.round(Math.max(0, Math.sin(u * 6)) * 6) : 0;
+          K.figure('monika', x, 284 - hop, there ? (hop > 2 ? 'joy' : 'cheer') : 'run', u * 0.8, true);
+        }
+      },
+    };
+  }
+
+  // ---- the end of a place with a finale of its own (Ostrov: Christmas evening at Babi Monika's): its picture, the
+  // painting from Malování framed on the wall under the lamp (the default winter picture if they have none), snow in
+  // the window, the tree's lights twinkling, Babi Monika and the kids together, and the place's `done` lines told one
+  // after the other in the story's box; then back to the map ----
+  function Finale(place) {
+    let t = 0, line = 0, box = null, saidAt = 0;
+    const sc = place.scenes.find((x) => x.play === 'paint'), lines = place.done || [];
+    const rec = () => (st() && st().save.paint) || null;
+    const SNOWING = Array.from({ length: 16 }, (_, k) => [152 + ((k * 23) % 36), (k * 41) % 56, 5 + (k % 4) * 2, k * 1.9]);
+    const LIGHTS = Array.from({ length: 26 }, (_, k) => { const y = 98 + k * 3.6, hw = Math.max(3, (y - 88) * 0.24); return [Math.round(168 + (((k * 37) % 100) / 100 * 2 - 1) * hw * 0.85), Math.round(y)]; });
+    function show() {
+      if (box) box.remove(); box = null; saidAt = t;
+      if (line >= lines.length) {
+        const card = add('<div class="card low"><h2>Hotovo!</h2><button class="btn">Na mapu</button></div>');
+        card.querySelector('button').addEventListener('click', () => { beep(520, 660); Net.send({ type: 'home' }); });
+        return;
+      }
+      const [key, text] = lines[line], name = key === 'hero' ? heroName() : key ? personName(key) : '', said = Array.isArray(text) ? text[mateHere() ? 0 : 1] : text;   // [with two, alone]
+      box = add(`<div class="say">${key === 'hero' ? face(me(), 1) : key ? face(key, 3) : ''}${name ? `<b>${esc(name)}</b>` : ''}<p>${esc(said)}</p><i>&gt;</i></div>`);
+      box.addEventListener('click', next);
+    }
+    function next() { beep(440); line++; show(); }
+    const speaking = () => (line < lines.length ? lines[line][0] : 'all');
+    return {
+      enter() { show(); beep(523, 659, 784, 1047); },
+      tap() { if (box) next(); },
+      update(dt) { t += dt; },
+      draw() {
+        if (!K.picture(place.finale)) return K.background(place.finale);
+        K.background(place.finale);
+        ctx.save(); ctx.beginPath(); ctx.rect(152, 28, 36, 52); ctx.clip();                              // snow falling past the window
+        for (const [x0, y0, v, ph] of SNOWING) { const x = x0 + Math.round(Math.sin(t * 1.2 + ph) * 2), y = 28 + Math.floor((y0 + t * v) % 56); rect(x, y, 1, 1, '#FFFFFF'); if (v > 8) rect(x + 1, y, 1, 1, 'rgba(255,255,255,0.5)'); }
+        ctx.restore();
+        rect(169, 28, 2, 52, '#F6F2EA'); rect(152, 58, 36, 2, '#F6F2EA');                                // the window's bars stay in front
+        const blink = Math.floor(t * 2.5);
+        LIGHTS.forEach(([x, y], k) => rect(x, y, 1, 1, ['#FFD43A', '#FF5A6E', '#7FD3FF', '#FFF8E7'][(k + blink) % 4]));
+        if (Math.floor(t * 3) % 2) rect(168, 81, 1, 1, '#FFF8E7');
+        // the painting under the lamp, in a gilded frame, lit from above
+        const pic = sc ? PAINT.small(sc, rec(), 50) : null;
+        rect(85, 41, 58, 58, '#7A5418'); rect(86, 42, 56, 56, '#D9A441'); rect(86, 42, 56, 1, '#FFE08A'); rect(86, 42, 1, 56, '#F2CF6A'); rect(141, 42, 1, 56, '#A87A2E'); rect(86, 97, 56, 1, '#8A6420');
+        rect(88, 44, 52, 52, '#5E4420');
+        if (pic) ctx.drawImage(pic, 89, 45);
+        ctx.globalAlpha = 0.12; rect(89, 45, 50, 18, '#FFE9B8'); ctx.globalAlpha = 1;
+        // Babi Monika and the kids, in front of the tree and the table; whoever speaks has a little hop
+        const who = me(), kids = mateHere() ? [who, mate()] : [who], key = speaking(), u = t - saidAt;
+        const hop = (on, ph) => (on && u < 0.6 ? Math.round(Math.sin((u / 0.6) * Math.PI) * 4) : key === 'all' ? Math.round(Math.max(0, Math.sin(t * 5 + ph)) * 5) : 0);
+        if (K.sprites.monika) { const h = hop(key === 'monika', 1.3); K.figure('monika', 126, 218 - h, key === 'all' ? (h > 2 ? 'joy' : 'cheer') : key === 'monika' ? 'front' : 'three', t, true); }
+        kids.forEach((w, i) => { const h = hop(key === 'hero', i * 2), x = kids.length > 1 ? 66 + i * 28 : 86; K.hero(w, x, 218 - h, key === 'hero' || key === 'all' ? 'cheer' : 'stand', t, false); });
+      },
+    };
+  }
+
   // ---- a place is finished: the people are free, and now they can be named ----
   const Rescued = (place) => {
+    if (place.finale) return Finale(place);                                            // a place that ends with a scene of its own (Ostrov: Christmas)
     let t = 0;
     return {
       enter() {

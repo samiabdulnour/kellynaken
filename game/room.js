@@ -275,6 +275,57 @@
       }
       return list;
     },
+    // Malování (world.js: the scene's `paint`). The picture's shapes as tests on a point of the canvas, and for each
+    // layer the cells the room counts (4 x 4 pixels; a cell counts by its middle) and whose they are with two. The
+    // sky leaves out what the mountains will cover, so nobody has to paint what is hidden later. The phones make the
+    // picture pixel by pixel with the same tests (game.js: PAINT), so the room and both phones always agree.
+    paint(sc) {
+      const cfg = sc.paint; if (PAINTED.has(cfg)) return PAINTED.get(cfg);
+      const S = cfg.canvas[2], C = cfg.cell, N = Math.floor(S / C), HOR = cfg.horizon;
+      const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [x1, y1] = P[i], [x2, y2] = P[j]; if ((y1 > y) !== (y2 > y) && x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1) c = !c; } return c; };
+      const inRect = (x, y, R) => x >= R[0] && x < R[0] + R[2] && y >= R[1] && y < R[1] + R[3];
+      const ridgeX = (R, y) => { if (y <= R[0][1]) return R[0][0]; for (let k = 1; k < R.length; k++) { const [x1, y1] = R[k - 1], [x2, y2] = R[k]; if (y <= y2) return x1 + ((x2 - x1) * (y - y1)) / (y2 - y1); } return R[R.length - 1][0]; };
+      const mountain = (x, y) => { let m = -1; cfg.mountains.forEach((M, i) => { if (inPoly(x, y, M.poly)) m = i; }); return m; };   // the one in front
+      const lit = (x, y, m) => x > ridgeX(cfg.mountains[m].ridge, y) + Math.sin(y * 0.8 + m * 2) * 1.3;
+      const cap = (x, y) => cfg.caps.some((P) => inPoly(x, y, P));
+      const [lx, ly, lw, lh] = cfg.lake, lake = (x, y) => ((x - lx) / lw) ** 2 + ((y - ly) / lh) ** 2 <= 1;
+      const cb = cfg.cabin, cabin = (x, y) => inRect(x, y, cb.walls) || inPoly(x, y, cb.roof) || inRect(x, y, cb.chimney);
+      const steps = cfg.steps.map((st) => ({ k: st.k, cells: [], who: [] }));
+      const put = (k, c, w) => { const s = steps.find((q) => q.k === k); if (s) { s.cells.push(c); s.who.push(w); } };
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const x = i * C + C / 2, y = j * C + C / 2, m = mountain(x, y), c = j * N + i;
+        if (y < HOR - 2 && m < 0) put('sky', c, y < cfg.split ? 'kel' : 'ken');
+        if (m >= 0 && !cap(x, y) && y < HOR - 8) put('hills', c, m === 1 ? 'kel' : 'ken');
+        if (cap(x, y)) put('peaks', c, 'ken'); else if (m >= 0 && y >= HOR - 10) put('peaks', c, 'kel');   // the snow caps; the mist at the mountains' feet
+        if (y >= HOR && !cabin(x, y)) put('snow', c, lake(x, y) ? 'ken' : 'kel');
+        if (cabin(x, y)) put('cabin', c, 'ken');
+      }
+      for (const s of steps) s.at = new Map(s.cells.map((c, n) => [c, n]));
+      // where a tree may stand (its foot): on the snow in the band, off the ice, off the cabin and out of its way, `gap` from every other
+      const T = cfg.trees, near = (x, y, R, d) => x >= R[0] - d && x < R[0] + R[2] + d && y >= R[1] - d && y < R[1] + R[3] + d;
+      const treeOk = (x, y, trees) => Number.isFinite(x) && Number.isFinite(y) && x >= 4 && x <= S - 4 && y >= T.band[0] && y <= T.band[1]
+        && ((x - lx) / (lw + 4)) ** 2 + ((y - ly) / (lh + 3)) ** 2 > 1 && !near(x, y, [cb.roof[0][0], cb.roof[1][1], cb.roof[2][0] - cb.roof[0][0], S], 6)
+        && !(trees || []).some((t) => Math.hypot(t.x - x, t.y - y) < T.gap);
+      const out = { S, C, N, HOR, steps, mountain, lit, cap, lake, cabin, inPoly, inRect, treeOk };
+      PAINTED.set(cfg, out);
+      return out;
+    },
+    // How far the layer being painted is (the room's `paint` state): `pct` for the bar, `enough` to be called done
+    // (Hotovo), `auto` to close by itself, `gold` for its dot. Trees: enough grown (`need`), gold when every one planted
+    // has grown. The cabin: painted, and the window lit; gold with smoke from the chimney too.
+    paintStep(sc, sn) {
+      const cfg = sc.paint, st = cfg.steps[sn.step]; if (!st) return { pct: 1, enough: false, auto: false, gold: false };
+      if (st.k === 'trees') {
+        const need = cfg.trees.need[sn.two ? 1 : 0], grown = sn.trees.filter((t) => t.n >= 4).length, all = grown === sn.trees.length;
+        return { pct: Math.min(1, grown / need), enough: grown >= need, auto: sn.trees.length >= cfg.trees.most && all, gold: grown >= need && all, grown, need };
+      }
+      const total = course.paint(sc).steps[sn.step].cells.length, pct = total ? sn.n / total : 1;
+      if (st.k === 'cabin') return { pct, enough: pct >= cfg.enough && sn.lit, auto: pct >= cfg.auto && sn.lit && sn.smoke, gold: pct >= cfg.gold && sn.lit && sn.smoke };
+      return { pct, enough: pct >= cfg.enough, auto: pct >= cfg.auto, gold: pct >= cfg.gold };
+    },
+    // Cells as a string: one hexadecimal digit for every four of a layer's counted cells, in their order.
+    hex(bits) { let s = ''; for (let i = 0; i < bits.length; i += 4) s += ((bits[i] ? 8 : 0) | (bits[i + 1] ? 4 : 0) | (bits[i + 2] ? 2 : 0) | (bits[i + 3] ? 1 : 0)).toString(16); return s; },
+    unhex(s, n) { const bits = new Uint8Array(n), t = String(s || ''); for (let i = 0; i < n; i++) { const d = parseInt(t[i >> 2] || '0', 16) || 0; bits[i] = (d >> (3 - (i & 3))) & 1; } return bits; },
   };
 
   // ---- the kitchen (play 'kitchen'), the rules the room and both phones share ----
@@ -314,6 +365,7 @@
       return out;
     },
   };
+  const PAINTED = new WeakMap();                                                  // each painting's shapes, worked out once
 
   // The levels in the order they are played, one after another through every place: { p, i, sc, g }.
   function chain(world) { const out = []; for (const p of world.places) p.scenes.forEach((sc, i) => out.push({ p, i, sc, g: out.length })); return out; }
@@ -355,6 +407,7 @@
   // `open`: every level may be played in any order (the version for trying levels out).
   function create({ world, solo, now, emit, open }) {
     const places = world.places, GAMES = ['run', 'platform', 'drums', 'shoot', 'echo', 'find', 'salon', 'memory', 'rescue', 'tower', 'flat', 'kitchen'];
+    GAMES.push('paint');                                                              // Malování (see paintAct)
     const owner = (pad) => (pad < 2 ? 'ken' : 'kel');                                 // in the echo game each of them has two of the four drums
     const S = { online: { ken: false, kel: false }, save: fresh(0), where: { screen: 'map' }, scene: null };
     let serial = 0;
@@ -400,6 +453,8 @@
       S.save.used = [...new Set([...list(S.save.used), ...list(save.used)])];
       S.save.things = [...new Set([...list(S.save.things), ...list(save.things)])].filter((id) => !S.save.used.includes(id));
       if (!Array.isArray(save.used)) legacy(save.places);
+      const painted = cleanPainting(save.paint);                                       // the newest painting either of them has
+      if (painted && (!S.save.paint || painted.at > (S.save.paint.at || 0))) S.save.paint = painted;
       S.save.stars = S.save.stars || {};                                                 // the best stars each level has been won with
       for (const [key, n] of Object.entries((save.stars && typeof save.stars === 'object') ? save.stars : {}))
         if (/^[a-z0-9]+:\d+$/.test(key) && (n | 0) >= 1 && (n | 0) <= 3) S.save.stars[key] = Math.max(S.save.stars[key] || 0, n | 0);
@@ -474,6 +529,25 @@
         Object.assign(sn, { mode: 'learn', two, dish: 0, stage: 'card', step: 0, in: [], n: 0, need: 0, dips: 0, cookAt: 0, doneAt: 0, wrong: 0, burnt: 0, ok: {}, no: null, got: null, cooked: null,
           by: { ken: 0, kel: 0 }, lastTug: null, lastTugAt: 0, tugAt: { ken: 0, kel: 0 }, turns: 0, combo: 0, comboAt: 0, made: [], busy: { ken: 0, kel: 0 }, cardAt: 0, pickAt: 0, open: null, gone: null });
       if (sn.lives !== undefined) sn.maxLives = sn.lives;                                   // for the stars: how many they started with
+      if (sc.play === 'paint') paintBegin(sn, two);
+    }
+    // Malování: calm, so no countdown (it starts at once) and nothing to lose. `step` is the layer being painted, `cov`
+    // its cells painted so far (Room.course.hex) and `n` how many; `done`, `gold` and `pct` are the finished layers;
+    // `ok` who has said Hotovo; `stepAt` when the last layer has dried (the next one waits till then); the trees, the
+    // window, the smoke and the snowflakes are the last two layers'. A painting left half done (one of them dropped
+    // out, or they went back to the map) is kept in the room's memory and picked up again (`resumed`).
+    function paintBegin(sn, two) {
+      const key = place().id + ':' + sn.index, d = draftOf(key);
+      Object.assign(sn, { startAt: now(), two, step: 0, cov: '', n: 0, done: [], gold: [], pct: [], ok: {}, trees: [], lit: false, smoke: false, flakes: [], stepAt: 0, treeAt: 0, by: { ken: 0, kel: 0 } });
+      if (d) Object.assign(sn, JSON.parse(JSON.stringify(d.sn)), { resumed: true, ok: {}, stepAt: 0, treeAt: now() });   // the trees: a while to add more before the layer closes by itself
+      delete drafts[key];
+    }
+    const drafts = {}, draftOf = (key) => { const d = drafts[key]; return d && now() - d.at < 4 * 3600e3 ? d : null; };   // kept for four hours
+    function keepDraft() {
+      const sn = S.scene, p = place(), sc = sn && p && p.scenes[sn.index];
+      if (!sc || sc.play !== 'paint' || sn.phase !== 'play') return;
+      const sn2 = {}; for (const k of ['step', 'cov', 'n', 'done', 'gold', 'pct', 'trees', 'lit', 'smoke', 'flakes', 'by']) sn2[k] = sn[k];
+      drafts[p.id + ':' + sn.index] = { at: now(), sn: JSON.parse(JSON.stringify(sn2)) };
     }
     // The echo game: a rhythm to repeat, Simon-style. `tune` makes the whole rhythm once; each round plays one stroke
     // more of it, so a round only ever asks for one new stroke. Never three of a kind in a row and the first two
@@ -623,6 +697,11 @@
       }
       if (sc.play === 'rescue' && sn.stage === 'pull' && now() > sn.pullAt + sc.rescue.seconds * 1000) { sn.phase = 'lost'; return true; }
       if (sc.play === 'tower' && sn.endAt && now() >= sn.endAt) { sn.phase = sn.endPhase; return true; }   // once the last storey has landed (or fallen)
+      if (sc.play === 'paint') {                                                      // enough trees, all grown, and a while with no new one: on to the cabin
+        const st = sc.paint.steps[sn.step], q = st && st.k === 'trees' && course.paintStep(sc, sn);
+        if (q && q.gold && now() >= sn.stepAt && now() - sn.treeAt > 12000) { paintClose(sc, sn); return true; }
+        return false;
+      }
       if (sc.play === 'flat') {
         if (now() >= sn.startAt + sn.seconds * 1000) { sn.phase = 'lost'; return true; }   // night fell first
         let freed = false;
@@ -765,6 +844,53 @@
         learnOn(sc, sn, t);
       }
     }
+    // Malování: what a phone says. `cells`: cells of the layer now being painted that its own strokes have covered
+    // (`l`: which layer it meant; a message for a layer already done is dropped). Trees are planted and grown, the
+    // window lit, the chimney set smoking and snowflakes put in the sky. `next` is Hotovo: alone it closes the layer
+    // (once enough of it is done), with two it waits for both. A layer also closes by itself (course.paintStep: auto).
+    function paintAct(sc, sn, m, who) {
+      const cfg = sc.paint, st = cfg.steps[sn.step], P = course.paint(sc), ps = P.steps[sn.step];
+      if (!st || (m.l | 0) !== sn.step || now() < sn.stepAt - 300) return;
+      if (m.e === 'cells' && Array.isArray(m.c) && ps.cells.length) {
+        const bits = course.unhex(sn.cov, ps.cells.length); let n = 0;
+        for (const c of m.c.slice(0, 200)) { const k = ps.at.get(c | 0); if (k !== undefined && !bits[k]) { bits[k] = 1; n++; } }
+        if (n) { sn.cov = course.hex(bits); sn.n += n; sn.by[who] = (sn.by[who] || 0) + n; }
+      }
+      if (st.k === 'trees') {
+        if (m.e === 'plant' && sn.trees.length < cfg.trees.most && P.treeOk(+m.x, +m.y, sn.trees)) { sn.trees.push({ id: sn.trees.length, x: Math.round(+m.x), y: Math.round(+m.y), n: 1, by: who }); sn.treeAt = now(); }
+        const t = m.e === 'grow' && sn.trees[m.id | 0];
+        if (t && t.n < 4) { t.n++; sn.treeAt = now(); }
+      }
+      if (st.k === 'cabin') {
+        if (m.e === 'lit') sn.lit = true;
+        if (m.e === 'smoke') sn.smoke = true;
+        const x = Math.round(+m.x), y = Math.round(+m.y);
+        if (m.e === 'flake' && sn.flakes.length < 16 && x >= 2 && x < P.S - 2 && y >= 2 && y < P.HOR - 6 && !sn.flakes.some((f) => Math.abs(f[0] - x) < 4 && Math.abs(f[1] - y) < 4)) sn.flakes.push([x, y]);
+      }
+      const q = course.paintStep(sc, sn);
+      if (m.e === 'next' && q.enough) { sn.ok[who] = true; if (!sn.two || (sn.ok.ken && sn.ok.kel)) return paintClose(sc, sn); }
+      if (q.auto) paintClose(sc, sn);
+    }
+    // A layer is done: kept as it is (its cells, whether its dot is gold, how much of it was painted), and after a
+    // moment to dry the next one starts. After the last one the picture is finished.
+    function paintClose(sc, sn) {
+      const q = course.paintStep(sc, sn);
+      sn.done.push(sn.cov); sn.gold.push(!!q.gold); sn.pct.push(Math.round(q.pct * 100) / 100);
+      Object.assign(sn, { step: sn.step + 1, cov: '', n: 0, ok: {}, stepAt: now() + 1200 });
+      if (sn.step >= sc.paint.steps.length) sn.phase = 'won';
+    }
+    // The finished painting, for the save (to hang it up later): the cells of every layer, the trees, the window, the
+    // smoke and the snowflakes. Only the newest one is kept.
+    function keepPainting(sn) {
+      S.save.paint = { at: now(), done: sn.done.slice(), trees: sn.trees.map((t) => [t.x, t.y, t.n]), lit: sn.lit ? 1 : 0, smoke: sn.smoke ? 1 : 0, flakes: sn.flakes.map((f) => f.slice()) };
+    }
+    // A painting brought along by a device: only in its proper shape.
+    function cleanPainting(p) {
+      if (!p || typeof p !== 'object' || !Array.isArray(p.done) || p.done.length > 8 || !p.done.every((h) => typeof h === 'string' && /^[0-9a-f]{0,400}$/.test(h))) return null;
+      const num = (v, a, b) => clamp(Math.round(+v) || 0, a, b), list = (a, n) => (Array.isArray(a) ? a.slice(0, n).filter(Array.isArray) : []);
+      return { at: +p.at || 0, done: p.done.slice(), trees: list(p.trees, 12).map((t) => [num(t[0], 0, 176), num(t[1], 0, 176), num(t[2], 1, 4)]), lit: p.lit ? 1 : 0, smoke: p.smoke ? 1 : 0,
+        flakes: list(p.flakes, 16).map((f) => [num(f[0], 0, 176), num(f[1], 0, 176)]) };
+    }
     // A level counts the moment it is won (not when they tap on), so closing the game on the card loses nothing.
     function record() {
       const sn = S.scene;
@@ -775,6 +901,7 @@
       S.save.stars = S.save.stars || {}; S.save.stars[key] = Math.max(S.save.stars[key] || 0, sn.stars);
       if (!pr.done && sn.index >= pr.scene) pr.scene = sn.index + 1;
       const sc = p.scenes[sn.index];
+      if (sc.play === 'paint' && sn.phase === 'won') keepPainting(sn);
       if (sc.thing && sc.thing.win) found(sc.thing.id, level(p, sn.index));             // a thing that comes with the win (the key under the last pair)
       if (pr.scene >= p.scenes.length && !pr.done) {
         pr.done = true; sn.rescued = true;                                          // the last level of the place: they are saved
@@ -791,6 +918,7 @@
       if (k === 'memory') return Math.min(by(sn.misses - Math.floor(sn.maxMiss * 0.4), Math.floor(sn.maxMiss * 0.3)), sn.before ? 2 : 3);   // after a lost go (its pairs kept) two at most
       if (k === 'find') { const u = (now() - sn.startAt) / 1000 / sc.find.seconds; return u <= 0.6 ? 3 : u <= 0.85 ? 2 : 1; }
       if (k === 'drums') return sn.hits >= sn.marks[2] ? 3 : sn.hits >= sn.marks[1] ? 2 : 1;   // how much of the whole song they played, the two of them
+      if (k === 'paint') { const g = (sn.gold || []).filter(Boolean).length; return g >= sc.paint.steps.length ? 3 : g >= sc.paint.steps.length - 2 ? 2 : 1; }   // gold dots: all six, or four
       if (k === 'flat') { const u = ((sn.wonAt || now()) - sn.startAt) / 1000 / sn.seconds; return u <= 0.5 ? 3 : u <= 0.8 ? 2 : 1; }   // how much daylight was left
       if (k === 'echo') return by(sn.misses + sn.hints, sn.two ? 4 : 3);                // slips, and strokes played only once the drum was shown
       if (k === 'rescue') return by(sn.misses, Math.floor(sn.maxLives / 2));               // buoys handed back do not undo a miss
@@ -802,10 +930,18 @@
     }
     function complete() {
       record();
-      const p = place(), sn = S.scene, rescued = sn.rescued;
+      const p = place(), sn = S.scene, rescued = sn.rescued || (p.finale && sn.phase === 'won' && sn.index === p.scenes.length - 1);   // a finale (see finaleFirst) also after its level is won again
       S.scene = null;
       if (rescued) S.where = { screen: 'rescued', place: p.id, region: p.region };          // a place finished: the people are free (then on, from 'home')
       else onFrom(level(p, sn.index));
+    }
+    // A place with a finale of its own (Ostrov: Christmas at Babi Monika's), just finished: it ends there even when
+    // the card is left by the map button or a phone drops out on it, since only Dál leads on to it otherwise and the
+    // place already counts as done. Places without one go back to the map as they always have.
+    function finaleFirst() {
+      const sn = S.scene, p = place();
+      if (!sn || !sn.rescued || !p || !p.finale) return false;
+      S.scene = null; S.where = { screen: 'rescued', place: p.id, region: p.region }; return true;
     }
     // On to the level after l, the way the story goes: it starts at once if it is open (won before, or the new one,
     // opened), or its lock comes up if it waits for a thing from the bag. After the last level: the map.
@@ -1052,6 +1188,7 @@
         if (sn.step >= sn.pattern.length) { sn.slips = 0; if (++sn.round >= sn.rounds) sn.phase = 'won'; else teach(sn.pattern.length + 1, 1700); }
       }
       if (kind === 'kitchen') { if (sn.mode === 'serve') serveAct(sc, sn, who, m); else learnAct(sc, sn, who, m); }
+      if (kind === 'paint') paintAct(sc, sn, m, who);
       if (kind === 'drums') {
         const by = sn.by || (sn.by = { ken: 0, kel: 0 }), n = m.n === 2 ? 2 : 1;
         if (m.e === 'hit') { sn.hits += n; by[who] += n; }
@@ -1072,14 +1209,15 @@
       // A pause stops the game's clock: on carrying on, every moment the game keeps is moved on by the pause.
       if (m.type === 'pause') { if (sn && sn.phase === 'play' && !sn.paused) { sn.paused = now(); sn.pausedBy = who; } }
       else if (m.type === 'resume') {
-        if (sn && sn.paused) { const d = now() - sn.paused; for (const k of ['startAt', 'busyUntil', 'hideAt', 'pullAt', 'pullT', 'power', 'caughtAt', 'showAt', 'listenAt', 'endAt', 'finAt']) if (sn[k]) sn[k] += d; sn.paused = 0; }
+        if (sn && sn.paused) { const d = now() - sn.paused; for (const k of ['startAt', 'busyUntil', 'hideAt', 'pullAt', 'pullT', 'power', 'caughtAt', 'showAt', 'listenAt', 'endAt', 'finAt', 'stepAt', 'treeAt']) if (sn[k]) sn[k] += d; sn.paused = 0; }
       }
       // A save code typed in (see game.js): how far they had got, added to what is here.
       else if (m.type === 'load' && m.places && typeof m.places === 'object') merge({ places: m.places, round: S.save.round });
       // A new game: everything played is forgotten, on both phones.
-      else if (m.type === 'restart' && S.where.screen !== 'scene') { S.save = fresh((S.save.round | 0) + 1); S.scene = null; S.where = { screen: 'map' }; }
+      else if (m.type === 'restart' && S.where.screen !== 'scene') { S.save = fresh((S.save.round | 0) + 1); S.scene = null; S.where = { screen: 'map' }; for (const k of Object.keys(drafts)) delete drafts[k]; }
       else if (m.type === 'back') {
-        if (S.where.screen === 'scene' || S.where.screen === 'rescued' || S.where.screen === 'gate') { S.scene = null; S.where = regionOf(place()); }
+        if (S.where.screen === 'scene' && finaleFirst()) { /* on to the finale */ }
+        else if (S.where.screen === 'scene' || S.where.screen === 'rescued' || S.where.screen === 'gate') { keepDraft(); S.scene = null; S.where = regionOf(place()); }
         else if (S.where.screen === 'region') S.where = { screen: world.regions[S.where.region].up };
       } else if (m.type === 'home') {
         const p = place();
@@ -1110,7 +1248,7 @@
       else if (m.type === 'play' && (S.where.screen === 'region' || S.where.screen === 'gate')) {   // from a map, or from a lock just opened
         const p = places.find((x) => x.id === m.place), i = m.index | 0;
         const l = p && p.scenes[i] && level(p, i);
-        if (l && (p.region === S.where.region || S.where.screen === 'gate') && playable(l)) { S.where = { screen: 'scene', place: p.id, region: p.region }; start(i); }   // from a lock: also back to find its thing
+        if (l && (p.region === S.where.region || S.where.screen === 'gate') && playable(l)) { S.where = { screen: 'scene', place: p.id, region: p.region }; start(i, !!draftOf(p.id + ':' + i)); }   // from a lock: also back to find its thing; a painting left half done: straight back to it
       }
       else if (m.type === 'next' && sn && sn.phase === 'talk' && (m.line === undefined || m.line === sn.line)) {
         sn.read = { ...(sn.read || {}), [who]: true };                                // with two playing, a line stays until both have read it
@@ -1133,7 +1271,7 @@
       join(who, save) { S.online[who] = true; merge(save); push(); },
       leave(who) {
         S.online[who] = false;
-        if (!solo && S.scene) { S.scene = null; S.where = regionOf(place()); }      // a scene cannot go on with one of them gone
+        if (!solo && S.scene && !finaleFirst()) { keepDraft(); S.scene = null; S.where = regionOf(place()); }      // a scene cannot go on with one of them gone (a painting is kept for later)
         push();
       },
       act,
