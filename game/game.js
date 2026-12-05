@@ -218,6 +218,20 @@
     const r = Math.round(Math.sin(u * Math.PI) * 4); x = Math.round(x); y = Math.round(y);
     rect(x - r, y, 2 * r + 1, 1, '#FFF8E7'); rect(x, y - r, 1, 2 * r + 1, '#FFF8E7'); if (r > 1) rect(x - 1, y - 1, 3, 3, '#FFD43A');
   };
+  // "Here": a ring of dots growing out of a spot and fading, again and again, dark under it to show on a light wall too
+  // (a thing left behind, the lock to use it on). r0: how big it starts, grow: how much bigger it gets.
+  const beacon = (x, y, t, r0 = 10, grow = 14) => {
+    const u = (t % 1.3) / 1.3, r = r0 + u * grow, fade = (1 - u).toFixed(2), n = Math.round((16 * (r0 + grow / 2)) / 17);
+    for (let k = 0; k < n; k++) {
+      const q = (k / n) * Math.PI * 2, px = Math.round(x + Math.cos(q) * r) - 1, py = Math.round(y + Math.sin(q) * r) - 1;
+      rect(px + 1, py + 1, 2, 2, `rgba(43,31,26,${(fade * 0.6).toFixed(2)})`); rect(px, py, 2, 2, k % 2 ? `rgba(255,212,58,${fade})` : `rgba(255,248,231,${fade})`);
+    }
+  };
+  // A hand pointing at a spot, tapping, as a partner points in pexeso (POINTER): from above, or from below (`up`).
+  const pointHand = (x, y, t, up) => {
+    const dip = Math.round(Math.abs(Math.sin(t * 4)) * 3), x0 = Math.round(x) - 5, y0 = up ? Math.round(y) + 12 + dip : Math.round(y) - 28 - dip;
+    POINTER.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') rect(x0 + i, y0 + (up ? 15 - j : j), 1, 1, row[i] === 'X' ? INK : row[i] === 'C' ? '#FFD43A' : '#F6D2B0'); });
+  };
   let lootImg = null;
   // The same thing as a little picture in the HTML (the bag, the lock): a canvas `em` tall.
   const thingIcon = (id, em) => {
@@ -364,7 +378,7 @@
   // ---- the old level's place: the thing left behind there, lying where it was ----
   // A lock whose thing was not picked up in the level before it sends the two of them here ('look'), not back into that
   // level: only its place, with no story, no game, no clock and nothing to lose. The thing glints, bobs and has a ring
-  // round it, the picture a little darker round it, and after a few seconds (or at once after a tap beside it) a hand
+  // round it, the picture darker round it, and after a few seconds (or at once after a tap beside it) a hand
   // points at it. One tap on it, anywhere near it (a six-year-old's finger is big), and it flies into the bag on both
   // phones; a moment later the room takes both back to the lock, to use it there. Back goes to the lock too.
   const Look = (place, index) => {
@@ -387,18 +401,13 @@
     // its middle, the thing fitted into a PX square as thingAt() draws it (lying: standing on its foot)
     const tall = () => { const sz = K.sprites.loot && K.sprites.loot.sizes && K.sprites.loot.sizes[id]; return sz && K.has('loot', id) ? Math.round(sz[1] * PX / Math.max(sz[0], sz[1])) : 10; };
     const mid = () => (foot === null ? spot : { x: spot.x, y: foot - Math.round(tall() / 2) });
-    const say = () => { if (tip) tip.textContent = gotAt ? (mateHere() ? 'Máte to! Zpátky k zámku…' : 'Máš to! Zpátky k zámku…') : `Tady leží: ${thingName(id)}. ${mateHere() ? 'Klepněte na to, kdo dřív!' : 'Klepni na to!'}`; };
+    const say = () => { if (tip) tip.textContent = gotAt ? (mateHere() ? 'Máte to! Zpátky k zámku…' : 'Máš to! Zpátky k zámku…') : `Tady leží: ${thingName(id)}. ${mateHere() ? 'Klepněte' : 'Klepni'} na to!`; };   // either of them may (not a race the elder wins)
+    const near = (x, y) => { const m = mid(); return Math.hypot(x - m.x, y - m.y) < 28; };
     // Picked up: here (and the room is told), or on the other phone (the room says so). It pops and flies into the bag.
     function pick(mine) {
       const m = mid(); gotAt = t || 0.01;
       if (mine) Net.send({ type: 'thing', id, from: 'look' });                       // from here: it counts even if the lock came up first
       beep(784, 988, 1319); cheer(`${thingName(id)}!`); intoBag(id, m.x, m.y); say();
-    }
-    // A hand pointing at it, tapping, as a partner points in pexeso (POINTER): from above, or from below when it lies
-    // high up, under the bar.
-    function pointAt(m) {
-      const dip = Math.round(Math.abs(Math.sin(t * 4)) * 3), up = m.y < 44, x0 = Math.round(m.x) - 5, y0 = up ? Math.round(m.y) + 12 + dip : Math.round(m.y) - 28 - dip;
-      POINTER.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') rect(x0 + i, y0 + (up ? 15 - j : j), 1, 1, row[i] === 'X' ? INK : row[i] === 'C' ? '#FFD43A' : '#F6D2B0'); });
     }
     // The two of them, come back for it: to one side, facing it (never over it), cheering once it is picked up. Not at
     // sea, where they only ever surf.
@@ -428,10 +437,11 @@
         if (!gotAt && s.where.got) pick(false);                                         // the other one was quicker
         if (duo !== mateHere()) { duo = mateHere(); say(); }
       },
+      // Picked up the moment a finger lands on it, as the games answer: a small finger slides a little as it taps.
+      down(x, y) { if (!gotAt && near(x, y)) pick(true); },
       tap(x, y) {
         if (gotAt) return;
-        const m = mid();
-        if (Math.hypot(x - m.x, y - m.y) < 28) return pick(true);
+        if (near(x, y)) return pick(true);
         beep(300); rings.push({ x, y, at: t }); missAt = t;                                 // not there: a ring where the finger landed, and the hand shows the way
       },
       update(dt) {
@@ -444,23 +454,20 @@
         if (walk) walk.scenery(cam, t); else K.background(sc.bg, 0, place.look);
         kids();
         const m = mid(), here = gotAt === 0, a = here ? Math.min(1, t / 0.8) : gotAt > 0 ? Math.max(0, 1 - (t - gotAt) / 0.4) : 0;
-        if (a > 0) {                                                                      // a little darker round it, so the eye goes there
-          ctx.save(); ctx.fillStyle = `rgba(26,27,54,${(0.32 * a).toFixed(3)})`; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(m.x, m.y, 30, 0, Math.PI * 2); ctx.fill('evenodd'); ctx.restore();
+        if (a > 0) {                                                                      // darker round it, a soft light under it, so the eye goes there (on a dark picture too)
+          ctx.save(); ctx.fillStyle = `rgba(26,27,54,${(0.45 * a).toFixed(3)})`; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(m.x, m.y, 30, 0, Math.PI * 2); ctx.fill('evenodd');
+          ctx.fillStyle = `rgba(255,248,231,${(0.16 * a).toFixed(3)})`; ctx.beginPath(); ctx.arc(m.x, m.y, 14, 0, Math.PI * 2); ctx.fill(); ctx.restore();
         }
         for (const r of rings) { const u = (t - r.at) / 0.4; if (u < 1) { const k = Math.round(4 + u * 8); ctx.strokeStyle = `rgba(255,248,231,${1 - u})`; ctx.lineWidth = 1; ctx.strokeRect(Math.round(r.x - k) + 0.5, Math.round(r.y - k) + 0.5, 2 * k, 2 * k); } }
         if (!here) return;
-        const u = (t % 1.3) / 1.3, r = 10 + u * 14, fade = (1 - u).toFixed(2);           // a ring growing out of it and fading, again and again (dark under it, to show on a light wall too)
-        for (let k = 0; k < 16; k++) {
-          const q = (k / 16) * Math.PI * 2, x = Math.round(m.x + Math.cos(q) * r) - 1, y = Math.round(m.y + Math.sin(q) * r) - 1;
-          rect(x + 1, y + 1, 2, 2, `rgba(43,31,26,${(fade * 0.6).toFixed(2)})`); rect(x, y, 2, 2, k % 2 ? `rgba(255,212,58,${fade})` : `rgba(255,248,231,${fade})`);
-        }
+        beacon(m.x, m.y, t);
         if (foot !== null) {                                                              // lying there: it rises a little off the ground, over its shadow
           const lift = Math.round(1 - Math.cos(t * 3)), sw = 12 - lift * 2;
           rect(Math.round(m.x - sw / 2), foot - 1, sw, 2, 'rgba(43,31,26,.35)');
           thingAt(id, m.x, m.y - lift, PX);
         } else thingAt(id, m.x, m.y + Math.round(Math.sin(t * 3) * 1.5), PX);
         glint(m.x + 5, m.y - 6, t, 1.2);
-        if (t > 4 || missAt > 0) pointAt(m);
+        if (t > 3 || missAt > 0) pointHand(m.x, m.y, t, m.y < 44);                        // from below when it lies high up, under the bar
       },
     };
   };
