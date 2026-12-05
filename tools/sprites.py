@@ -595,7 +595,7 @@ def scale2x(img):
 # ---- the grown-ups: a sheet each of eight figures on a transparent background, from art/source/people/<id>.webp ----
 PEOPLE = os.path.join(SOURCE, 'people')
 PEOPLE_POSES = ['front', 'three', 'side', 'back', 'walk', 'run', 'cheer', 'act']    # top row: from four sides; bottom row: walking, running, a jump for joy, their own thing
-PEOPLE_HEIGHT = {'sami': 146, 'alan': 146, 'vaclav': 138, 'leila': 131, 'zofia': 131, 'monika': 131}   # standing height in sprite pixels: Sami and Alan the biggest, then Václav, then Mamka, Žofia and Monika; all well above the heroes
+PEOPLE_HEIGHT = {'sami': 146, 'alan': 146, 'vaclav': 138, 'leila': 131, 'zofia': 131, 'monika': 131, 'kladis': 128, 'dalal': 122}   # standing height in sprite pixels: Sami and Alan the biggest, then Václav, then Mamka, Žofia and Monika, then prateta Kladis and Dalal, a small great-grandmother; all well above the heroes
 GRADE = set()                                    # sheets whose colours need lifting to the heroes' (the first, darker sheets did)
 
 
@@ -794,7 +794,8 @@ def main():
     print('star', star.size)
     b = bunny()
     if b: info['bunny'] = b; print('bunny', b['w'], 'x', b['h'])
-    for name in ('vaclav', 'monika'):                 # people who are only on sheets of their own (Monika: the kids' grandmother, Ostrov)
+    for name in ('vaclav', 'monika', 'dalal', 'kladis'):   # people who are only on sheets of their own (Ostrov: Monika, the kids' grandmother;
+                                                       # Dalal, their great-grandmother; prateta Kladis, who lived with her in Jáchymov)
         p = people_sheet(name)
         if p: info[name] = p
     for code in OBJECT_ROWS:

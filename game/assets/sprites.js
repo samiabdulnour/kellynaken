@@ -1791,5 +1791,99 @@ window.SPRITES = {
         33
       ]
     }
+  },
+  "dalal": {
+    "file": "dalal-poses.png",
+    "w": 72,
+    "h": 122,
+    "scale": 0.5,
+    "fps": 6,
+    "poses": {
+      "front": [
+        0
+      ],
+      "three": [
+        1
+      ],
+      "side": [
+        2
+      ],
+      "back": [
+        3
+      ],
+      "walk": [
+        4
+      ],
+      "run": [
+        4,
+        5
+      ],
+      "cheer": [
+        0
+      ],
+      "act": [
+        7
+      ],
+      "stand": [
+        1
+      ],
+      "joy": [
+        6
+      ]
+    },
+    "faces": {
+      "file": "dalal-heads.png",
+      "w": 50,
+      "h": 51,
+      "n": 5,
+      "scale": 0.36
+    }
+  },
+  "kladis": {
+    "file": "kladis-poses.png",
+    "w": 52,
+    "h": 128,
+    "scale": 0.5,
+    "fps": 6,
+    "poses": {
+      "front": [
+        0
+      ],
+      "three": [
+        1
+      ],
+      "side": [
+        2
+      ],
+      "back": [
+        3
+      ],
+      "walk": [
+        4
+      ],
+      "run": [
+        4,
+        5
+      ],
+      "cheer": [
+        0
+      ],
+      "act": [
+        7
+      ],
+      "stand": [
+        1
+      ],
+      "joy": [
+        6
+      ]
+    },
+    "faces": {
+      "file": "kladis-heads.png",
+      "w": 42,
+      "h": 53,
+      "n": 5,
+      "scale": 0.36
+    }
   }
 };
