@@ -508,6 +508,11 @@
       }
       return false;
     }
+    // An official at the end of his round, about to take the newest piece: the hook waits for him (no pick-up till he has it).
+    function copWaits(sc, sn) {
+      const t = (now() - sn.startAt) / 1000;
+      return sn.cops.some((c) => c.ph === 'go' && t >= course.cop(sc.tower.officers, c, t, sn.two).due);
+    }
     // Pergola: the officials come and go by the clock. One comes the first time enough pieces stand (four seconds apart
     // when several are due at once, as after a lost game goes on from its flag). At the end of his round he takes the
     // newest piece off, back onto the pile, and goes away; never while a piece hangs on the hook or is falling (he
@@ -751,7 +756,7 @@
         // the hook picks up a storey from the stack on the ground, if the crane is right above it (as her phone saw it)
         if (m.e === 'pick' && who === hk && !sn.holding && now() >= sn.busyUntil && !sn.endAt) {
           const x = Number.isFinite(+m.x) ? +m.x : sn.crane;
-          if (Math.abs(x - (sc.tower.stack || 24)) <= 12) { sn.holding = true; sn.lifts++; sn.busyUntil = now() + 1000; }
+          if (Math.abs(x - (sc.tower.stack || 24)) <= 12 && !(sc.tower.officers && copWaits(sc, sn))) { sn.holding = true; sn.lifts++; sn.busyUntil = now() + 1000; }   // (not while an official takes a piece)
         }
         if (m.e === 'drop' && who === hk && sn.holding && now() >= sn.busyUntil && !sn.endAt) {
           sn.holding = false;
