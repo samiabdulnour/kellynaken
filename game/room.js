@@ -97,12 +97,24 @@
         }
         const len = Math.max(1, f.x1 - f.x0), d = ((Math.max(0, t) * f.speed + (f.id * 37) % len) % (2 * len)), out = d < len;
         const x = f.x0 + (out ? d : 2 * len - d);
-        const bob = f.kind === 'flyer' || f.kind === 'crow' ? Math.sin(t * 1.6 + f.id) * 12 : f.kind === 'magpie' ? Math.sin(t * 2.2 + f.id) * 5 : 0;   // flyers swoop low and up again; a magpie keeps high (its dives are the phone's, game.js)
+        // flyers swoop low and up again (one flying low, at head height, keeps level: to crouch under); a magpie keeps
+        // high (its dives are the phone's, game.js)
+        const bob = f.kind === 'flyer' || f.kind === 'crow' ? Math.sin(t * 1.6 + f.id) * (f.h < 56 ? 2 : 12) : f.kind === 'magpie' ? Math.sin(t * 2.2 + f.id) * 5 : 0;
         return { id: String(f.id), x, y: f.h + bob, dir: out ? 1 : -1 };
       }
       // umbrellas to bounce on: [x, width, height of the top]; walked under, they are not in the way
       const springs = (cfg.springs || []).map(([x, w, h]) => ({ x, w, h }));
-      return { blocks, foes, items, springs, top, at, length: cfg.length, goal: cfg.goal };
+      // Ledges to jump up onto from below and stand on (an awning, a balcony, a plank of scaffolding, a branch):
+      // [x, width, height of the top, kind]. Walked under, they are not in the way.
+      const ledges = (cfg.ledges || []).map(([x, w, h, kind]) => ({ x, w, h, kind }));
+      // Water across the way (a stream, a channel on the beach): [from, to]. Too wide to jump; stepped in, it washes
+      // you back to the bank. A log laid across it (see heavy) is a bridge.
+      const streams = (cfg.streams || []).map(([x0, x1, kind]) => ({ x0, x1, kind: kind || 'stream' }));
+      // Things too heavy for one (with two): [kind, x, to, as]. They lie at x; both lift them (one at each end), carry
+      // them together and put them down at `to`, where they become what `as` says: 'ramp' (a ladder against the wall
+      // that starts just past `to`), 'bridge' (a log across the stream round `to`), 'ute' (furniture into the truck).
+      const heavy = (cfg.heavy || []).map(([kind, x, to, as], id) => ({ id, kind, x, to, as }));
+      return { blocks, foes, items, springs, ledges, streams, heavy, top, at, length: cfg.length, goal: cfg.goal };
     },
     // A walk with a list (Nábytek): what on it nobody has found yet; on the beach (`note`), the pieces of the message
     // nobody has picked up yet. `got` holds the found items by their number.
@@ -360,9 +372,11 @@
       if (sc.play === 'salon') Object.assign(sn, { lives: two ? 4 : 3, need: Math.round(sc.salon.need * (two ? 1.6 : 1)), served: 0, coins: 0, cust: [], next: 0, tt: 0, workers: { ken: null, kel: null }, hold: { ken: false, kel: false } });
       // the flat: every piece in the heap, nobody holding anything; two get a fifth more time before night
       if (sc.play === 'flat') Object.assign(sn, { seconds: Math.round(sc.flat.seconds * (two ? 1.2 : 1)), no: null, wonAt: 0,
-        pieces: course.flat(sn.seed, sc).pieces.map((p) => ({ f: p.f, by: null, till: 0, rest: null, done: false, who: null })) });
+        pieces: course.flat(sn.seed, sc).pieces.map((p) => ({ f: p.f, by: null, with: null, till: 0, till2: 0, rest: null, done: false, who: null })) });
       if (sc.play === 'echo') { Object.assign(sn, { two, lives: two ? 4 : 3, round: 0, rounds: sc.echo.rounds, n: 0, last: null, tune: tune(sc.echo.first + sc.echo.rounds - 1, two), attempt: 0, slips: 0, misses: 0, hints: 0 }); teach(sc.echo.first, 2200); }
-      if (sc.play === 'platform') Object.assign(sn, { hurts: 0, outs: 0 });
+      // the heavy things: who holds which end (`hold`: { id, side }), what is up in the air (`carry`: { id, side:
+      // { who: -1 | 1 | 0 } }, 0 alone), where each was put down (`heavyAt`) and which are in their place (`set`)
+      if (sc.play === 'platform') Object.assign(sn, { hurts: 0, outs: 0, hold: { ken: null, kel: null }, carry: null, heavyAt: {}, set: [] });
       // the beach: when the first wave comes (seconds into the walk), and the pieces the seagulls have taken and let fall
       if (sc.play === 'platform' && sc.platform.waves) sn.wave0 = null;
       if (sc.play === 'platform' && sc.platform.note) Object.assign(sn, { stolen: {}, dropped: {} });
@@ -456,10 +470,40 @@
       if (sc.play === 'flat') {
         if (now() >= sn.startAt + sn.seconds * 1000) { sn.phase = 'lost'; return true; }   // night fell first
         let freed = false;
-        for (const p of sn.pieces) if (p.by && now() > p.till) { p.by = null; freed = true; }   // a phone that went quiet lets go of what it held
+        for (const p of sn.pieces) {                                                  // a phone that went quiet lets go of what it held
+          if (p.with && now() > p.till2) { p.with = null; freed = true; }
+          if (p.by && now() > p.till) { p.by = p.with; p.till = p.till2; p.with = null; freed = true; }
+        }
         return freed;
       }
       return false;
+    }
+    // A heavy thing on a walk (course.platform: heavy). Each phone says when its hero takes hold of an end ('grab',
+    // with the side: -1 the left end, 1 the right), lets go ('let'), puts it down ('drop', where) or has carried it to
+    // its place ('set'). With two it goes up only once both hold it, one at each end; alone (or with the other out of
+    // hearts) one lifts it by themselves. A thing that is in place stays there; on Nábytek, one put into the truck
+    // counts as found.
+    function heavyAct(sc, sn, m, who, other) {
+      if (!['grab', 'let', 'drop', 'set'].includes(m.e)) return;
+      const L = course.platform(sc), h = L.heavy[m.id | 0];
+      if (!h || sn.set.includes(h.id) || !sn.hold) return;
+      const team = sn.two && !sn.out[other], up = sn.carry && sn.carry.id === h.id;
+      if (m.e === 'grab' && !sn.out[who] && !sn.carry) {
+        sn.hold[who] = { id: h.id, side: m.side === 1 ? 1 : -1 };
+        const a = sn.hold[who], b = sn.hold[other];
+        if (!team) sn.carry = { id: h.id, side: { [who]: 0 } };
+        else if (b && b.id === h.id && b.side !== a.side) sn.carry = { id: h.id, side: { [who]: a.side, [other]: b.side } };
+      }
+      if (m.e === 'let' && !up) sn.hold[who] = null;
+      if ((m.e === 'drop' || (m.e === 'let' && up)) && up && sn.carry.side[who] !== undefined) {
+        sn.carry = null; sn.hold = { ken: null, kel: null };
+        if (Number.isFinite(+m.x)) sn.heavyAt[h.id] = clamp(+m.x, 0, sc.platform.length);
+      }
+      if (m.e === 'set' && up && sn.carry.side[who] !== undefined && Math.abs(+m.x - h.to) <= 16) {
+        sn.carry = null; sn.hold = { ken: null, kel: null }; sn.set.push(h.id); sn.heavyAt[h.id] = h.to;
+        const it = L.items.find((i) => i.kind === h.kind && Math.abs(i.x - h.x) < 2);       // furniture from the list, into the truck
+        if (it && !sn.got.includes(it.id)) sn.got.push(it.id);
+      }
     }
     // A level counts the moment it is won (not when they tap on), so closing the game on the card loses nothing.
     function record() {
@@ -557,6 +601,14 @@
           else if (team.every((w) => sn.fin[w] || sn.out[w])) sn.phase = 'won';         // the other is already at the door: the bubble comes along (else they would wait for ever)
         }
         if (m.e === 'revive' && sn.two && sn.out[other] && !sn.out[who]) { sn.out[other] = false; sn.hp[other] = 2; }   // the partner jumped into the bubble
+        if (sn.out[who] && sn.carry && sn.carry.side[who] !== undefined) {               // out of hearts while carrying: the other carries on alone, or it is put down
+          if (sn.two && !sn.out[other] && sn.carry.side[other] !== undefined) sn.carry = { id: sn.carry.id, side: { [other]: 0 } };
+          else sn.carry = null;
+          sn.hold[who] = null;
+        }
+        if (sn.out[who] && sn.hold && sn.hold[who] && !sn.carry) sn.hold[who] = null;      // out while holding an end: let go of it
+        if (sn.out[who] && sn.hold && sn.hold[other] && !sn.carry && !sn.out[other]) sn.carry = { id: sn.hold[other].id, side: { [other]: 0 } };   // the other, holding the other end, now carries it alone
+        heavyAct(sc, sn, m, who, other);
         const id = String(m.id).slice(0, 12);
         if (m.e === 'beat' && /^\d+(\.\d+)?$/.test(id) && !sn.beaten.includes(id)) sn.beaten.push(id);
         if (m.e === 'got' && /^\d+$/.test(id) && !sn.got.includes(+id)) {
@@ -688,21 +740,28 @@
       // Moving in: a piece is taken (a free one, one at a time; the phone says so every second or so while it holds it),
       // let go (back to the heap, or, when the phone says `park`, left standing at its place the wrong way round, for
       // anyone to turn) or put in. The room checks the place, the facing and the order; a refusal says why, for the
-      // phone that asked. What the other one holds is theirs: taking or putting it in is refused as 'taken'.
+      // phone that asked. What the other one holds is theirs: taking or putting it in is refused as 'taken'. With two,
+      // the heavy pieces (`heavy`) are taken by both, one end each (`by` and `with`): put in only while both hold it
+      // (else refused as 'heavy'); one letting go lets it fall back.
       if (kind === 'flat') {
         const id = m.id | 0, p = sn.pieces[id], spec = course.flat(sn.seed, sc).pieces[id];
         if (!p || p.done) return;
         const f = m.f === -1 ? -1 : 1, near = Math.abs(m.x - spec.x) <= 30 && Math.abs(m.y - spec.y) <= 30;      // no x at all is never near
         const no = (why) => { sn.no = { id, why, who, n: (sn.no ? sn.no.n : 0) + 1 }; };
-        if (p.by && p.by !== who) return m.e === 'drop' ? undefined : no('taken');
+        const heavy = !solo && both() && (sc.flat.heavy || []).includes(spec.k), holds = p.by === who || p.with === who;
+        if (p.by && !holds && !(heavy && m.e === 'grab' && !p.with)) return m.e === 'drop' ? undefined : no('taken');
         if (m.e === 'grab') {
-          for (const q of sn.pieces) if (q.by === who && q !== p) q.by = null;
-          p.by = who; p.till = now() + 4000;
+          for (const q of sn.pieces) if (q !== p) { if (q.by === who) { q.by = q.with; q.till = q.till2; q.with = null; } else if (q.with === who) q.with = null; }
+          if (p.with === who) p.till2 = now() + 4000;
+          else if (!p.by || p.by === who) { p.by = who; p.till = now() + 4000; }
+          else { p.with = who; p.till2 = now() + 4000; }
         }
-        if (m.e === 'drop') { p.by = null; p.f = f; p.rest = m.park && near && spec.face && spec.face !== f ? [spec.x, spec.y] : null; }
+        if (m.e === 'drop') { p.by = null; p.with = null; p.f = f; p.rest = m.park && near && spec.face && spec.face !== f ? [spec.x, spec.y] : null; }
+        // (one waiting at its place the wrong way round is only turned: that one hand may do)
+        if (m.e === 'place' && heavy && !(p.by && p.with) && !p.rest) { p.by = null; p.with = null; p.rest = null; return no('heavy'); }
         if (m.e === 'place') {
           const why = !near ? 'far' : spec.after >= 0 && !sn.pieces[spec.after].done ? 'order' : spec.face && spec.face !== f ? 'face' : null;
-          p.by = null; p.f = f; p.rest = why === 'face' ? [spec.x, spec.y] : null;
+          p.by = null; p.with = null; p.f = f; p.rest = why === 'face' ? [spec.x, spec.y] : null;
           if (why) no(why);
           else { p.done = true; p.who = who; if (sn.pieces.every((q) => q.done)) { sn.phase = 'won'; sn.wonAt = now(); } }
         }

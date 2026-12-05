@@ -294,10 +294,13 @@
     waiting.textContent = `Čekám na ${heroName(mate())}. Hraje se ve dvou, každý na svém telefonu.`;
   }
   // The bar along the top of the globe and the map of Czechia: the album, saving, and who is playing.
-  function menu(name) {
+  // up: the way to the next map out or in, up in the bar, never over the map ({ label, go, first: before the name, glow })
+  function menu(name, up) {
     bagButton();
-    const bar = add(`<div class="bar"><span>${esc(name)}</span><span><button data-go="album">Album</button><button data-go="save">Uložit</button><button data-go="title">${esc(heroName())}</button></span></div>`);
+    const link = up ? `<button data-up${up.glow ? ' class="go"' : ''}>${esc(up.label)}</button>` : '', title = `<b>${esc(name)}</b>`;
+    const bar = add(`<div class="bar"><span>${up && up.first ? link + title : title + link}</span><span><button data-go="album">Album</button><button data-go="save">Uložit</button><button data-go="title">${esc(heroName())}</button></span></div>`);
     bar.addEventListener('click', (e) => {
+      if (up && e.target.closest('[data-up]')) return up.go();
       const b = e.target.closest('[data-go]'); if (!b) return;
       beep(520);
       if (b.dataset.go === 'title') return toTitle();
@@ -400,9 +403,8 @@
       get rot() { return rot; }, set rot(v) { rot = v; aim = null; },
       where(i) { return spot(pins[i], rot); },
       enter() {
-        menu('Svět');
+        menu('Svět', { label: '< Česko', go: toCzechia, first: true });
         add(`<p class="tip up">${TIP}</p>`);
-        add('<button class="btn zoom">&lt; Česko</button>').addEventListener('click', toCzechia);
         const lead = pins.find((pin) => pinState(pin) === 'todo') || pins[0];
         aim = lonOf(lead); rot = aim - 1;                          // spin round to the next place to save
         if (!real) makeSkin();
@@ -462,13 +464,12 @@
       where(id) { const pin = M.pins.find((q) => (q.region || q.later) === id); return { x: pin.at[0], y: pin.at[1] }; },
       enter() {
         t = 0;
-        menu(M.name);
+        menu(M.name, { label: 'Svět >', glow: allDone(), go: () => { beep(520, 660); Net.send({ type: 'zoom', to: 'planet' }); } });
         for (const pin of M.pins) {
           const name = pin.region ? WORLD.regions[pin.region].name : laterOf(pin).name;
           add(`<button class="pin ${pin.label || 'below'} ${state(pin)}" data-id="${pin.region || pin.later}" style="${pinAt(pin.at)}">${esc(name)}</button>`).addEventListener('click', () => pick(pin));
         }
         add(`<p class="tip map">${allDone() ? 'Česko máte za sebou. Klepněte na Prahu a hrajte znovu, nebo jeďte do světa.' : TIP}</p>`);
-        add(`<button class="btn zoom${allDone() ? ' go' : ''}">Svět &gt;</button>`).addEventListener('click', () => { beep(520, 660); Net.send({ type: 'zoom', to: 'planet' }); });
         draft(M.bg);
       },
       tap(x, y) {
@@ -560,7 +561,8 @@
         if (!show || !sc.talk[sn.line - 1] || sc.talk[sn.line - 1][3] !== show) lineAt = t;   // the same picture over two lines stays as it is
         saidAt = t;                                                                  // the speaker acts it out (draw), on both phones at once
         if (was === 'talk' && mateHere() && !heard[mate()]) nods[mate()] = t;     // the partner's tap was the one that turned the page
-        box = add(`<div class="say">${about ? face(about, 0) : key === 'hero' ? face(who, 0) : key ? face(key, 3) : ''}${key ? `<b>${esc(speaker(key))}</b>` : ''}<p>${esc(text)}</p><i>&gt;</i></div>`);
+        const said = Array.isArray(text) ? text[mateHere() ? 0 : 1] : text;                 // [with two, alone]
+        box = add(`<div class="say">${about ? face(about, 0) : key === 'hero' ? face(who, 0) : key ? face(key, 3) : ''}${key ? `<b>${esc(speaker(key))}</b>` : ''}<p>${esc(said)}</p><i>&gt;</i></div>`);
         box.addEventListener('click', () => { beep(440); nods[who] = t; Net.send({ type: 'next', line: at }); });        // either of them may tap; the line number stops a double tap skipping one
       }
       if (sn.phase === 'talk') for (const w of ['ken', 'kel']) { const r = !!(sn.read && sn.read[w]); if (r && !heard[w] && t - nods[w] > 0.5) nods[w] = t; heard[w] = r; }
@@ -748,7 +750,7 @@
   // thing to do under the right one, big and yellow. Tapping the picture still works as well.
   // A key is { id, label, side: 'left' | 'right', big, hidden, count, press(), release() }; 'left' and 'right' are arrows.
   function pad(keys, look) {
-    const html = (k) => `<button class="key${k.big ? ' big' : ''}" data-k="${k.id}"${k.hidden ? ' hidden' : ''}>${k.id === 'left' || k.id === 'right' ? `<i class="arrow ${k.id}"></i>` : `<span>${esc(k.label)}</span>`}${k.count !== undefined ? '<b></b>' : ''}</button>`;
+    const html = (k) => `<button class="key${k.big ? ' big' : ''}" data-k="${k.id}"${k.hidden ? ' hidden' : ''}>${k.id === 'left' || k.id === 'right' || k.id === 'duck' ? `<i class="arrow ${k.id}"></i>` : `<span>${esc(k.label)}</span>`}${k.count !== undefined ? '<b></b>' : ''}</button>`;
     const el = add(`<div class="pad${look ? ' ' + look : ''}"><div>${keys.filter((k) => k.side === 'left').map(html).join('')}</div><div>${keys.filter((k) => k.side !== 'left').map(html).join('')}</div></div>`);
     const btn = (id) => el.querySelector(`[data-k="${id}"]`);
     for (const k of keys) {
@@ -798,7 +800,7 @@
   // back whoever is still standing on it; crabs dig in and pop out; and the walk ends at a bottle on the rocks, which
   // the two of them open together once the message is complete (see "the beach" further down).
   function Platform(sc, place, sn) {
-    const cfg = sc.platform, who = me(), GY = sc.ground || GROUND, SPEED = 66, G = 640, JUMP = 250, STEP = 9, HALF = 7, TALL = 40;
+    const cfg = sc.platform, who = me(), GY = sc.ground || GROUND, SPEED = 66, G = 640, JUMP = 250, STEP = 9, HALF = 7, TALL = 40, DUCK = 24;
     const L = Room.course.platform(sc), LEN = L.length;
     // The things to climb are pictures (tools/sprites.py: P17 in the street, P18 on the hill), each fitted to its
     // block's width and standing on whatever is under it; the stone terraces are tiled from the stone wall picture.
@@ -807,6 +809,58 @@
     // middle is across the block]. The rocks come out a little wider than they stand, so a pile of them overlaps.
     const BONDI = { castle: [0.75, 0.5], castle2: [0.75, 0.55], rocks: [0.8, 0.5], esky: [0.6, 0.53], chair: [0.9, 0.5], boat: [1, 0.49] };
     L.blocks.forEach((b, i) => { const c = b.x + b.w / 2; b.base = L.blocks.slice(0, i).reduce((m, o) => (c > o.x && c < o.x + o.w ? Math.max(m, o.h) : m), 0); });
+    // ---- together: standing on each other, a hand up a wall, the heavy things (see the room's course.platform) ----
+    // A wall more than HIGH above the ground in front of it is too high to jump up alone: with two, one stands at it
+    // and the other climbs onto their head (HEAD: where the top of the head is) and jumps from there; whoever is up
+    // kneels at the edge and holds out a hand to the one below, who jumps for it and is pulled up. Alone, there is a
+    // crate in front of such a wall to climb on instead.
+    const HEAD = { ken: 40, kel: 35 }, HIGH = 64, DAT = { ken: 'Kendrickovi', kel: 'Kellyn' }, ACC = { ken: 'Kendricka', kel: 'Kellyn' };
+    const LEDGES = L.ledges, STREAMS = L.streams, HEAVY = L.heavy;
+    const groundBefore = (b) => L.top(b.x - 3, 0);
+    // the walls to climb together: those too high to jump (a ladder is carried to the ones too high even for that)
+    const WALLS = L.blocks.filter((b) => ['garage', 'cliff', 'bigrock'].includes(b.kind) && b.h - groundBefore(b) >= HIGH + 2);
+    const CRATES = WALLS.map((b) => { const g = groundBefore(b); return { x: b.x - 19, w: 18, h: g + 36, kind: 'crate', base: g }; });
+    // A heavy thing is held by its two ends (HALF of the way between the hands) and carried more slowly; alone, more
+    // slowly still, over the head. Each one's end may be at most SLACK from where the other's hands are.
+    const HEFT = { ladder: 27, log: 25, sofa: 24, bed: 26 }, half = (h) => HEFT[h.kind] || 24, SLACK = 14, HAUL2 = SPEED * 0.75, HAUL1 = SPEED * 0.55;
+    // What a heavy thing becomes in its place: a ladder against the wall just past `to` is a ramp of little steps up to
+    // its top (as long as twice the way from `to` to the wall); a log across the stream just past `to` a low bridge.
+    const UTE = HEAVY.filter((h) => h.as === 'ute').sort((a, b) => a.to - b.to);           // furniture for the truck, in order along the street
+    const PUT = HEAVY.map((h) => {
+      if (h.as === 'ramp') {
+        const wall = L.blocks.filter((b) => b.x >= h.to).sort((a, b) => a.x - b.x)[0]; if (!wall) return [];
+        const foot = 2 * h.to - wall.x, g = L.top(foot - 2, 0), n = Math.ceil((wall.x - foot) / 3);
+        h.lean = { foot, wall: wall.x, from: g, to: wall.h };
+        return Array.from({ length: n }, (_, i) => ({ x: foot + i * 3, w: 3, h: Math.round(g + ((i + 1) / n) * (wall.h - g)), kind: 'rung' }));
+      }
+      if (h.as === 'bridge') {
+        const st = STREAMS.filter((q) => q.x0 >= h.to).sort((a, b) => a.x0 - b.x0)[0]; if (!st) return [];
+        h.over = st; return [{ x: st.x0 - 6, w: st.x1 - st.x0 + 12, h: 4, kind: 'bridge' }];
+      }
+      return [];
+    });
+    let solidKey = '', solidList = L.blocks;
+    // What stands in the way now: the blocks, the crates (alone), and what has been put in place.
+    function solids() {
+      const alone = !mateHere(), set = (live && live.set) || [], key = `${alone}|${set.join(',')}`;
+      if (key === solidKey) return solidList;
+      solidKey = key; solidList = [...L.blocks, ...(alone ? CRATES : []), ...set.flatMap((id) => PUT[id] || [])];
+      return solidList;
+    }
+    const topAt = (x, hw) => solids().reduce((m, b) => (x + (hw || 0) > b.x && x - (hw || 0) < b.x + b.w ? Math.max(m, b.h) : m), 0);
+    // The partner's head, to stand on: only while they are on their feet (not in the air, not standing on mine).
+    function headAt() {
+      if (!mateHere() || out(mate()) || s.over) return null;
+      const b = s.mate; if (AIRS.includes(b.pose) || b.pose === 'ride' || b.pose === 'pulled' || (live.fin && live.fin[mate()])) return null;
+      return { x: b.x, h: b.y + (b.pose === 'duck' ? HEAD[mate()] - 15 : HEAD[mate()]) };   // crouched: the head lower
+    }
+    // What one stands on at x, not above y: the ground and what stands on it, a ledge, the partner's head.
+    function floorAt(x, y) {
+      let f = topAt(x, HALF - 2), on = null;
+      for (const e of LEDGES) if (x + 4 > e.x && x - 4 < e.x + e.w && e.h <= y + 0.5 && e.h > f) f = e.h;
+      const hd = headAt(); if (hd && Math.abs(x - hd.x) <= 7 && hd.h <= y + 0.5 && hd.h > f) { f = hd.h; on = 'head'; }
+      return { f, on };
+    }
     const art = (sheet, pose) => K.has(sheet, pose) && K.sprites[sheet].sizes && K.sprites[sheet].sizes[pose];
     const hillImg = new Image(); hillImg.src = K.asset(`assets/sprites/${(K.sprites.hill || {}).file || 'hill.png'}`);
     const towerImg = cfg.gate === 'flat' ? new Image() : null; if (towerImg) towerImg.src = K.asset(`assets/sprites/${(K.sprites.storeys || {}).file || 'storeys.png'}`);   // its door opens: drawn from the picture
@@ -819,6 +873,7 @@
       chair: ['furniture', 0.5, 'židle', 'židli'], shelf: ['furniture', 0.5, 'knihovna', 'knihovnu'], rugroll: ['furniture', 0.5, 'koberec'], plant: ['furniture', 0.5, 'kytka', 'kytku'], bed: ['kerb', 0.75, 'postel'] };
     const LIST = cfg.list ? cfg.list.filter((k) => PIECE[k]) : null, SOFT = !!cfg.forgiving;
     const pieces = LIST ? L.items.filter((it) => LIST.includes(it.kind)) : [];
+    const heavyOf = (it) => L.heavy.find((h) => h.kind === it.kind && Math.abs(h.x - it.x) < 2), lightPiece = (it) => !heavyOf(it);   // the heavy ones are lifted and carried (see together)
     // The beach (cfg.note, cfg.waves): the pieces of the torn message to pick up, two of them under seagulls; waves.
     const NOTE = cfg.note || null, WAVES = cfg.waves || null;
     const scraps = NOTE ? L.items.filter((it) => it.kind === 'scrap') : [], GULLS = scraps.filter((it) => it.gull);
@@ -836,20 +891,21 @@
     // they hold up before it flies off into the list (`load`).
     const poses = () => ({ act: null, busyAt: 0, walkAt: -9, skidAt: -9, upAt: -9, upK: 1, landAt: -9, landK: 1, stompAt: -9, load: null, backAt: -9 });
     const s = { t: 0, over: false, lost: false, me: { x: who === 'kel' && mateHere() ? 18 : 36, y: 0, vy: 0, face: 1, ground: true, inv: 0, hurt: -9, cool: 0, sent: 0, done: false, ...poses() },
-      mate: { x: who === 'kel' ? 36 : 18, y: 0, face: 1, pose: 'idle', tx: null, ty: 0, ...poses() }, dir: 0, held: { left: false, right: false }, jumpHeld: false,
+      mate: { x: who === 'kel' ? 36 : 18, y: 0, face: 1, pose: 'idle', tx: null, ty: 0, ...poses() }, dir: 0, held: { left: false, right: false, down: false }, jumpHeld: false,
       shots: [], cam: 0, pops: [], back: [], popped: new Set(), mateWave: -9, mateBump: -9, told: false, freed: -9, sw: {}, flying: {}, sent: {}, hunt: false, bumpAt: -9, allAt: 0, quake: -9, stuck: 0,
-      born: {}, news: null, short: 0, holdTold: -99,
+      born: {}, news: null, short: 0, holdTold: -99, grab: null, pull: null, tug: 0, mateX0: 0, inPlace: Object.fromEntries((sn.set || []).map((id) => [id, true])), word: 'Hoď', coachKey: null, coachAt: -9,
       steal: {}, dropped: {}, leave: {}, cried: {}, said: {}, wave0: null, waveSent: -9, warned: -1, rushed: -1, soaked: -1, wetAt: -99, mateWet: -99, noteFly: {}, openAt: 0, corked: false, endIn: 0 };
     let live = sn;
     const found = (it) => taken.has(it.id) || live.got.includes(it.id);
     const missing = () => (NOTE ? scraps : pieces).filter((it) => !found(it));
     const view = LIST ? stage('<span class="lives"></span><span class="meter"><i></i></span>', mateHere() ? 'Najděte všechno ze seznamu!' : 'Najdi všechno ze seznamu!')
       : NOTE ? stage('<span class="lives"></span><span class="count shells"></span><span class="meter"><i></i></span>', mateHere() ? 'Posbírejte kousky vzkazu!' : 'Posbírej kousky vzkazu!')
-      : stage('<span class="lives"></span><span class="count"></span><span class="meter"><i></i></span>', 'Šipkami jdeš, Skok skáče, Hoď hází.');
+      : stage('<span class="lives"></span><span class="count"></span><span class="meter"><i></i></span>', 'Šipkami jdeš a skrčíš se, Skok skáče, Hoď hází.');
     if (LIST || NOTE) s.tipAt = 1.5;                                                             // the advice goes once the walk is under way
     const steer = () => { s.dir = (s.held.right ? 1 : 0) - (s.held.left ? 1 : 0); };
     const keys = pad([
       { id: 'left', side: 'left', press: () => { s.held.left = true; steer(); s.me.busyAt = s.t; if (out(who) && !s.over) blub(); }, release: () => { s.held.left = false; steer(); } },
+      { id: 'duck', side: 'left', press: () => { s.held.down = true; s.me.busyAt = s.t; if (out(who) && !s.over) blub(); }, release: () => { s.held.down = false; } },   // ▼ down: a crouch, as long as it is held
       { id: 'right', side: 'left', press: () => { s.held.right = true; steer(); s.me.busyAt = s.t; if (out(who) && !s.over) blub(); }, release: () => { s.held.right = false; steer(); } },
       { id: 'throw', label: 'Hoď', press: () => throwIt() },
       { id: 'jump', label: 'Skok', big: true, press: () => { s.jumpKey = true; jump(); }, release: () => { s.jumpKey = false; cut(); } },
@@ -903,13 +959,14 @@
     const DEEP = 8, SAFE = L.blocks.filter((b) => b.kind !== 'part' && b.h >= DEEP + 2);
     const BOTTLE = L.goal + 20;                                                                 // where the bottle lies, just past the goal
     const SPOT = { kel: L.goal - 2, ken: L.goal + 24 };                                        // with two, where each stands at it, facing each other: she at its belly, he at its raised neck (he is the taller)
-    const WALKS = ['carry', 'run'], AIRS = ['airgear', 'jump'];                                 // the other phone's word for how they stand: walking, in the air
+    const WALKS = ['carry', 'run', 'haulrun'], AIRS = ['airgear', 'jump'];                                // the other phone's word for how they stand: walking, in the air
     // How long each act lasts (a throw says its own), and the fist a drumstick is held in while jumping (no hand is measured for 'jump').
-    const ACT = { twitch: 0.12, look: 0.15, whack: 0.25, pick: 0.4, lift: 0.5, grab: 0.3, swat: 0.25, knock: 1 }, JUMPFIST = { ken: [7, -20], kel: [12, -17] };
+    const ACT = { twitch: 0.12, look: 0.15, whack: 0.25, pick: 0.4, lift: 0.5, grab: 0.3, swat: 0.25, knock: 1, haul: 0.45 }, JUMPFIST = { ken: [7, -20], kel: [12, -17] };
     paint();
     function jump() {
       const m = s.me; m.busyAt = s.t; if (out(who) && !s.over) return blub();
-      if (s.over || s.t < 0 || out(who) || m.done) return;
+      if (s.over || s.t < 0 || out(who) || m.done || s.pull) return;
+      if (carrying() || s.grab) { if (s.t - (s.noJump || -9) > 4) { s.noJump = s.t; say(carrying() ? 'S tím se skákat nedá. Neste to spolu.' : 'Držíš konec. Pusť ho, a můžeš skákat.'); } return; }
       // forgiving: a moment after stepping off an edge still jumps, and a press just before landing is kept for it
       if (!m.ground && !(SOFT && m.vy <= 0 && s.t - (m.left || -9) < 0.1)) { if (SOFT) m.want = s.t; return; }
       m.vy = JUMP; m.ground = false; s.jumpHeld = true; m.want = 0; m.left = -9; s.stuck = 0; m.from = m.y; m.short = false; beep(520);
@@ -926,7 +983,10 @@
     // Pressed too soon, it is thrown the moment it can be, and a twitch shows the press.
     function throwIt() {
       const m = s.me; m.busyAt = s.t; if (out(who) && !s.over) return blub();
-      if (s.over || s.t < 0 || out(who) || m.done) return;
+      if (s.over || s.t < 0 || out(who) || m.done || s.pull) return;
+      if (carrying()) return putDown();                                                        // the button says Polož
+      if (s.grab) return letGoEnd();                                                           // Pusť
+      const end = endNear(); if (end) return grabEnd(end);                                     // Zvedni
       if (m.cool > 0) {
         m.wantThrow = true;
         if (s.t - (m.twitchAt || -9) > 0.12) { m.twitchAt = s.t; if (!m.act || m.act.name === 'twitch' || s.t - m.act.at > (m.act.rel || 0) + 0.1) { m.act = { name: 'twitch', at: s.t }; tell('twitch'); } }
@@ -935,10 +995,11 @@
       m.cool = 0.45;
       const air = !m.ground, rel = powered() || air || m.walking ? 0.06 : 0.09;               // walking or in the air: quicker, so the run is hardly cut
       m.act = throwing(s.t, rel, air, !!m.walking);
-      const shot = shoot(who, m.x + m.face * 8, m.y + 28, m.face, true);
+      const hand = s.duck ? 14 : 28;                                                            // crouched: thrown low, along the ground
+      const shot = shoot(who, m.x + m.face * 8, m.y + hand, m.face, true);
       if (who === 'kel') aim(shot);
       shot.rel = s.t + rel; s.shots.push(shot); beep(who === 'ken' ? 330 : 660);
-      Net.send({ type: 'fx', k: 'throw', x: Math.round(shot.x), y: Math.round(m.y + 28), f: m.face, vy: Math.round(shot.vy), rel });   // the hand, as shoot() takes it; vy: the arc
+      Net.send({ type: 'fx', k: 'throw', x: Math.round(shot.x), y: Math.round(m.y + hand), f: m.face, vy: Math.round(shot.vy), rel });   // the hand, as shoot() takes it; vy: the arc
     }
     // A throw: wound up until `rel` seconds in, then let go and followed through (shorter walking, in the air, or with the drumstick).
     function throwing(at, rel, air, walk) { return { name: 'throw', at, rel, end: rel + (rel < 0.08 && !air ? 0.16 : air ? 0.25 : 0.28), walk, air }; }
@@ -998,7 +1059,8 @@
       beep(how === 'stomp' ? 700 : 300, 900);
     }
     function hurt(p) {
-      const m = s.me; if (m.inv > 0 || out(who) || m.done) return;
+      const m = s.me; if (m.inv > 0 || out(who) || m.done || s.pull) return;
+      if (carrying()) putDown(); else if (s.grab) letGoEnd();                                    // a knock: the heavy thing is put down
       m.inv = 1.4; m.hurt = s.t; m.vy = 120; m.ground = false; beep(200, 150);
       if (SOFT) {                                                                              // knocked back off what hurt, the picture jolts, the hearts shake
         m.push = (p && p.x > m.x ? -1 : 1) * 120; s.quake = s.t; s.washTo = undefined;
@@ -1020,22 +1082,37 @@
     function move(dt) {
       const m = s.me;
       if (m.done) { m.walking = false; return settle(dt); }
-      const wasAir = !m.ground, x0 = m.x, wasWalking = m.walking;
+      if (s.pull) return hauled();                                                              // being pulled up by the hand
+      const wasAir = !m.ground, x0 = m.x, wasWalking = m.walking, load = carrying();
+      if (s.grab && !load && s.dir) letGoEnd();                                                // walking off lets go of the end held
+      const duck = s.held.down && m.ground && !load && !s.grab;                                  // ▼ held, on one's feet: crouched down low, not walking
+      if (duck && !s.duck) { m.duckAt = s.t; m.busyAt = s.t; }
+      s.duck = duck;
       // walking, and the things in the way: a low step is walked up, anything taller stops you
-      const walk = (SOFT && s.t - m.hurt < 0.3) || s.t - s.wetAt < 0.5 ? 0 : s.dir;            // forgiving: a knock (or a wave) stops you for a moment
+      const walk = (SOFT && s.t - m.hurt < 0.3) || s.t - s.wetAt < 0.5 || s.duck ? 0 : s.dir;  // forgiving: a knock (or a wave) stops you for a moment
       let pushed = m.x + (m.push || 0) * dt;
       if (m.push < 0 && s.washTo !== undefined) pushed = Math.max(pushed, Math.min(m.x, s.washTo));   // a wave washes you back only as far as is safe
-      let nx = pushed + walk * SPEED * dt;
+      if (m.on && m.ground) pushed += s.mate.x - s.mateX0;                                     // standing on the partner's head: carried along
+      let nx = pushed + walk * (load ? (load.side ? HAUL2 : HAUL1) : SPEED) * dt;
       if (m.push) { m.push *= Math.pow(0.02, dt); if (Math.abs(m.push) < 4) { m.push = 0; s.washTo = undefined; } }   // a knock back, dying away
+      if (load && load.side) {                                                                 // one end each: no further from the other's hands than the thing allows
+        const end = (s.mate.tx === null ? s.mate.x : s.mate.tx) + 2 * half(load.h) * load.side, free = nx;
+        if (nx > end + SLACK && nx > m.x) nx = Math.max(m.x, end + SLACK);
+        if (nx < end - SLACK && nx < m.x) nx = Math.min(m.x, end - SLACK);
+        s.tug = walk && Math.abs(free - nx) > 0.01 ? s.tug + dt : 0;                             // pulling, and the other does not come along
+      } else s.tug = 0;
       const go = m.push ? Math.sign(nx - m.x) : walk, want = nx;
       if (s.dir) m.face = s.dir;
-      for (const b of L.blocks) {
+      for (const b of solids()) {
         if (nx + HALF > b.x && nx - HALF < b.x + b.w && b.h > m.y + (m.ground ? STEP : 0.5)) nx = go > 0 ? Math.min(nx, b.x - HALF) : Math.max(nx, b.x + b.w + HALF);
       }
       if (SOFT) {                                                                                // pushing against something too tall to step up: the Skok button nudges
         s.stuck = s.dir && m.ground && Math.abs(nx - want) > 0.01 ? s.stuck + dt : 0;
         if ((s.stuck > 0.35) !== !!s.nudged) { s.nudged = s.stuck > 0.35; keys.mark('jump', s.nudged); }
       }
+      s.teeter = false;                                                                          // up on a high wall, the partner waiting below: stop at its edge, a hand down
+      // (and for a moment after heaving them up, so a finger still on the arrow does not walk off the edge after them)
+      if (m.ground && !m.on && walk && !load && nx !== m.x && (waitsBelow(walk) || (s.t - (s.heaveAt || -9) < 1.5 && onWall())) && floorAt(nx + walk * 8, m.y).f < m.y - 30) { nx = m.x; s.teeter = true; }
       if (LIST && nx > L.goal - 26 && missing().length) { nx = L.goal - 26; if (s.dir > 0) knock(); }   // the door (at the goal) stays shut until the list is complete
       if (NOTE && nx > L.goal - 12 && missing().length) { nx = L.goal - 12; if (s.dir > 0) knock(); }   // and the bottle until the message is
       m.x = clamp(nx, 8, LEN - 8);
@@ -1044,15 +1121,22 @@
       if (m.walking && !wasWalking) m.walkAt = s.t;
       if (!m.walking && wasWalking && !s.dir && m.ground) { m.skidAt = s.t; s.pops.push({ x: m.x + m.face * 3, y: m.y, at: s.t, dust: true }); }   // let go: a skid
       if (m.walking) m.busyAt = s.t;
-      const floor = L.top(m.x, HALF - 2);
-      if (m.ground && floor > m.y && floor - m.y <= STEP) m.y = floor;                         // up a step
-      if (m.ground && floor < m.y) m.ground = false;                                           // off an edge
+      const { f: floor, on } = floorAt(m.x, m.y);
+      if (m.ground && m.on && on === 'head') m.y = floor;                                      // standing on the partner: up and down with them
+      else {
+        if (m.ground && floor > m.y && floor - m.y <= STEP) m.y = floor;                       // up a step
+        if (m.ground && floor < m.y) m.ground = false;                                         // off an edge (or off a head)
+      }
+      m.on = m.ground && on === 'head';
       if (!m.ground) {
+        const y0 = m.y;
         m.vy -= G * dt * (s.jumpHeld && m.vy > 0 ? 0.75 : 1);
         m.y += m.vy * dt;
-        for (const sp of L.springs) if (m.vy < 0 && floor < sp.h && Math.abs(m.x - sp.x - sp.w / 2) < sp.w / 2 && m.y <= sp.h && m.y - m.vy * dt >= sp.h - 0.5) bounce(sp);
-        if (m.y <= floor && m.vy <= 0) {
-          m.y = floor; m.vy = 0; m.ground = true; if (wasAir) beep(180);
+        const under = floorAt(m.x, y0);                                                        // whatever the feet were above (a ledge is passed through on the way up)
+        for (const sp of L.springs) if (m.vy < 0 && under.f < sp.h && Math.abs(m.x - sp.x - sp.w / 2) < sp.w / 2 && m.y <= sp.h && y0 >= sp.h - 0.5) bounce(sp);
+        if (m.y <= under.f && m.vy <= 0) {
+          m.y = under.f; m.vy = 0; m.ground = true; if (wasAir) beep(180);
+          if (under.on === 'head') { m.on = true; tell('perch'); }                               // onto the partner's head
           landed(m);                                                                             // a squash and a puff of dust, every landing
           if (SOFT) hopped(m);
           // Skok pressed just before landing, or pressed in the air and still held: off again
@@ -1064,7 +1148,7 @@
     // At the goal (or once it is won) nobody walks any more, but one who got there in the middle of a jump still comes
     // down onto whatever is under them.
     function settle(dt) {
-      const m = s.me, floor = L.top(m.x, HALF - 2);
+      const m = s.me, floor = floorAt(m.x, m.y).f;
       if (m.y <= floor) { m.y = floor; m.vy = 0; m.ground = true; return; }
       m.vy -= G * dt; m.y = Math.max(floor, m.y + m.vy * dt);
       if (m.y <= floor) { m.vy = 0; m.ground = true; beep(180); landed(m); }
@@ -1079,7 +1163,7 @@
       if (!s.dir || from === undefined) return;
       if (m.y > from + 1) { s.short = 0; return; }                                              // got up: well done
       const gap = (b) => (s.dir > 0 ? b.x - m.x : m.x - (b.x + b.w));
-      const wall = L.blocks.some((b) => gap(b) > -2 && gap(b) < HALF + 6 && b.h > m.y + STEP && b.h < m.y + 50);
+      const wall = solids().some((b) => gap(b) > -2 && gap(b) < HALF + 6 && b.h > m.y + STEP && b.h < m.y + 50);
       if (wall && m.short && ++s.short >= 2 && s.t - s.holdTold > 8) { s.holdTold = s.t; s.short = 0; say('Drž Skok déle!'); }
     }
     // At the shut door: it rattles, the padlock swings, the list shows what is still missing, and an arrow points to it.
@@ -1135,6 +1219,7 @@
     function touch() {
       const m = s.me;
       if (out(who) || m.done) return;
+      caught(); wade();
       for (const p of foesNow()) {
         const k = kindOf(p.id), [hw, h] = SIZE[k], flying = FLIES.includes(k);
         if (p.falling) continue;                                                               // a cone still dropping from its tree
@@ -1143,7 +1228,7 @@
         if (p.hidden) continue;                                                                // dug into the sand: eyes only
         if ((k === 'crab' || k === 'jelly') && swept()) continue;                              // in a wave's water nothing on the sand bites
         const lo = flying ? p.y - h : p.y, hi = flying ? p.y + h : p.y + h;
-        if (Math.abs(p.x - m.x) > hw + HALF - 2 || m.y > hi || m.y + TALL < lo) continue;
+        if (Math.abs(p.x - m.x) > hw + HALF - 2 || m.y > hi || m.y + (s.duck ? DUCK : TALL) < lo) continue;   // crouched: what flies low goes over
         if (k === 'puddle') { if (m.ground && m.y < 1) hurt(p); continue; }
         if (k === 'jelly') { if (m.ground && m.y < 3) hurt(p); continue; }                    // a jellyfish is jumped over, never on
         if (powered()) { beat(p, 'whack'); m.act = { name: 'whack', at: s.t }; tell('whack'); continue; }   // the drumstick: everything in the way is knocked flying
@@ -1152,7 +1237,7 @@
       }
       for (const it of pieces) {                                                                // a piece on the list: reached when standing (or jumping) where it stands
         const d = dims(it.kind);
-        if (!found(it) && there(it) && Math.abs(it.x - m.x) < d.w / 2 + HALF - 1 && m.y > it.h - 6 && m.y < it.h + d.h - 4) take(it);
+        if (!found(it) && there(it) && lightPiece(it) && Math.abs(it.x - m.x) < d.w / 2 + HALF - 1 && m.y > it.h - 6 && m.y < it.h + d.h - 4) take(it);
       }
       for (const it of scraps) {                                                                // a piece of the message: reached where it lies (or as it falls from a gull)
         const at = !found(it) && scrapAt(it); if (!at) continue;
@@ -1160,7 +1245,7 @@
         if (near && fall) takeScrap(it, at);
       }
       for (const it of GULLS) {                                                                 // a seagull with a piece: jump into it (it never hurts) and it lets go
-        const g = carrying(it);
+        const g = gullCarry(it);
         if (g && Math.abs(g.x - m.x) < 10 + HALF - 2 && g.y - 8 < m.y + TALL && g.y + 8 > m.y) { letGo(it, g); const d = g.x < m.x ? -1 : 1; m.act = { name: 'swat', at: s.t, dir: d }; tell('swat', { d }); }   // swiped at, where it is
       }
       if (!thingGot && haveThing(TH.id)) thingGot = true;                                     // the other one got there first
@@ -1190,6 +1275,162 @@
         if (SOFT) { m.inv = Math.max(m.inv, 1.2); cheer(mate() === 'kel' ? 'Volná!' : 'Volný!'); }                             // forgiving: the one who helped is safe a moment too
       }
     }
+    // ---- the heavy things, as this phone sees them ----
+    const isSet = (h) => ((live && live.set) || []).includes(h.id);
+    const upNow = (h) => !!(live && live.carry && live.carry.id === h.id);
+    // The end this hero holds up (side -1 the left, 1 the right, 0 alone), or null.
+    function carrying() { const c = live.carry; if (!c || c.side[who] === undefined || out(who)) return null; return { h: HEAVY[c.id], side: c.side[who] }; }
+    // Where it is: in its place, between the hands of the two carrying it (over the one alone), or where it lies.
+    function heavyX(h) {
+      if (isSet(h)) return h.to;
+      if (upNow(h)) { const by = Object.keys(live.carry.side); return by.length > 1 ? (s.me.x + s.mate.x) / 2 : by[0] === who ? s.me.x : s.mate.x; }
+      return live.heavyAt && live.heavyAt[h.id] !== undefined ? live.heavyAt[h.id] : h.x;
+    }
+    // Standing at a heavy thing lying on the ground, at its level: which end is this one's (with two, the nearer).
+    function endNear() {
+      const m = s.me; if (!m.ground || m.on || carrying() || s.pull) return null;
+      for (const h of HEAVY) {
+        if (isSet(h) || upNow(h)) continue;
+        const x = heavyX(h); if (Math.abs(m.x - x) > half(h) + 8 || Math.abs(m.y - topAt(x, 4)) > 5) continue;
+        return { h, side: mateHere() && !out(mate()) ? (m.x >= x ? 1 : -1) : 0 };
+      }
+      return null;
+    }
+    function grabEnd(e) {
+      const m = s.me;
+      s.grab = { id: e.h.id, side: e.side, at: s.t, sent: s.t }; if (e.side) m.face = -e.side;
+      Net.send({ type: 'ev', e: 'grab', id: e.h.id, side: e.side }); beep(330, 392); tell('grip');
+      if (e.side) say(theirs(e.h) ? 'Hej rup!' : `Drž! ${heroName(mate())} musí chytit druhý konec.`);
+    }
+    const theirs = (h) => !!(live.hold && live.hold[mate()] && live.hold[mate()].id === h.id);
+    function letGoEnd() { if (!s.grab) return; Net.send({ type: 'ev', e: 'let', id: s.grab.id }); s.grab = null; }
+    function putDown() {
+      const c = carrying(); s.grab = null; if (!c) return;
+      Net.send({ type: 'ev', e: 'drop', id: c.h.id, x: Math.round(heavyX(c.h)) }); beep(220, 180);
+    }
+    // In its place: what it has become, said on both phones.
+    const DONE = { ramp: 'Žebřík stojí! Vylezte nahoru.', bridge: 'Most je hotový!', ute: 'Naloženo!' };
+    // ---- a hand up: kneeling at a high edge, a hand held down to the partner below ----
+    function handOut() {
+      const m = s.me, b = s.mate;
+      if (!mateHere() || out(mate()) || m.done || !m.ground || m.on || (s.dir && !s.teeter) || s.duck || carrying() || s.grab || s.pull) return null;
+      const dir = Math.sign(b.x - m.x); if (!dir || b.y > m.y - 30 || AIRS.includes(b.pose) && b.y > m.y - 8) return null;
+      for (let k = 3; k <= 13; k++) {
+        if (floorAt(m.x + dir * k, m.y).f > m.y - 30) continue;                                 // still on top here
+        const edge = m.x + dir * (k - 1);
+        if ((b.x - edge) * dir < -6 || (b.x - edge) * dir > 44) return null;                   // they are not at the foot of it
+        return { dir, x: edge, hx: Math.round(edge + dir * 3), hy: Math.round(m.y - 3) };
+      }
+      return null;
+    }
+    // Standing on top of a wall too high for one, the partner below at its foot on the side `dir`.
+    const onWall = () => WALLS.find((q) => Math.abs(q.h - s.me.y) < 0.5 && s.me.x + 5 > q.x && s.me.x - 5 < q.x + q.w);
+    function waitsBelow(dir) {
+      const m = s.me, b = s.mate; if (!mateHere() || out(mate()) || b.y > m.y - 30) return false;
+      const w = onWall(); if (!w) return false;
+      const edge = dir > 0 ? w.x + w.w : w.x;
+      return (b.x - edge) * dir > -10 && (b.x - edge) * dir < 50;
+    }
+    // Being pulled up: the partner's hand caught on the way up (their word says where it is).
+    function caught() {
+      const m = s.me, b = s.mate;
+      if (s.pull || m.ground || !mateHere() || b.pose !== 'reach' || !b.hand || out(who)) return;
+      const hy = b.hand.y; if (Math.abs(m.x - b.hand.x) > 14 || m.y + TALL + 4 < hy || m.y > hy - 6) return;
+      s.pull = { at: s.t, x0: m.x, y0: m.y, x1: b.x - b.hand.d * 3, y1: b.y };
+      m.vy = 0; m.inv = Math.max(m.inv, 0.8); beep(523, 784); tell('pulled'); b.act = { name: 'haul', at: s.t };
+      if (mateHere()) Net.send({ type: 'fx', k: 'heave' });                                      // on their phone, they heave
+    }
+    function hauled() {
+      const m = s.me, q = s.pull, u = clamp((s.t - q.at) / 0.42, 0, 1), e = 1 - Math.pow(1 - u, 2);
+      m.x = q.x0 + (q.x1 - q.x0) * e; m.y = q.y0 + (q.y1 - q.y0) * e + Math.sin(u * Math.PI) * 8; m.walking = false;
+      if (u < 1) return;
+      s.pull = null; m.y = floorAt(m.x, q.y1 + 1).f; m.vy = 0; m.ground = true; m.on = false; landed(m); cheer('Hop!');
+    }
+    // ---- water across the way: stepped into, it splashes and washes you back to the bank ----
+    function wade() {
+      const m = s.me;
+      for (const st of STREAMS) {
+        if (m.y > 2 || m.x < st.x0 + 3 || m.x > st.x1 - 3 || !m.ground) continue;
+        const back = m.x - st.x0 < st.x1 - m.x || s.dir > 0 ? st.x0 - 9 : st.x1 + 9;
+        s.pops.push({ x: m.x, y: 2, at: s.t, splash: true }); beep(260, 140);               // no heart lost: only wet, and back on the bank
+        if (carrying()) putDown(); else if (s.grab) letGoEnd();
+        m.x = back; m.y = topAt(back, HALF - 2); m.vy = 0; m.ground = true; m.push = 0; s.wetAt = s.t; if (mateHere()) Net.send({ type: 'fx', k: 'wet' });
+        if (s.t - (s.wadeTold || -9) > 5) { s.wadeTold = s.t; say(HEAVY.some((h) => h.as === 'bridge' && !isSet(h)) ? 'Moc hluboko! Přes vodu je potřeba most.' : 'Moc hluboko!'); }
+        return;
+      }
+    }
+    // Every frame: the hand held out (or not), the end held (sent again in case the word was lost), the heavy thing
+    // carried to its place, the button's word, and the advice.
+    function together() {
+      const m = s.me, c = carrying();
+      m.reach = out(who) ? null : handOut(); if (m.reach) m.face = m.reach.dir;
+      if (s.grab && !c && (!live.hold || !live.hold[who] || live.hold[who].id !== s.grab.id) && s.t - s.grab.sent > 1.2 && !live.carry) { s.grab.sent = s.t; Net.send({ type: 'ev', e: 'grab', id: s.grab.id, side: s.grab.side }); }
+      if (s.grab && live.carry && !c) s.grab = null;                                           // put down, or in place (by either)
+      if (c && Math.abs(heavyX(c.h) - c.h.to) <= 10 && s.t - (s.setSent || -9) > 1) { s.setSent = s.t; Net.send({ type: 'ev', e: 'set', id: c.h.id, x: Math.round(heavyX(c.h)) }); }
+      for (const h of HEAVY) if (isSet(h) && !s.inPlace[h.id]) {                                   // just put in place: said once, on both phones
+        s.inPlace[h.id] = true; s.grab = null;
+        const it = L.items.find((i) => i.kind === h.kind && Math.abs(i.x - h.x) < 2);
+        if (it && slots[it.kind] && !seen.has(it.id)) { seen.add(it.id); const el = slots[it.kind]; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }   // in the truck: ticked off the list
+        if (s.t > 0.5) { cheer(DONE[h.as] || 'Hotovo!'); beep(523, 659, 784); s.pops.push({ x: h.to, y: 10, at: s.t, dust: true }); }
+      }
+      const word = c ? 'Polož' : s.grab ? 'Pusť' : endNear() ? 'Zvedni' : 'Hoď';
+      if (word !== s.word) { s.word = word; keys.label('throw', word); keys.mark('throw', word === 'Zvedni'); }
+      coach();
+    }
+    // What the hero is doing together with the other, if anything (the word sent to the other phone): pulled up, carrying
+    // (walking with it), holding an end, holding out a hand, standing on the partner's head, holding the partner up.
+    // A bird flying low, at head height, coming at the hero: the ▼ button lights up (and the first few times, it is said).
+    function lowBird() {
+      const m = s.me, near = !m.done && m.ground && foesNow().some((p) => {
+        const k = kindOf(p.id); if (!['flyer', 'crow'].includes(k) || p.hidden) return false;
+        const lo = p.y - SIZE[k][1], dx = p.x - m.x;
+        return lo > m.y + DUCK && lo < m.y + TALL && Math.abs(dx) < 64 && (Math.abs(dx) < 20 || p.dir * dx < 0 || s.dir * dx > 0);
+      });
+      if (near !== !!s.lowNear) { s.lowNear = near; keys.mark('duck', near && !s.duck); }
+      else if (near) keys.mark('duck', !s.duck);
+      if (near && !s.duck && (s.lowTold || 0) < 3 && s.t - (s.lowSaid || -9) > 6) { s.lowSaid = s.t; s.lowTold = (s.lowTold || 0) + 1; say('Nízko letí pták! Skrč se ▼'); }
+    }
+    function coPose(m) {
+      if (s.pull) return 'pulled';
+      const c = carrying(); if (c) return m.walking ? 'haulrun' : 'haul';
+      if (s.grab) return 'grip';
+      if (m.reach) return 'reach';
+      if (s.duck) return 'duck';
+      if (m.on) return 'ride';
+      if (perched()) return 'boost';
+      return null;
+    }
+    const perched = () => mateHere() && s.mate.pose === 'ride' && Math.abs(s.mate.x - s.me.x) < 10 && !out(mate());
+    // A wall too high for one, right in front (within 16): its height above the feet (and whether it waits for a ladder).
+    function wallAhead() {
+      const m = s.me, d = m.face, gap = (q) => (d > 0 ? q.x - m.x : m.x - (q.x + q.w));
+      return solids().find((q) => gap(q) > -2 && gap(q) < HALF + 16 && q.h - m.y >= HIGH + 2 && q.kind !== 'rung') || null;
+    }
+    const tallAhead = () => { const b = wallAhead(); return b ? b.h - s.me.y : 0; };
+    const ladderFor = (b) => HEAVY.find((h) => h.as === 'ramp' && h.lean && h.lean.wall === b.x && !isSet(h));
+    // What to do together, said as each moment comes (with two): a wall too high, the partner up there, a heavy thing.
+    function coach() {
+      const m = s.me, b = s.mate; if (!mateHere() || s.over || out(who) || m.done) return;
+      const them = heroName(mate()), c = carrying(), end = !c && !s.grab && endNear();
+      let key = null, text = '';
+      if (s.pull) key = 'pull';
+      else if (c && c.side && s.tug > 0.5) { key = 'tug'; text = `Pomalu! ${them} musí jít taky.`; }
+      else if (c && c.side) { key = 'carry' + c.h.id; text = 'Neste to spolu ke značce!'; }
+      else if (s.grab && s.grab.side) { const t2 = live.hold && live.hold[mate()]; key = 'grip'; text = t2 && t2.id === s.grab.id && t2.side === s.grab.side ? 'Chyťte to každý z jedné strany!' : `Drž! ${them} musí chytit druhý konec.`; }
+      else if (end && end.side) { key = 'heavy' + end.h.id; text = theirs(end.h) ? `${them} drží konec. Zvedni!` : 'Tohle je moc těžké. Zvedněte to spolu, každý z jedné strany!'; }
+      else if (m.reach) { key = 'reach'; text = `Podáváš ruku. ${them}, vyskoč!`; }
+      else if (b.pose === 'reach' && b.hand && m.y < b.y - 20) { key = 'jumpfor'; text = `Vyskoč a chyť ${ACC[mate()]} za ruku!`; }
+      else if (m.on) { key = 'ride'; text = 'Teď skoč nahoru!'; }
+      else if (perched()) { key = 'boost'; text = `Drž! ${them} ti stojí na hlavě.`; }
+      else if (m.ground && wallAhead() && ladderFor(wallAhead())) { key = 'ladder'; text = 'Moc vysoko, i na hlavě! Přineste spolu žebřík.'; }
+      else if (m.ground && wallAhead() && !ladderFor(wallAhead()) && WALLS.includes(wallAhead())) {
+        key = out(mate()) ? 'wallout' : Math.abs(b.x - m.x) < 40 ? 'wall' : 'wallwait';
+        text = out(mate()) ? `Moc vysoko! Nejdřív vysvoboď ${ACC[mate()]} z bubliny.` : key === 'wall' ? `Moc vysoko! Vyskoč ${DAT[mate()]} na hlavu, nebo počkej, až ${them} vyskočí tobě.` : `Moc vysoko! Počkej na ${ACC[mate()]}.`;
+      }
+      if (key === s.coachKey && (!text || s.t - s.coachAt < 5)) return;
+      s.coachKey = key; if (!key || !text) return;
+      s.coachAt = s.t; say(text);
+    }
     const t = () => s.t;
     function fly(dt) {
       const was = s.shots;
@@ -1207,23 +1448,30 @@
           const [hw, h] = SIZE[k], mid = FLIES.includes(k) ? p.y : p.y + h / 2;
           if (Math.abs(p.x - sh.x) < hw + 4 && Math.abs(mid - sh.y) < h / (FLIES.includes(k) ? 1 : 2) + 6) { beat(p, 'hit'); return false; }
         }
-        for (const it of GULLS) { const g = carrying(it); if (g && Math.abs(g.x - sh.x) < 12 && Math.abs(g.y - sh.y) < 14) { letGo(it, g); return false; } }   // low in its swoop, even a puck on the sand reaches it
+        for (const it of GULLS) { const g = gullCarry(it); if (g && Math.abs(g.x - sh.x) < 12 && Math.abs(g.y - sh.y) < 14) { letGo(it, g); return false; } }   // low in its swoop, even a puck on the sand reaches it
         return true;
       });
       for (const sh of was) if (sh.w === 'kel' && !s.shots.includes(sh) && s.t >= (sh.rel || 0)) s.back.push({ x: sh.x, y: sh.y, at: s.t });   // the bunny hops home to her hand
     }
     return {
       s, kind: 'platform',
-      control: { hold(dir) { s.held.left = dir < 0; s.held.right = dir > 0; steer(); }, jump, cut, throwIt },
+      control: { hold(dir) { s.held.left = dir < 0; s.held.right = dir > 0; steer(); }, duck(on) { s.held.down = !!on; }, jump, cut, throwIt },
       peek: () => ({ x: s.me.x, y: s.me.y, ground: s.me.ground, done: s.me.done, out: out(who), mateOut: mateHere() && out(mate()), face: s.me.face,
-        foes: foesNow().map((p) => ({ dx: p.x - s.me.x, y: p.y, kind: kindOf(p.id), hidden: !!p.hidden })), wall: L.blocks.filter((b) => b.x - s.me.x > -4 && b.x - s.me.x < 26 && b.h > s.me.y + STEP).map((b) => b.h)[0] || 0,
+        foes: foesNow().map((p) => ({ dx: p.x - s.me.x, y: p.y, dir: p.dir, kind: kindOf(p.id), hidden: !!p.hidden })), wall: solids().filter((b) => b.x - s.me.x > -4 && b.x - s.me.x < 26 && b.h > s.me.y + STEP).map((b) => b.h)[0] || 0,
+        // together: on the partner's head, holding a hand out, being pulled up, the end held, what is carried, a wall too
+        // high for one in front, the heavy things, the partner (as seen here), the button's word
+        on: !!s.me.on, reach: s.me.reach || null, pull: !!s.pull, grab: s.grab, carry: carrying() ? { id: carrying().h.id, side: carrying().side, x: heavyX(carrying().h), to: carrying().h.to } : null,
+        tall: tallAhead(), perched: perched(), word: s.word, duck: !!s.duck, mate: mateHere() ? { x: s.mate.x, y: s.mate.y, pose: s.mate.pose, hand: s.mate.hand } : null,
+        heavy: HEAVY.map((h) => ({ id: h.id, kind: h.kind, x: heavyX(h), to: h.to, as: h.as, set: isSet(h), up: upNow(h), half: half(h) })),
+        hold: live.hold || null, ledges: LEDGES.map((e) => ({ x: e.x, w: e.w, h: e.h })), streams: STREAMS.map((q) => [q.x0, q.x1]),
+        duo: mateHere(), teeter: !!s.teeter, walls: WALLS.map((b) => ({ x: b.x, w: b.w, h: b.h })), blocks: solids().map((b) => ({ x: b.x, w: b.w, h: b.h, kind: b.kind })),
         bubble: mateHere() && out(mate()) ? bubbleAt() : null, goal: L.goal, got: live.got.length, cool: s.me.cool,
-        wallL: L.blocks.filter((b) => s.me.x - (b.x + b.w) > -4 && s.me.x - (b.x + b.w) < 26 && b.h > s.me.y + STEP).map((b) => b.h)[0] || 0,
+        wallL: solids().filter((b) => s.me.x - (b.x + b.w) > -4 && s.me.x - (b.x + b.w) < 26 && b.h > s.me.y + STEP).map((b) => b.h)[0] || 0,
         list: LIST && { left: missing().filter(there).map((it) => ({ kind: it.kind, x: it.x, h: it.h, w: dims(it.kind).w })), hunt: s.hunt, shut: missing().length > 0, news: s.news && !found(s.news) ? s.news.kind : null },
         dives: foesNow().filter((p) => p.tx !== undefined).map((p) => ({ tx: p.tx, warn: p.warn, dive: p.dive })),
         beach: (NOTE || WAVES) && { wave: surf(), deep: DEEP, safe: SAFE.map((b) => ({ x: b.x, w: b.whole || b.w, h: L.top(b.x + (b.whole || b.w) / 2) })), springs: L.springs,
           left: missing().map((it) => { const at = posOf(it); return { id: it.id, x: at.x, h: at.h, gull: !scrapAt(it) }; }), hunt: s.hunt, shut: missing().length > 0, bottle: BOTTLE,
-          gulls: GULLS.map((it) => { const g = carrying(it); return g && { x: g.x, y: g.y }; }).filter(Boolean), opened: !!s.openAt, wet: s.t - s.wetAt < 0.6 } }),
+          gulls: GULLS.map((it) => { const g = gullCarry(it); return g && { x: g.x, y: g.y }; }).filter(Boolean), opened: !!s.openAt, wet: s.t - s.wetAt < 0.6 } }),
       sync(n) {
         const wasOut = out(who), mateWas = mateHere() && out(mate());
         for (const id of n.beaten || []) if (!s.popped.has(id) && !live.beaten.includes(id)) {   // knocked out by the other one: it flies off here too
@@ -1240,7 +1488,7 @@
           seen.add(it.id); const at = posOf(it), x = clamp(at.x - s.cam, 8, W - 8);
           if (!theirs(it)) flyNote(scraps.indexOf(it), x, GY - at.h); s.pops.push({ x: at.x, y: at.h + 6, at: s.t, got: 'scrap' });
         }
-        for (const it of pieces) if (live.got.includes(it.id) && !seen.has(it.id)) {               // found by the other one: it flies up into the list here too
+        for (const it of pieces) if (live.got.includes(it.id) && !seen.has(it.id) && lightPiece(it)) {    // found by the other one: it flies up into the list here too
           seen.add(it.id); if (!theirs(it)) flyHome(it);
           const x = it.x - s.cam; if (x > -20 && x < W + 20) plus(named(it.kind).replace(/^./, (c) => c.toUpperCase()) + '!', clamp(x, 20, W - 20), GY - it.h - dims(it.kind).h - 14, '#BFE8FF');
         }
@@ -1250,7 +1498,7 @@
         const b = s.mate;
         if (m.k === 'pos') {                                                                    // where they are, and how they stand: starting, stopping, taking off and landing show here too
           const was = b.pose, now = m.p;
-          b.tx = m.x; b.ty = m.y; b.face = m.f; b.pose = now; b.bunny = !!m.b;
+          b.tx = m.x; b.ty = m.y; b.face = m.f; b.pose = now; b.bunny = !!m.b; b.hand = now === 'reach' ? { x: m.hx, y: m.hy, d: m.hd < 0 ? -1 : 1 } : null;
           if (WALKS.includes(now) && !WALKS.includes(was)) b.walkAt = s.t;
           if (WALKS.includes(was) && !WALKS.includes(now) && !AIRS.includes(now)) { b.skidAt = s.t; s.pops.push({ x: m.x + m.f * 3, y: m.y, at: s.t, dust: true }); }
           if (AIRS.includes(now) && !AIRS.includes(was) && s.t - b.upAt > 0.3) { b.upAt = s.t; b.upK = 1; }
@@ -1265,6 +1513,7 @@
         if (m.k === 'wave') s.mateWave = s.t;                                                   // their bubble wobbles, they wave for help
         if (m.k === 'hurt') s.mate.hurt = s.t;
         if (m.k === 'wet') s.mateWet = s.t;
+        if (m.k === 'heave') { s.me.act = { name: 'haul', at: s.t }; s.heaveAt = s.t; beep(392, 523); cheer('Hop!'); }   // they caught my hand: I heave them up
       },
       over(won) {
         s.over = true; s.lost = !won; paint();
@@ -1291,7 +1540,8 @@
         const m = s.me;
         if (m.inv > 0) m.inv -= dt;
         if (m.cool > 0) m.cool -= dt;
-        if (s.t >= 0 && !out(who)) { move(dt); touch(); }
+        if (s.t >= 0 && !out(who)) { move(dt); touch(); lowBird(); }
+        together();
         if (m.wantThrow && m.cool <= 0) { m.wantThrow = false; throwIt(); }
         acts();
         fly(dt); drift(dt);
@@ -1314,10 +1564,11 @@
         // where I am, for the other phone, a few times a second
         if (mateHere() && Net.now() - m.sent > 140) {
           m.sent = Net.now();
-          const pose = m.done ? (NOTE ? 'heave' : 'cheer') : s.t - s.wetAt < 0.5 ? 'dizzy' : base(who, m, true);   // at the bottle: holding on to it, waiting
-          Net.send({ type: 'fx', k: 'pos', x: Math.round(m.x), y: Math.round(m.y), f: m.face, p: pose, ...(bunnyOut(who, m) ? { b: 1 } : {}) });
+          const pose = m.done ? (NOTE ? 'heave' : 'cheer') : s.t - s.wetAt < 0.5 ? 'dizzy' : coPose(m) || base(who, m, true);   // at the bottle: holding on to it, waiting
+          Net.send({ type: 'fx', k: 'pos', x: Math.round(m.x), y: Math.round(m.y), f: m.face, p: pose, ...(bunnyOut(who, m) ? { b: 1 } : {}), ...(pose === 'reach' ? { hx: m.reach.hx, hy: m.reach.hy, hd: m.reach.dir } : {}) });
         }
-        const b = s.mate; if (b.tx !== null) { b.x += (b.tx - b.x) * Math.min(1, dt * 10); b.y += (b.ty - b.y) * Math.min(1, dt * 10); }
+        const b = s.mate; s.mateX0 = b.x;
+        if (b.tx !== null) { b.x += (b.tx - b.x) * Math.min(1, dt * 10); b.y += (b.ty - b.y) * Math.min(1, dt * 10); }
         const lead = out(who) && mateHere() ? s.mate : m;                                        // out: the camera follows the one still walking
         s.cam = clamp(lead.x - 72, 0, LEN - W);
         if (s.tipAt && s.t - s.tipAt > 3) { view.tip.textContent = ''; s.tipAt = 0; }
@@ -1330,10 +1581,14 @@
         const w = WAVES && surf();
         if (w) seaBack(w, cam, tt);                                                               // a wave: the sea drawing back, the wave rising, the water over the sand
         for (const f of L.foes) if (f.kind === 'cone') pine(X(f.x1 + 4), Y(L.top(f.x1)));         // the spruces the cones drop from
-        for (const b of L.blocks) if (b.x + (b.whole || b.w) > cam - 12 && b.x < cam + W + 12) block(b, X(b.x));
+        for (const st of STREAMS) water(st, X, tt);
+        for (const e of LEDGES) ledge(e, X, Y, tt);
+        if (UTE.length) ute(X, Y, tt);
+        for (const b of solids()) if (b.x + (b.whole || b.w) > cam - 12 && b.x < cam + W + 12) block(b, X(b.x));
+        for (const h of HEAVY) if (!upNow(h)) heavyDraw(h, X, Y, tt);
         for (const sp of L.springs) umbrella(sp, X(sp.x + sp.w / 2), tt);
         if (cfg.gate === 'flat') tower(X(L.goal), tt); else if (cfg.gate === 'bottle') bottleGoal(X, Y, tt); else gate(cfg.gate, X(L.goal + 12));
-        for (const it of pieces) if (!found(it) && there(it)) piece(it, X(it.x), Y(it.h), tt);
+        for (const it of pieces) if (!found(it) && there(it) && lightPiece(it)) piece(it, X(it.x), Y(it.h), tt);
         for (const it of scraps) scrapDraw(it, X, Y, tt);
         if (!thingGot && !haveThing(TH.id)) { const x = X(TH.path[0]), y = Y(TH.path[1]) - 8 - Math.round(Math.sin(tt * 3) * 2); if (x > -12 && x < W + 12) { thingAt(TH.id, x, y, 14); glint(x + 5, y - 6, tt, 1.8); } }   // the thing to find, on the way
         for (const it of L.items) {
@@ -1362,14 +1617,16 @@
           if (q.kind === 'pigeon' || q.kind === 'flyer') { if (K.has('prague', 'pigeonfly')) K.figure('prague', x + Math.round(u * 40 * q.dir), y - Math.round(u * 50), 'pigeonfly', tt, q.dir < 0, 0.36); }
           else if (K.has('things', 'flash')) K.figure('things', x, y - Math.round(u * 20), 'flash', 0, false, 0.6);
         }
-        // the heroes: the partner from their last word (and what they did, as it is heard of), then me on top
-        if (mateHere()) {
-          if (out(mate())) { if (s.bub) bubble(mate(), bubbleAt(), X, Y, tt); }
-          else kid(mate(), s.mate, false, X, Y, tt, false);
-        }
-        const m = s.me;
+        // the heroes: the partner from their last word (and what they did, as it is heard of), then me on top (but
+        // one standing on the other's head is drawn over them)
+        const m = s.me, under = perched();
+        const drawMate = () => { if (!mateHere()) return; if (out(mate())) { if (s.bub) bubble(mate(), bubbleAt(), X, Y, tt); } else kid(mate(), s.mate, false, X, Y, tt, false); };
+        if (!under) drawMate();
         if (out(who)) { if (mateHere() && s.bub) bubble(who, bubbleAt(), X, Y, tt); else K.hero(who, X(m.x), Y(m.y), 'dizzy', tt, m.face < 0); }
         else kid(who, m, true, X, Y, tt, m.inv > 0 && Math.floor(tt * 14) % 2);
+        if (under) drawMate();
+        for (const h of HEAVY) if (upNow(h)) heavyDraw(h, X, Y, tt);
+        targets(X, Y, tt);
         bunnies(X, Y, tt);
         for (const sh of s.shots) {                                                              // in the air: the puck, the bunny (still in the hand until the release, then leaving it)
           if (sh.rel && tt < sh.rel) continue;
@@ -1487,6 +1744,20 @@
         if (wet < 0.15) { pick('shrug', 0); o.dx = -1; } else pick('dizzy', 0);
         down(); return o;
       }
+      // together: heaving the partner up by the hand, kneeling at the edge with a hand down (or holding an end, waiting
+      // for the other), carrying a heavy thing over the head (the gear on the back), holding the partner up, pulled up
+      const co = mine ? coPose(b) : b.pose;
+      if (co === 'duck') {                                                                      // crouched (▼): squatting low, a throw from down there
+        const a = b.act, t = a ? tt - a.at : 9, threw = a && a.name === 'throw' && t < a.rel + 0.2, d = mine ? tt - (b.duckAt || -9) : 9;
+        if (threw) { pick(t < a.rel ? 'aim' : 'shoot', 0); o.flash = t >= a.rel && t < a.rel + 0.08 && w === 'ken'; o.swoosh = t >= a.rel && t < a.rel + 0.08 && w === 'kel'; }
+        else pick('surf', 0);
+        o.sx = 1.05; o.sy = d < 0.06 ? 0.8 : 0.62; if (pw) drum(); else if (bun) o.gear = 'none'; return o;
+      }
+      if (b.act && b.act.name === 'haul' && tt - b.act.at < ACT.haul) { const v = tt - b.act.at; pick(v < 0.15 ? 'heave' : 'lift', 1); if (v >= 0.15) o.dy = -1; drum(); return o; }
+      if (co === 'reach' || co === 'grip') { pick('heave', 0); if (bun) o.gear = 'none'; else o.gear = 'feet'; return o; }
+      if (co === 'haul' || co === 'haulrun') { const k = co === 'haulrun' ? Math.floor(tt * 6) % 2 : 1; pick('lift', k); if (co === 'haulrun' && !k) o.dy = -1; drum(); return o; }
+      if (co === 'boost') { pick('lift', 1); drum(); return o; }
+      if (co === 'pulled') { pick(bun ? 'jump' : 'airgear', 0); if (bun) o.gear = 'none'; return o; }
       const a = b.act, t = a ? tt - a.at : 0;
       if (a && a.name === 'throw') {                                                            // wind up, let go (the flash, the swoosh), follow through
         const after = t >= a.rel, fresh = after && t < a.rel + 0.08;
@@ -1716,13 +1987,187 @@
       }
     }
     function block(b, x) {
-      if (b.kind === 'part') return;                                                            // the rest of a big sandcastle, drawn with its first tower
+      if (b.kind === 'part' || b.kind === 'rung' || b.kind === 'bridge') return;                // the rest of a big sandcastle, drawn with its first tower; a ladder or a log, drawn whole
+      if (tallDraw()[b.kind]) return tallDraw()[b.kind](b, x, Math.round(GY - b.h), Math.round(GY - b.base));
       const bd = BONDI[b.kind];
       if (bd && art('bondi', b.kind)) return K.figure('bondi', x + (b.whole || b.w) * bd[1], GY - b.base + 1, b.kind, 0, false, bd[0]);   // standing a pixel deep in the sand
       const sheet = PROP[b.kind], size = sheet && art(sheet, b.kind);
       if (size) return K.figure(sheet, x + b.w / 2, GY - b.base, b.kind, 0, b.kind.startsWith('car') && (b.x / 10 | 0) % 2 === 1, b.w / size[0]);   // some cars parked the other way round
       if (b.kind === 'stones' && art('hill', 'stones') && hillImg.complete && hillImg.naturalWidth) return stones(b, x);
       drawn({ ...b, w: b.whole || b.w, kind: { car1: 'car', car2: 'car', stones: 'step', boulder: 'rock', logs: 'log', castle: 'rock', castle2: 'rock', rocks: 'rock', esky: 'bin', chair: 'wall', boat: 'car' }[b.kind] || b.kind }, x, Math.round(GY - b.h));
+    }
+    // ---- drawn here: the tall things, the crate, the ledges, the water, the heavy things and the truck ----
+    function px(x, y, c) { rect(Math.round(x), Math.round(y), 1, 1, c); }
+    // (made on first use: declared below the return, as a function so it is there in time)
+    function tallDraw() { return tallDraw.k || (tallDraw.k = {
+      // a builders' fence: mesh panels on concrete feet, a sign
+      fence(b, x, top, foot) {
+        const w = b.w;
+        rect(x, top, w, foot - top, 'rgba(70,83,106,.25)'); rect(x, top, w, 2, '#8A8F9C'); rect(x, top, 2, foot - top, '#8A8F9C'); rect(x + w - 2, top, 2, foot - top, '#8A8F9C');
+        for (let y = top + 4; y < foot - 4; y += 4) rect(x + 2, y, w - 4, 1, '#AEB4BC');
+        for (let i = x + 4; i < x + w - 2; i += 4) rect(i, top + 2, 1, foot - top - 6, '#AEB4BC');
+        rect(x - 2, foot - 4, w + 4, 4, '#B8BEC6'); rect(x + 3, top + 18, w - 6, 9, '#CC2233'); rect(x + 4, top + 21, w - 8, 3, '#FFF8E7');
+      },
+      // a rock face on the hill: grey-brown stone in layers, moss along the top
+      cliff(b, x, top, foot) { rockFace(b, x, top, foot, ['#A3937B', '#8A7A64', '#6B5D4B', '#574B3C', '#BCAD95'], true); },
+      // a wooden crate to climb on (alone), boarded, with a cross brace
+      crate(b, x, top, foot) {
+        const w = b.w, h = foot - top;
+        rect(x, top, w, h, '#6E4420'); rect(x + 1, top + 1, w - 2, h - 2, '#B98850');
+        for (let y = top + 6; y < foot - 2; y += 6) rect(x + 1, y, w - 2, 1, '#8C5A2B');
+        for (let i = 0; i < h - 2; i++) { px(x + 1 + (i * (w - 3)) / (h - 2), top + 1 + i, '#8C5A2B'); px(x + w - 2 - (i * (w - 3)) / (h - 2), top + 1 + i, '#8C5A2B'); }
+        rect(x + 1, top + 1, w - 2, 1, '#D9A86A');
+      },
+      // a row of garages: rendered concrete, a corrugated door in each, a flat roof with a dark edge, a scribble
+      garage(b, x, top, foot) {
+        const w = b.w, h = foot - top;
+        rect(x, top, w, h, '#9AA1A9'); rect(x + 1, top + 4, w - 2, h - 4, '#C3C8CE'); rect(x - 2, top, w + 4, 4, '#46536A'); rect(x - 2, top, w + 4, 1, '#6E7A8C');
+        const n = Math.max(1, Math.round(w / 52)), dw = Math.floor((w - 8 - (n - 1) * 6) / n);
+        for (let i = 0; i < n; i++) {
+          const dx = x + 4 + i * (dw + 6), dt = foot - Math.min(h - 14, 46);
+          rect(dx - 1, dt - 1, dw + 2, foot - dt + 1, '#5F666D'); rect(dx, dt, dw, foot - dt, '#8E979F');
+          for (let y = dt + 3; y < foot; y += 4) rect(dx, y, dw, 1, '#737C85');
+          rect(dx + Math.round(dw / 2) - 3, foot - 10, 6, 2, '#3A3A40');
+        }
+        rect(x + 6, top + 9, 10, 2, '#F08BA0'); rect(x + 9, top + 7, 2, 6, '#F08BA0'); rect(x + 19, top + 8, 7, 2, '#7CC6F2'); rect(x + 22, top + 10, 2, 3, '#7CC6F2');   // a scribble
+      },
+      // a tall house wall: plaster, a cornice, windows with sills
+      house(b, x, top, foot) {
+        const w = b.w, h = foot - top;
+        rect(x, top, w, h, '#B8A890'); rect(x + 1, top + 5, w - 2, h - 5, '#E9DCCB'); rect(x - 3, top, w + 6, 5, '#8A7B66'); rect(x - 3, top, w + 6, 1, '#C9BCA6');
+        for (let y = top + 16; y < foot - 26; y += 34) for (let wx = x + 8; wx + 14 < x + w - 4; wx += 24) {
+          rect(wx - 1, y - 1, 16, 22, '#6E5A44'); rect(wx, y, 14, 20, '#9FD3F0'); rect(wx + 6, y, 2, 20, '#6E5A44'); rect(wx, y + 9, 14, 1, '#6E5A44'); rect(wx + 1, y + 1, 4, 3, '#DFF3FC'); rect(wx - 2, y + 20, 18, 2, '#C9BCA6');
+        }
+        rect(x, foot - 8, w, 8, '#A89880');
+      },
+      // a big sandstone rock on the beach, like the headlands round Bondi
+      bigrock(b, x, top, foot) { rockFace(b, x, top, foot, ['#E3BC7E', '#C99C5C', '#A57A42', '#86602F', '#F2D59E'], false); },
+    }); }
+    // A big rock, too high to jump up: rounded at the top corners, a little bumpy, lit from the left, in layers with a
+    // few cracks; pal: light, middle, dark, the lines, the lit top. `moss`: green along the top.
+    function rockFace(b, x, top, foot, pal, moss) {
+      const w = b.w, R = 9, edge = [];
+      for (let i = 0; i < w; i++) {
+        const e = Math.min(i, w - 1 - i), drop = e < R ? Math.round(R - Math.sqrt(R * R - (R - e) * (R - e))) : 0;
+        const t = top + drop + Math.max(0, Math.round(Math.sin(i * 0.37 + b.x) + Math.sin(i * 0.13))); edge.push(t);
+        rect(x + i, t, 1, foot - t, i < w * 0.22 ? pal[0] : i > w * 0.74 ? pal[2] : pal[1]); rect(x + i, t, 1, 2, pal[4]);
+      }
+      for (let y = top + 13, r = 0; y < foot - 5; y += 11, r++) for (let i = 2; i < w - 2; i++) if ((i + r * 7) % 15 < 10 && y > edge[i] + 4) px(x + i, y + Math.round(Math.sin(i * 0.21 + r)), pal[3]);
+      for (let c = 0; c < Math.floor(w / 26); c++) { let cx = x + 9 + c * 26 + (c % 2) * 5; for (let y = top + 16 + (c % 3) * 7, n = 0; n < 14 && y < foot - 4; n++, y++) { px(cx, y, pal[3]); if (n % 4 === 3) cx += c % 2 ? 1 : -1; } }
+      rect(x - 1, foot - 2, w + 2, 2, pal[3]);
+      if (moss) for (let i = 0; i < w; i++) { rect(x + i, edge[i], 1, 2, '#5DB85A'); px(x + i, edge[i] + 2, '#3F8A45'); if (i % 7 === 2) rect(x + i, edge[i] - 1, 2, 1, '#7CCB6E'); }
+    }
+    // Ledges to stand on (drawn behind the heroes): an awning, a balcony, scaffolding, a branch, a shelter's roof, a
+    // lifeguard's deck. Their top is where the feet go.
+    function ledge(e, X, Y, tt) {
+      const x = X(e.x), y = Y(e.h), w = e.w, g = Y(L.top(e.x + w / 2)); if (x > W + 30 || x + w < -30) return;
+      if (e.kind === 'awning') {
+        for (let i = 0; i < w; i += 5) { const red = (i / 5) % 2 === 0; rect(x + i, y, Math.min(5, w - i), 4, red ? '#CC3344' : '#FFF8E7'); rect(x + i + 1, y + 4, Math.min(3, w - i - 1), 2, red ? '#A82838' : '#E8DCC8'); }
+        rect(x, y - 1, w, 1, '#7A1E28'); rect(x + 2, y + 6, 1, 6, '#3A3A40'); rect(x + w - 3, y + 6, 1, 6, '#3A3A40');
+      } else if (e.kind === 'balcony') {
+        rect(x + 3, y + 4, 2, 5, '#8A7B66'); rect(x + w - 5, y + 4, 2, 5, '#8A7B66');
+        rect(x, y, w, 4, '#C9BCA6'); rect(x, y + 3, w, 1, '#8A7B66'); rect(x, y, w, 1, '#E9DCCB');
+        rect(x, y - 10, w, 1, '#3A3A40'); for (let i = x; i < x + w; i += 4) rect(i, y - 10, 1, 10, '#46536A');
+      } else if (e.kind === 'plank') {                                                            // a floor of scaffolding: steel poles, a brace, a thick plank
+        for (const pxx of [x + 2, x + w - 4]) { rect(pxx, y + 4, 2, g - y - 4, '#6F7480'); rect(pxx, y + 4, 1, g - y - 4, '#B8BEC6'); rect(pxx - 1, g - 2, 4, 2, '#46536A'); }
+        const bh = g - y - 6; if (bh > 6) for (let i = 0; i < w - 8; i++) px(x + 4 + i, y + 5 + Math.round(i * bh / (w - 8)), '#8A8F9C');
+        rect(x - 1, y + 4, w + 2, 1, '#6F7480');
+        rect(x - 2, y, w + 4, 4, '#6E4420'); rect(x - 1, y, w + 2, 3, '#C9945C'); rect(x - 1, y, w + 2, 1, '#E8BC84');
+        for (let i = x + 7; i < x + w - 4; i += 11) rect(i, y + 1, 1, 2, '#8C5A2B');
+      } else if (e.kind === 'branch' || e.kind === 'branchl') {
+        const tx = e.kind === 'branch' ? x + w : x - 4;
+        rect(tx, y - 30, 5, g - y + 30, '#6E4420'); rect(tx + 1, y - 30, 1, g - y + 30, '#8C5A2B');
+        rect(x, y, w, 3, '#6E4420'); rect(x, y, w, 1, '#8C5A2B');
+        for (let i = 0; i < w; i += 7) { const lx = x + i + (i % 2), ly = y - 4 - ((i / 7) % 2) * 2; rect(lx, ly, 6, 4, '#2F6B3A'); rect(lx + 1, ly, 4, 2, '#3F8A45'); }
+        for (let i = -6; i < 9; i += 5) { rect(tx + i - 4, y - 38 + Math.abs(i), 10, 8, '#2F6B3A'); rect(tx + i - 2, y - 38 + Math.abs(i), 5, 3, '#3F8A45'); }
+      } else if (e.kind === 'roof') {
+        for (const pxx of [x + 2, x + w - 4]) rect(pxx, y + 2, 2, g - y - 2, '#46536A');
+        rect(x, y, w, 2, '#46536A'); rect(x + 1, y + 2, w - 2, 3, '#BFE8FF'); rect(x + 4, y + 2, 6, 1, '#FFFFFF');
+      } else if (e.kind === 'deck') {
+        for (const pxx of [x + 2, x + w - 4]) rect(pxx, y + 3, 2, g - y - 3, '#B07A3A');
+        for (let i = 0; i < g - y - 6; i += 9) { px(x + 3 + i * (w - 6) / Math.max(1, g - y - 6), y + 4 + i, '#8C5A2B'); }
+        rect(x - 1, y, w + 2, 3, '#8C5A2B'); rect(x, y, w, 1, '#D9A86A');
+        rect(x + w - 4, y - 22, 1, 22, '#E8E4DA'); rect(x + w - 3, y - 22, 7, 3, '#CC2233'); rect(x + w - 3, y - 19, 7, 2, '#FFD43A');
+      } else { rect(x, y, w, 3, '#8A8F9C'); rect(x, y, w, 1, '#B8BEC6'); }
+    }
+    // Water across the way, in its bed down to the bottom of the picture: ripples drifting, the banks.
+    function water(st, X, tt) {
+      const x0 = X(st.x0), x1 = X(st.x1), w = x1 - x0; if (x1 < -4 || x0 > W + 4) return;
+      const sea = st.kind === 'channel', deep = sea ? '#1E9FB8' : '#3E7EB4', lite = sea ? '#7FD6E8' : '#7FB8E6';
+      rect(x0 - 2, GY - 1, 2, H - GY + 1, '#6E4420'); rect(x1, GY - 1, 2, H - GY + 1, '#6E4420');
+      rect(x0, GY + 1, w, H - GY, deep); rect(x0, GY + 1, w, 2, lite);
+      for (let i = 0; i < 9; i++) { const rx = x0 + ((i * 23 + tt * (12 + i)) % Math.max(1, w - 5)), ry = GY + 5 + (i * 7) % (H - GY - 8); rect(Math.round(rx), ry, 4, 1, '#BFE8FF'); }
+    }
+    // The heavy things: lying where they were put down, up over the heads of the one or two carrying them, or in
+    // their place (a ladder leaning on the wall, a log across the water, furniture in the truck's tray).
+    function heavyDraw(h, X, Y, tt) {
+      const k = h.kind, hw = half(h);
+      if (isSet(h)) {
+        if (h.as === 'ramp' && h.lean) return ladderAt(X(h.lean.foot), Y(h.lean.from), X(h.lean.wall) - 1, Y(h.lean.to) - 3);
+        if (h.as === 'bridge' && h.over) return logAt(X(h.over.x0 - 8), Y(3), X(h.over.x1 + 8), Y(3));
+        return;                                                                                   // in the truck: drawn with it
+      }
+      if (upNow(h)) {
+        const by = Object.keys(live.carry.side), hands = by.map((w) => { const b = w === who ? s.me : s.mate; return { x: b.x, y: b.y + overhead(w) + 2 }; }).sort((a, b) => a.x - b.x);
+        let a = hands[0], z = hands[hands.length - 1];
+        if (hands.length < 2) { a = { x: a.x - hw, y: a.y }; z = { x: z.x + hw, y: z.y }; }
+        else { const mx = (a.x + z.x) / 2, my = (a.y + z.y) / 2, d = Math.max(1, z.x - a.x); a = { x: mx - hw - 3, y: my + (a.y - my) * (hw + 3) / (d / 2) }; z = { x: mx + hw + 3, y: my + (z.y - my) * (hw + 3) / (d / 2) }; }
+        if (k === 'ladder') return ladderAt(X(a.x), Y(a.y), X(z.x), Y(z.y), true);
+        if (k === 'log') return logAt(X(a.x), Y(a.y), X(z.x), Y(z.y));
+        return furnitureAt(k, X((a.x + z.x) / 2), Y((a.y + z.y) / 2) + 4, Math.atan2(Y(z.y) - Y(a.y), X(z.x) - X(a.x)));
+      }
+      const x = heavyX(h), g = topAt(x, 4), sx = X(x); if (sx < -60 || sx > W + 60) return;
+      if (k === 'ladder') ladderAt(sx - hw - 3, Y(g) - 3, sx + hw + 3, Y(g) - 3, true);
+      else if (k === 'log') logAt(sx - hw - 3, Y(g) - 4, sx + hw + 3, Y(g) - 4);
+      else furnitureAt(k, sx, Y(g) + 1, 0);
+      const near = !out(who) && Math.abs(s.me.x - x) < hw + 40 && !carrying();               // close: the two ends to take hold of blink
+      if (near && Math.floor(tt * 3) % 2 === 0) for (const e of mateHere() && !out(mate()) ? [-1, 1] : [0]) {
+        const ex = sx + e * (hw + 2), ey = Y(g) - (k === 'ladder' || k === 'log' ? 12 : dims(k).h * 0.6 + 8) - Math.round(Math.abs(Math.sin(tt * 6)) * 2);
+        for (let i = 0; i < 4; i++) rect(ex - 3 + i, ey + i, 7 - i * 2, 1, '#FFD43A');
+      }
+    }
+    // A ladder from (ax, ay) to (bx, by) on the screen: two aluminium rails and rungs; `flat`: lying (or carried) sideways.
+    function ladderAt(ax, ay, bx, by, flat) {
+      const len = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / len, uy = (by - ay) / len, nx = -uy, ny = ux, sp = flat ? 2.5 : 4;
+      for (const [c, r] of [['#46536A', 1], ['#D7DCE2', 0]]) {
+        for (let d = 0; d <= len; d += 0.5) for (const side of [-sp, sp]) { const x = ax + ux * d + nx * side, y = ay + uy * d + ny * side; rect(Math.round(x) - r, Math.round(y) - r, 1 + r * 2, 1 + r * 2, c); }
+        for (let d = 3; d < len - 1; d += 6) for (let q = -sp; q <= sp; q += 0.5) { const x = ax + ux * d + nx * q, y = ay + uy * d + ny * q; rect(Math.round(x) - r, Math.round(y) - r, 1 + r * 2, 1 + r * 2, c); }
+      }
+    }
+    // A log from (ax, ay) to (bx, by): bark, a lighter top, darker underneath, the cut ends with their rings.
+    function logAt(ax, ay, bx, by) {
+      const len = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / len, uy = (by - ay) / len;
+      for (let d = 0; d <= len; d += 0.5) { const x = Math.round(ax + ux * d), y = Math.round(ay + uy * d); rect(x, y - 3, 1, 7, '#8C5A2B'); px(x, y - 3, '#B07A3A'); px(x, y - 2, '#A06A34'); px(x, y + 3, '#5E3A1C'); if (Math.round(d) % 9 === 4) px(x, y, '#6E4420'); }
+      for (const [x, y] of [[ax, ay], [bx, by]]) { rect(Math.round(x) - 2, Math.round(y) - 3, 4, 7, '#6E4420'); rect(Math.round(x) - 1, Math.round(y) - 2, 2, 5, '#D9A86A'); px(x, y, '#A06A34'); }
+    }
+    // A piece of furniture from the kerb, its feet at (x, y) on the screen, tipped by `tilt` (radians) while carried.
+    function furnitureAt(k, x, y, tilt) {
+      const d = dims(k); if (!K.has(d.sheet, k)) { rect(x - 20, y - 14, 40, 14, '#8C5A2B'); return; }
+      if (!tilt) return K.figure(d.sheet, x, y, k, 0, false, d.k);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(tilt); K.figure(d.sheet, 0, 0, k, 0, false, d.k); ctx.restore();
+    }
+    // Sami's truck (a ute) on Nábytek: parked at the first heavy piece still to load, its tray holding what is in; once a
+    // piece is in, it drives on to the next one.
+    function ute(X, Y, tt) {
+      const next = UTE.find((h) => !isSet(h)) || UTE[UTE.length - 1], aim = next.to + 14;      // its tray's middle at the piece's place
+      if (s.uteX === undefined) s.uteX = aim;
+      const dt = clamp(tt - (s.uteT === undefined ? tt : s.uteT), 0, 0.1); s.uteT = tt;
+      const go = aim - s.uteX; s.uteX += Math.sign(go) * Math.min(Math.abs(go), 90 * dt);
+      const x = X(s.uteX), g = Y(L.top(s.uteX)), moving = Math.abs(go) > 0.5; if (x < -80 || x > W + 80) return;
+      const body = '#F2EEE6', line = '#46536A', top = g - 15;
+      rect(x - 34, top, 68, 9, line); rect(x - 33, top + 1, 66, 7, body); rect(x - 33, top + 5, 66, 1, '#CC2233');   // the body
+      rect(x + 6, top - 12, 22, 13, line); rect(x + 7, top - 11, 20, 12, body); rect(x + 10, top - 9, 7, 6, '#9FD3F0'); rect(x + 19, top - 9, 7, 6, '#9FD3F0'); rect(x + 11, top - 8, 2, 2, '#DFF3FC');   // the cab
+      rect(x + 30, top + 2, 3, 2, '#FFD43A'); rect(x - 34, top + 2, 2, 2, '#CC2233');
+      rect(x - 33, top - 4, 2, 4, line); rect(x + 4, top - 4, 2, 4, line);                       // the tray's sides
+      for (const wx of [x - 22, x + 20]) { const spin = moving ? Math.floor(tt * 12) % 2 : 0; rect(wx - 5, g - 8, 10, 8, '#1E1E24'); rect(wx - 2, g - 6, 4, 4, spin ? '#B8BEC6' : '#8A8F9C'); }
+      UTE.filter(isSet).forEach((h, i) => furnitureAt(h.kind, x - 14 + i * 9, top - 1, 0));
+    }
+    // Where the heavy thing being carried goes: a green arrow bouncing over its place.
+    function targets(X, Y, tt) {
+      const c = carrying(); if (!c || s.over) return;
+      const h = c.h, x = X(h.to), hop = Math.round(Math.abs(Math.sin(tt * 6)) * 3), wob = Math.round(Math.sin(tt * 9) * 2);
+      if (x < 6) arrow(2 - wob, 120, -1, '#7CE07C'); else if (x > W - 6) arrow(W - 3 + wob, 120, 1, '#7CE07C');
+      else arrow(x, Y(topAt(h.to, 4) + (h.as === 'ute' ? 44 : 30)) - hop, 0, '#7CE07C');
     }
     // A stone terrace: the stone wall picture repeated along it, grass on top, more stone below.
     function stones(b, x) {
@@ -1774,6 +2219,7 @@
       if (k === 'jelly') return jellyDraw(x, y, p, tt);
       if (k === 'puddle') { if (K.has('prague', 'puddle')) K.figure('prague', x, y + 2, 'puddle', 0, false, 0.36); else { rect(x - 9, y - 2, 18, 3, '#7CC6F2'); } return; }
       if (k === 'pigeon') { const bob = Math.round(Math.abs(Math.sin(tt * 8 + p.x))) ; if (K.has('prague', 'pigeon')) K.figure('prague', x, y + 1 - bob, 'pigeon', tt, p.dir < 0, 0.36); else rect(x - 6, y - 12, 12, 12, '#8A8F9C'); return; }
+      if (k === 'flyer' && NOTE && K.has('bondilife', 'gullup')) { const up = Math.floor(tt * 7 + p.x / 9) % 2; K.figure('bondilife', x, y + (up ? 10 : 7), up ? 'gullup' : 'gulldown', 0, p.dir < 0, 0.5); return; }   // on the beach: a gull
       if (k === 'flyer') { if (K.has('prague', 'pigeonfly')) K.figure('prague', x, y + 9, 'pigeonfly', tt, p.dir < 0, 0.36); return; }
       if (k === 'crow') { if (K.has('strahov', 'crow')) K.figure('strahov', x, y + 9, 'crow', tt, p.dir > 0, 0.36); else rect(x - 7, y - 4, 14, 8, INK); return; }
       if (k === 'ibis') {                                                                          // it turns to watch whoever comes close
@@ -1880,7 +2326,7 @@
       if (v < 1) { const e = 1 - (1 - v) * (1 - v); return { x: on.x + (h0.x - on.x) * e, y: on.y + (h0.y - on.y) * e + Math.sin(v * Math.PI) * 22, pose: 'gullpaper', dir: h0.x >= on.x ? 1 : -1, carry: true }; }
       return { ...hovering(it, u - GCRY - GDIVE - GGRAB - GRISE), pose: 'gullpaper', carry: true };
     }
-    function carrying(it) { const g = !found(it) && !droppedAt(it) && gullAt(it); return g && g.carry ? g : null; }
+    function gullCarry(it) { const g = !found(it) && !droppedAt(it) && gullAt(it); return g && g.carry ? g : null; }
     // Where a piece of the message is: where it lies, in a gull's beak (null), or fluttering down from one.
     function scrapAt(it) {
       const T = stoleAt(it), drop = droppedAt(it);
@@ -1939,7 +2385,7 @@
         }
         const T = stoleAt(it);
         if (T !== undefined && !s.cried[it.id]) { s.cried[it.id] = true; if (Math.abs(it.x - s.cam - W / 2) < W) beep(1500, 1150, 1500); }   // its cry
-        if (T !== undefined && s.t - T > GCRY + GDIVE && !s.said['gull' + it.id] && carrying(it)) {
+        if (T !== undefined && s.t - T > GCRY + GDIVE && !s.said['gull' + it.id] && gullCarry(it)) {
           s.said['gull' + it.id] = true;
           if (Math.abs(it.x - s.cam - W / 2) < W * 0.75) say(`Racek ${mateHere() ? 'vám' : 'ti'} sebral kousek! Skoč na něj, nebo ho traf!`);
         }
@@ -6072,6 +6518,8 @@
     const PANES = [[141, 16, 188, 100], [4, 148, 49, 226]];       // the window panes: the bedroom's on the right, the living room's on the left
     const LAMP = P.findIndex((p) => p.k === 'lamp');
     const NAME = { rugroll: 'koberec' };
+    const FLATNAME = { bed: 'postel', sofa: 'gauč', shelf: 'knihovnu' };                      // "Kendrick drží …"
+
     // The heap, on a moving blanket along the bottom: in the order the seed chose, each piece shrunk to fit a box of
     // 23 x 21 and packed from left to right, every other one a little further back.
     const small = P.map((p) => { const [w, h] = FLAT.size(p.k, false); return Math.min(23 / w, 21 / h); });
@@ -6099,7 +6547,14 @@
     const ready = (id) => P[id].after < 0 || placed(P[id].after);
     const fits = (id, f) => !P[id].face || P[id].face === f;
     const mine = (id) => !!s.hold && s.hold.id === id;
-    const theirs = (id) => !mine(id) && !placed(id) && !!q(id).by && q(id).by !== who;
+    const theirs = (id) => !mine(id) && !placed(id) && hands(id).some((w) => w !== who);
+    // With two, the heavy pieces (flat.heavy) are carried together, one end each: they come up off the floor only while
+    // both hold them (the room's `by` and `with`); what one holds alone stays put, straining, and waits for the other.
+    const heavy = (id) => mateHere() && (sc.flat.heavy || []).includes(P[id].k);
+    const hands = (id) => [q(id).by, q(id).with].filter(Boolean);
+    const lifted = (id) => !heavy(id) || hands(id).length > 1;
+    const shared = (id) => mine(id) && heavy(id) && hands(id).includes(mate());
+    const waiting = (id) => heavy(id) && !mine(id) && !placed(id) && hands(id).length === 1 && hands(id)[0] === mate();
     const parked = (id) => !placed(id) && !mine(id) && !theirs(id) && V[id].park;
     const home = (id) => (placed(id) || parked(id) ? { x: P[id].x, y: P[id].y, k: P[id].size } : { x: heap[id].x, y: heap[id].y, k: small[id] });
     const pulse = (id) => { s.pulse = { id, at: s.t }; };
@@ -6112,10 +6567,13 @@
       const pull = ready(h.id) ? clamp(1 - Math.hypot(x - p.x, y - p.y) / (SNAP * 1.6), 0, 1) * 0.6 : 0;
       return { x: x + (p.x - x) * pull, y: y + (p.y - y) * pull };
     }
-    const close = (h) => { const a = aim(h, 1); return Math.hypot(a.x - P[h.id].x, a.y - P[h.id].y) <= SNAP; };
+    // Carried together: halfway between where each of the two fingers would take it (the partner's comes with 'move').
+    function joint(h, hop) { const a = aim(h, hop); return heavy(h.id) && s.mate && s.mate.id === h.id ? { x: (a.x + s.mate.x) / 2, y: (a.y + s.mate.y) / 2 } : a; }
+    const close = (h) => { const a = joint(h, 1); return Math.hypot(a.x - P[h.id].x, a.y - P[h.id].y) <= SNAP; };
     // Held without moving for a while (a resting finger), or kept from the partner for long: soon it goes home.
     const STILL = 8, LONG = 20;
-    const tired = () => !!s.hold && (s.t - s.hold.still > STILL - 3 || (mateHere() && s.t - s.hold.at > LONG - 3));
+    const still = (h) => (heavy(h.id) && !lifted(h.id) ? STILL + 6 : STILL);                         // one end of a heavy one: longer, to wait for the other
+    const tired = () => !!s.hold && (s.t - s.hold.still > still(s.hold) - 3 || (mateHere() && s.t - s.hold.at > LONG - 3));
     let painted = '';
     function paint() {
       const n = done(), u = clamp(s.t / live.seconds, 0, 1), late = !s.over && live.seconds - s.t < 15, key = `${n} ${Math.round(u * 200)} ${late}`;
@@ -6330,6 +6788,7 @@
         v.at.shake = s.t; beep(180); acts('tug', { id, side: Math.sign(v.x - their.x) || 1 }); return say(`To nese ${heroName(q(id).by || mate())}.`);
       }
       v.placed = false; v.pend = 0; v.back = true; beep(220, 175);
+      if (why === 'heavy') { v.at.shake = s.t; acts('shrug', { id }); return say(`Sám to neuneseš. ${heroName(mate())} musí chytit druhý konec.`); }
       if (why === 'order') { pulse(P[id].after); say(`Nejdřív ${NAME[P[P[id].after].k] || 'to druhé'}!`); acts('point', { id: P[id].after }); }
       else if (why === 'face') { v.park = true; v.back = false; say('Klepnutím otočíš.'); acts('park', { id, side: my.side }); }
       else { pulse(id); acts('shrug', { id }); }
@@ -6340,7 +6799,7 @@
       .map((k) => P.findIndex((p) => p.k === k));
     const free = (id) => id >= 0 && !placed(id) && ready(id) && !theirs(id) && !mine(id);
     // one waiting for a tap comes first; then one that has just gone home by itself (the hand shows where it goes)
-    const next = () => [...P.keys()].find(parked) ?? (s.prefer && s.t - s.prefer.at < 6 && free(s.prefer.id) ? s.prefer.id : LIST.find(free));
+    const next = () => [...P.keys()].find(parked) ?? [...P.keys()].find(waiting) ?? (s.prefer && s.t - s.prefer.at < 6 && free(s.prefer.id) ? s.prefer.id : LIST.find(free));
 
     // ---- the two of them in the flat (at 0.4: about 44 px tall), acting out every touch ----
     // Each stands on the floor of the room they are in. A touch moves this phone's hero in the same frame: a dash to the
@@ -6477,8 +6936,9 @@
       const v = V[id], [lo, hi] = FLOORS[floorOf(v.y)], low = v.y >= lo - 16;
       a.push = clamp(a.push + v.x - a.px, -12, 12); a.px = v.x; if (Math.abs(a.push) >= 12) a.dir = Math.sign(a.push);   // which way it goes, with some slack
       let tx, ty, pose, k;
-      if (low) { const T = beside(id, a.dir); tx = T.x; ty = clamp(v.y, lo, hi); a.side = T.side; a.face = -T.side; pose = 'heave'; k = (1 + Math.floor(a.step / 6)) % 2; }
-      else { const side = Math.sign(a.x - v.x) || a.side; tx = clamp(v.x + side * halfOf(id) / 2, 6, 186); ty = clamp(v.y + reach(a.w), FLOORS[0][0], FLOORS[1][1]); a.side = side; a.face = -side; pose = 'lift'; k = Math.floor(a.step / 4) % 2; }
+      const end = heavy(id) && hands(id).length > 1 && my.carry === id && their.carry === id ? (a.w === 'ken' ? -1 : 1) : 0;   // carried together: one at each end
+      if (low) { const T = beside(id, end || a.dir); tx = T.x; ty = clamp(v.y, lo, hi); a.side = T.side; a.face = -T.side; pose = 'heave'; k = (1 + Math.floor(a.step / 6)) % 2; }
+      else { const side = end || Math.sign(a.x - v.x) || a.side; tx = clamp(v.x + side * halfOf(id) / 2, 6, 186); ty = clamp(v.y + reach(a.w), FLOORS[0][0], FLOORS[1][1]); a.side = side; a.face = -side; pose = 'lift'; k = Math.floor(a.step / 4) % 2; }
       const e = 1 - Math.exp(-dt * (low ? 18 : 40)), nx = a.x + (tx - a.x) * e, ny = a.y + (ty - a.y) * e;   // what is held up goes where the hands go
       a.step += Math.abs(nx - a.x) + Math.abs(ny - a.y) * 0.3; a.x = nx; a.y = ny;
       const near = mine(id) ? ready(id) && close(s.hold) && fits(id, v.f) : ready(id) && fits(id, v.f) && Math.hypot(v.x - P[id].x, v.y - P[id].y) <= SNAP;
@@ -6507,7 +6967,7 @@
       const tip = !s.over && !s.hold ? next() : undefined, hand = tip !== undefined && s.t > 0.3 && (s.quiet > 5 || done() === 0);
       const theirsNow = [...P.keys()].find(theirs), mineNow = s.hold ? s.hold.id : null;
       for (const a of [my, their]) {
-        let carry = a === my ? mineNow : s.mate && theirs(s.mate.id) ? s.mate.id : theirsNow ?? null;
+        let carry = a === my ? mineNow : s.mate && (theirs(s.mate.id) || shared(s.mate.id)) ? s.mate.id : theirsNow ?? (mineNow !== null && shared(mineNow) ? mineNow : null);
         if (carry !== a.left || s.t - a.leftAt > 0.6) a.left = null; else carry = null;     // just let go of (in, or on its way back): not carried any more
         if (carry !== a.carry) {
           if (carry !== null) {                                                            // taken: here at once (down), the partner's from the room
@@ -6541,7 +7001,7 @@
       s, kind: 'flat',
       peek: () => ({ t: s.t, over: s.over, holding: s.hold ? s.hold.id : null, next: next(), kids: [my, their].map((a) => ({ w: a.w, x: Math.round(a.x), y: Math.round(a.y), face: a.face, act: a.act && a.act.name, pose: a.look && a.look.pose })), pieces: P.map((p, id) => {
         const v = V[id], [, h] = FLAT.size(p.k, placed(id));
-        return { id, k: p.k, done: placed(id), by: q(id).by, face: p.face, f: v.f, ready: ready(id), parked: parked(id), at: { x: Math.round(v.x), y: Math.round(v.y - h * v.k / 2) }, to: { x: p.x, y: p.y - CARRY } };
+        return { id, k: p.k, done: placed(id), by: q(id).by, heavy: heavy(id), hands: hands(id), lifted: lifted(id), face: p.face, f: v.f, ready: ready(id), parked: parked(id), at: { x: Math.round(v.x), y: Math.round(v.y - h * v.k / 2) }, to: { x: p.x, y: p.y - CARRY } };
       }) }),
       sync(n) {
         live = n;
@@ -6549,8 +7009,16 @@
         if (n.no && n.no.n !== s.seenNo) { s.seenNo = n.no.n; if (n.no.who === who) refused(n.no.id, n.no.why); }   // the room said no to this phone: why
         n.pieces.forEach((r, id) => {
           const v = V[id];
+          if (r.done && mine(id)) s.hold = null;                                         // the partner put in what we carried together
           if (r.done) { if (!v.placed) { if (r.f !== v.f) { v.f = r.f; v.at.flip = s.t; } v.placed = true; landed(id, r.who || mate()); } v.pend = 0; v.park = false; return; }   // turned and in at once (the waiting bed): seen turning
-          if (r.by && r.by !== who && (mine(id) || v.pend)) refused(id, 'taken');      // both went for it at once: the other was first
+          const hs = [r.by, r.with].filter(Boolean);
+          if (hs.length && !hs.includes(who) && (mine(id) || v.pend) && !heavy(id)) refused(id, 'taken');      // both went for it at once: the other was first
+          if (mine(id) && heavy(id)) {                                                  // carried together: the other let go, and down it went
+            if (hs.includes(who)) { s.hold.ok = true; if (hs.length > 1 && !s.hold.two) { s.hold.two = true; if (r.by === who) { say('Hej rup! Neste to spolu.'); beep(523, 659); } } }
+            else if (s.hold.ok) { s.hold = null; if (!r.rest) { v.back = true; v.at.wob = s.t; beep(330, 262); say(`${heroName(mate())} to pustil${mate() === 'kel' ? 'a' : ''}.`); } }   // (or stood it at its place)
+          }
+          if (waiting(id) && s.waitSaid !== id) { s.waitSaid = id; pulse(id); say(`${heroName(mate())} drží ${FLATNAME[P[id].k] || 'to'}. Chyť to z druhé strany!`); }
+          if (!waiting(id) && s.waitSaid === id) s.waitSaid = null;
           if (r.by !== who && !mine(id) && !v.pend) {                                    // what nobody here holds, the room knows best
             v.park = !!r.rest;
             if (r.f !== v.f) { v.f = r.f; v.at.flip = s.t; }
@@ -6584,11 +7052,13 @@
         const v = V[id];
         if (placed(id)) { v.at.thud = s.t; acts('pat', { id, side: Math.sign(my.x - P[id].x) || 1 }); return beep(784, 988); }   // in already: it bobs
         if (s.t < 0) { v.at.shake = s.t; beep(180); acts('huh', { tx: Math.round(v.x) }); return say('Ještě chvilku…'); }
-        if (theirs(id)) { v.at.shake = s.t; beep(180); acts('tug', { id, side: Math.sign(v.x - their.x) || 1 }); return say(`To nese ${heroName(q(id).by)}.`); }
-        s.hold = { id, finger, fx: x, fy: y, sx: x, sy: y, ox: v.x - x, oy: v.y - y, at: s.t, moved: false, parked: parked(id), still: s.t, lx: x, ly: y };
+        if (theirs(id) && !waiting(id)) { v.at.shake = s.t; beep(180); acts('tug', { id, side: Math.sign(v.x - their.x) || 1 }); return say(`To nese ${heroName(q(id).by)}.`); }
+        const join = waiting(id);
+        s.hold = { id, finger, fx: x, fy: y, sx: x, sy: y, ox: v.x - x, oy: v.y - y, at: s.t, moved: false, parked: parked(id), still: s.t, lx: x, ly: y, ok: false };
+        if (heavy(id)) say(join ? 'Hej rup! Neste to spolu.' : `Je to těžké. ${heroName(mate())}, chyť to z druhé strany!`);
         v.at.grab = s.t; v.back = false; s.quiet = 0; beep(523, 698);
         Net.send({ type: 'ev', e: 'grab', id }); s.keepAt = s.t;
-        act(my, 'grab', { id, side: s.hold.parked && P[id].k === 'bed' ? -v.f : Math.sign(my.x - v.x) || 1, then: ready(id) ? undefined : P[id].after });   // the hero dashes to it and grips it (the waiting bed: at its foot)
+        act(my, 'grab', { id, side: s.hold.parked && P[id].k === 'bed' ? -v.f : join ? -(their.side || 1) : Math.sign(my.x - v.x) || 1, then: ready(id) ? undefined : P[id].after });   // the hero dashes to it and grips it (the waiting bed: at its foot)
         if (!ready(id)) { pulse(P[id].after); say(`Nejdřív ${NAME[P[P[id].after].k] || 'to druhé'}!`); if (mateHere()) Net.send({ type: 'fx', k: 'act', a: 'point', id: P[id].after }); }   // the rug first: its place lights up
       },
       move(x, y, dx, finger) {
@@ -6602,6 +7072,7 @@
         const id = h.id, v = V[id], p = P[id];
         if (s.over) return;
         if (live.paused) { v.back = true; return; }                                                                    // let go during a pause: it just goes back
+        if (heavy(id) && !lifted(id) && !(tapped && !h.moved)) { letGo(id, h.parked && !fits(id, v.f)); return; }      // one end of a heavy one, let go: it never came up
         if (tapped && !h.moved) {                                                                                      // a tap: turned round, where it was
           v.f = -v.f; v.at.flip = s.t; if (p.face && fits(id, v.f)) beep(698, 880, 1175); else beep(698, 523);     // turned the way its place wants: a happy note
           if (h.parked && fits(id, v.f) && ready(id)) return putIn(id);                                                // now it fits: in it goes
@@ -6611,7 +7082,7 @@
         if (close(h)) {
           if (!ready(id)) { letGo(id, false); return refused(id, 'order'); }
           if (!fits(id, v.f)) { letGo(id, true); v.at.wob = s.t; beep(330, 440); acts('park', { id, side: my.side }); return say('Klepnutím otočíš.'); }   // waits at its place for a tap
-          return putIn(id, aim(h, 1));
+          return putIn(id, joint(h, 1));
         }
         letGo(id, false); beep(330, 262); pulse(id); acts('shrug', { id });                                            // not here: back to the heap, and its place blinks
       },
@@ -6622,23 +7093,26 @@
         for (let id = 0; id < N; id++) {
           const v = V[id], p = P[id], held = mine(id), other = theirs(id);
           let tx, ty, tk, rate;
-          if (held) { const a = aim(s.hold); tx = a.x; ty = a.y; tk = p.size; rate = 30; }                         // follows the finger, hopping up above it
+          if ((held || other) && heavy(id) && !lifted(id)) {                                                          // one end held: it strains, and stays
+            const hm = home(id); tx = hm.x; ty = hm.y - 1; tk = hm.k; rate = 14; if (s.t - v.at.shake > 0.9) v.at.shake = s.t;
+          }
+          else if (held) { const a = joint(s.hold); tx = a.x; ty = a.y; tk = p.size; rate = heavy(id) ? 14 : 30; }    // follows the finger (or the two fingers), hopping up above it
           else if (other) { const m = s.mate && s.mate.id === id ? s.mate : null, hm = home(id); tx = m ? m.x : hm.x; ty = m ? m.y : hm.y - 4; tk = m ? p.size : hm.k; rate = 14; }
           else { const hm = home(id); tx = hm.x; ty = hm.y; tk = hm.k; rate = placed(id) ? 30 : 11; }
           v.x += (tx - v.x) * (1 - Math.exp(-dt * rate)); v.y += (ty - v.y) * (1 - Math.exp(-dt * rate)); v.k += (tk - v.k) * (1 - Math.exp(-dt * 12));
           if (v.back && Math.hypot(tx - v.x, ty - v.y) < 1) { v.back = false; v.at.wob = s.t; }                       // landed back in the heap: a wobble
-          v.lift += ((held || other ? 1 : 0) - v.lift) * (1 - Math.exp(-dt * 16));
+          v.lift += ((held || other ? (lifted(id) ? 1 : 0.3) : 0) - v.lift) * (1 - Math.exp(-dt * 16));
           if (v.placed && v.pend && s.t - v.pend > 4 && !q(id).done) refused(id, 'far');                               // no answer from the room: try again
         }
         // Held still for long (a finger resting), or with two kept from the other for long: after a tremble it goes home
         // with a soft sound (not a mistake), its place blinks and the hand shows the way, so nobody blocks the other.
-        if (s.hold && !s.over && (s.t - s.hold.still > STILL || (mateHere() && s.t - s.hold.at > LONG))) {
+        if (s.hold && !s.over && (s.t - s.hold.still > still(s.hold) || (mateHere() && s.t - s.hold.at > LONG))) {
           const id = s.hold.id; s.hold = null; letGo(id, false); pulse(id); s.prefer = { id, at: s.t }; s.quiet = 99; beep(392, 523); acts('shrug', { id });   // the hero shrugs and goes back with it
         }
         if (s.hold && !s.over) {                                                                                       // still holding it: the room hears so now and then
           if (s.t - s.keepAt > 1.2) { s.keepAt = s.t; Net.send({ type: 'ev', e: 'grab', id: s.hold.id }); }
-          const v = V[s.hold.id], at = `${Math.round(v.x)},${Math.round(v.y)},${v.f}`;
-          if (mateHere() && at !== s.sent && Net.now() - s.sentAt > 70) { s.sent = at; s.sentAt = Net.now(); Net.send({ type: 'fx', k: 'move', id: s.hold.id, x: Math.round(v.x), y: Math.round(v.y), f: v.f }); }
+          const v = V[s.hold.id], src = heavy(s.hold.id) ? aim(s.hold) : v, at = `${Math.round(src.x)},${Math.round(src.y)},${v.f}`;   // carried together: where my finger would take it
+          if (mateHere() && at !== s.sent && Net.now() - s.sentAt > 70) { s.sent = at; s.sentAt = Net.now(); Net.send({ type: 'fx', k: 'move', id: s.hold.id, x: Math.round(src.x), y: Math.round(src.y), f: v.f }); }
         }
         if (!s.over && s.t > 0) {
           const left = live.seconds - s.t;
@@ -6672,7 +7146,7 @@
           if (placed(id) || parked(id) || s.over) continue;
           const goal = id === hold ? (ready(id) ? (near && fits(id, hv.f) ? 'near' : 'aim') : 'later') : null;   // green: let go and it is in
           const blocker = hold >= 0 && !ready(hold) && P[hold].after === id;
-          ghost(id, goal || (blocker || id === pulsing || (showHint && id === tip) ? 'aim' : theirs(id) ? 'mate' : ready(id) ? 'wait' : 'later'), id === hold && near);   // no arrow once it is there
+          ghost(id, goal || (blocker || id === pulsing || waiting(id) || (showHint && id === tip) ? 'aim' : theirs(id) ? 'mate' : ready(id) ? 'wait' : 'later'), id === hold && near);   // no arrow once it is there
         }
         // left standing at their place the wrong way round: they wait for a tap
         for (let id = 0; id < N; id++) if (parked(id)) { piece(id); if (!s.over) turnBadge(P[id].x + 8, P[id].y - P[id].size * FLAT.size(P[id].k, true)[1]); }

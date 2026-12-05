@@ -128,25 +128,34 @@ window.WORLD = {
         // speed, every]; items [kind, x, height]. Heights are above the pavement, in game pixels. Flyers swoop 12 up and
         // down, and fly 60 above whatever is under them: they only catch someone who jumps into them.
         { id: 'praha-street', name: 'Ulice', at: [52, 250], label: 'right', bg: 'praha-street', scroll: true, play: 'platform', music: 'street', code: 'HOLUB', thing: { id: 'vizitka', path: [2040, 4] },
+          // More up than along: an awning, scaffolding up to a builders' fence (the only way over it), a tram shelter's
+          // roof, balconies. And two places for the two of them together: the garages (too high to jump: one climbs onto
+          // the other's head and jumps up, then holds a hand down to pull the other up) and a house wall too high even
+          // for that, with a ladder lying in the street to carry to it together. The comb lies on the garages, the hair
+          // clip on top of the house.
           platform: { length: 2640, goal: 2552, gate: 'salon',
-            // parked cars 24 high, a bench seat 13, a waste container 28, a brick wall 26 (the pictures in tools/sprites.py, P17)
-            blocks: [[170, 40, 13, 'bench'], [330, 30, 28, 'bin'], [460, 50, 24, 'car1'], [610, 60, 24, 'car2'],
-              [780, 48, 26, 'wall'], [900, 40, 13, 'bench'], [1010, 30, 28, 'bin'], [1120, 60, 24, 'car2'], [1250, 50, 24, 'car1'],
-              [1420, 48, 26, 'wall'], [1530, 40, 13, 'bench'], [1650, 30, 28, 'bin'], [1680, 48, 26, 'wall'], [1820, 50, 24, 'car1'], [1960, 60, 24, 'car2'],
-              [2120, 40, 13, 'bench'], [2230, 30, 28, 'bin'], [2350, 50, 24, 'car1'], [2470, 48, 26, 'wall']],
-            foes: [['pigeon', 90, 150, 0, 14], ['pigeon', 230, 310, 0, 18], ['puddle', 400], ['pigeon', 528, 600, 0, 18],
-              ['pigeon', 466, 504, 24, 12], ['flyer', 680, 760, 60, 22], ['pigeon', 850, 894, 0, 20], ['puddle', 962], ['pigeon', 1066, 1112, 0, 22],
-              ['flyer', 1150, 1260, 84, 26], ['pigeon', 1322, 1400, 0, 24],
-              ['puddle', 1512], ['pigeon', 1592, 1640, 0, 24], ['pigeon', 1596, 1646, 0, 30], ['flyer', 1700, 1820, 86, 28], ['pigeon', 1826, 1864, 24, 14],
-              ['puddle', 1922], ['flyer', 1960, 2100, 84, 30], ['pigeon', 2052, 2110, 0, 26],
-              ['pigeon', 2176, 2226, 0, 28], ['puddle', 2312], ['flyer', 2250, 2400, 88, 34], ['pigeon', 2416, 2462, 0, 28], ['pigeon', 2532, 2550, 0, 20], ['flyer', 2430, 2540, 86, 36]],
-            items: [['coin', 178, 30], ['coin', 190, 30], ['coin', 202, 30], ['coin', 345, 46], ['coin', 470, 40], ['coin', 485, 40], ['coin', 500, 40],
-              ['coin', 625, 40], ['coin', 640, 40], ['coin', 655, 40], ['coin', 700, 10], ['coin', 720, 10], ['comb', 804, 34], ['coin', 910, 30], ['coin', 922, 30],
-              ['coin', 934, 30], ['coin', 1025, 46], ['coin', 1135, 40], ['coin', 1150, 40], ['coin', 1165, 40], ['coin', 1262, 40], ['coin', 1277, 40],
-              ['coin', 1444, 44], ['heart', 1550, 32], ['coin', 1665, 46], ['clip', 1704, 34], ['coin', 1830, 40], ['coin', 1845, 40], ['coin', 1860, 40],
-              ['coin', 1975, 40], ['coin', 1990, 40], ['coin', 2005, 40], ['coin', 2130, 30], ['coin', 2145, 30], ['heart', 2245, 46], ['coin', 2360, 40],
-              ['coin', 2375, 40], ['coin', 2494, 44], ['coin', 2515, 10], ['coin', 2535, 10]] },
-          talk: [['', 'Venku na chodníku leží hřeben a kousek dál sponka do vlasů. Stopa vede ulicí!'], ['', 'Šipkami jdeš, Skok skáče, Hoď hází. Na holuby skoč, nebo je traf!']] },
+            blocks: [[170, 40, 13, 'bench'], [330, 30, 28, 'bin'], [470, 50, 24, 'car1'], [700, 18, 74, 'fence'],
+              [880, 30, 28, 'bin'], [1010, 60, 24, 'car2'], [1160, 104, 88, 'garage'],
+              [1330, 40, 13, 'bench'], [1456, 50, 24, 'car1'], [1560, 48, 26, 'wall'], [1820, 70, 112, 'house'],
+              [1960, 40, 13, 'bench'], [2080, 60, 24, 'car2'], [2200, 30, 28, 'bin'], [2330, 50, 24, 'car1'], [2470, 48, 26, 'wall']],
+            ledges: [[244, 44, 46, 'awning'], [560, 56, 26, 'plank'], [612, 56, 50, 'plank'], [664, 40, 74, 'plank'], [900, 46, 50, 'roof'],
+              [1380, 32, 44, 'balcony'], [1420, 32, 70, 'balcony'], [1990, 40, 48, 'awning'], [2140, 40, 52, 'awning'], [2256, 40, 70, 'balcony']],
+            heavy: [['ladder', 1680, 1790, 'ramp']],
+            foes: [['pigeon', 90, 150, 0, 14], ['pigeon', 230, 310, 0, 18], ['puddle', 400], ['pigeon', 476, 514, 24, 12],
+              ['flyer', 760, 860, 44, 24], ['pigeon', 940, 1000, 0, 20], ['flyer', 1040, 1130, 84, 24],
+              ['pigeon', 1300, 1440, 0, 22], ['flyer', 1520, 1600, 90, 26], ['pigeon', 1606, 1636, 0, 16],
+              ['flyer', 2050, 2120, 84, 28], ['pigeon', 2010, 2070, 0, 24], ['puddle', 2160], ['pigeon', 2240, 2320, 0, 26],
+              ['flyer', 2330, 2440, 92, 30], ['pigeon', 2416, 2462, 0, 28], ['pigeon', 2520, 2550, 0, 20]],
+            items: [['coin', 178, 30], ['coin', 190, 30], ['coin', 202, 30], ['coin', 256, 56], ['coin', 266, 56], ['coin', 276, 56], ['coin', 345, 46],
+              ['coin', 480, 40], ['coin', 495, 40], ['coin', 510, 40], ['coin', 578, 36], ['coin', 592, 36], ['coin', 630, 60], ['coin', 645, 60],
+              ['heart', 680, 86], ['coin', 709, 86], ['coin', 912, 60], ['coin', 924, 60], ['coin', 936, 60], ['coin', 1025, 40], ['coin', 1040, 40], ['coin', 1055, 40],
+              ['coin', 1180, 98], ['coin', 1195, 98], ['coin', 1210, 98], ['comb', 1236, 100], ['coin', 1252, 98],
+              ['coin', 1345, 30], ['coin', 1395, 54], ['coin', 1436, 80], ['coin', 1468, 40], ['coin', 1483, 40], ['coin', 1584, 44],
+              ['coin', 1836, 122], ['clip', 1856, 124], ['coin', 1876, 122], ['heart', 1975, 30],
+              ['coin', 2002, 58], ['coin', 2016, 58], ['coin', 2095, 40], ['coin', 2110, 40], ['coin', 2152, 62], ['coin', 2166, 62], ['coin', 2215, 46],
+              ['coin', 2270, 80], ['coin', 2282, 80], ['coin', 2345, 40], ['coin', 2360, 40], ['coin', 2494, 44], ['coin', 2515, 10], ['coin', 2535, 10]] },
+          talk: [['', 'Venku na chodníku leží hřeben a kousek dál sponka do vlasů. Stopa vede ulicí!'], ['', 'Šipkami jdeš, Skok skáče, Hoď hází. Na holuby skoč, nebo je traf!'],
+            ['', ['Kam je moc vysoko, tam si pomozte: jeden vyleze druhému na hlavu a nahoře podá ruku.', 'Kam je moc vysoko, tam najdeš bednu. A kde nestačí ani ta, přines žebřík.']]] },
       ],
       done: [['', 'Stopa končí před kadeřnictvím. Najdete ho na mapě.']],
     },
@@ -184,21 +193,27 @@ window.WORLD = {
         // Up the hill to the stadium, on foot: stone stairs with cones rolling down them, crows overhead, and the drumstick.
         { id: 'strahov-hill', name: 'Do kopce', at: [40, 196], label: 'right', bg: 'strahov-hill', scroll: true, play: 'platform', music: 'street', code: 'SISKA', thing: { id: 'propustka', path: [2140, 4] }, pickup: 'drumstick',
           platform: { length: 2640, goal: 2552, gate: 'stadium',
-            // terraces of stone (any size), a boulder 22 high and a pile of logs 22, standing on whatever is under them (P18)
+            // Terraces of stone (any size), boulders, piles of logs (P18), branches to jump up onto. Two places for the two of
+            // them together: a brook too wide to jump, with a log lying by it to carry and lay across, and a rock face too
+            // high to jump (one on the other's head, then a hand down; alone, a crate) with notes on top.
             blocks: [[260, 380, 8, 'stones'], [300, 340, 16, 'stones'], [340, 300, 24, 'stones'], [470, 30, 46, 'boulder'],
               [760, 40, 22, 'logs'], [860, 360, 8, 'stones'], [900, 320, 16, 'stones'], [940, 280, 24, 'stones'], [980, 240, 32, 'stones'], [1080, 40, 54, 'logs'],
-              [1340, 40, 13, 'bench'], [1460, 30, 22, 'boulder'], [1580, 300, 8, 'stones'], [1620, 260, 16, 'stones'], [1660, 220, 24, 'stones'], [1760, 30, 46, 'boulder'],
+              [1500, 30, 22, 'boulder'], [1640, 110, 92, 'cliff'], [1750, 56, 60, 'stones'], [1806, 50, 30, 'stones'],
               [2040, 40, 22, 'logs'], [2200, 40, 13, 'bench'], [2330, 30, 22, 'boulder'], [2440, 40, 22, 'logs']],
-            foes: [['crow', 110, 250, 60, 24], ['cone', 240, 636, 0, 40, 4.4], ['crow', 520, 660, 84, 26], ['pigeon', 680, 750, 0, 20],
-              ['crow', 700, 860, 60, 28], ['cone', 840, 1216, 0, 44, 3.8], ['crow', 1000, 1150, 92, 30], ['pigeon', 1240, 1330, 0, 22],
-              ['crow', 1360, 1520, 60, 30], ['cone', 1560, 1876, 0, 46, 3.4], ['crow', 1680, 1860, 84, 32], ['pigeon', 1900, 2030, 0, 26],
-              ['crow', 1960, 2120, 60, 32], ['cone', 2100, 2490, 0, 48, 3.2], ['crow', 2240, 2400, 60, 34], ['pigeon', 2370, 2430, 0, 28], ['crow', 2400, 2540, 60, 36]],
-            items: [['note', 150, 14], ['note', 170, 14], ['note', 370, 40], ['note', 390, 40], ['note', 410, 40], ['pickup', 485, 62], ['note', 560, 40],
-              ['note', 580, 40], ['note', 700, 12], ['note', 720, 12], ['note', 780, 36], ['note', 1000, 48], ['note', 1020, 48], ['note', 1040, 48],
-              ['note', 1100, 68], ['note', 1150, 48], ['heart', 1290, 14], ['note', 1355, 28], ['note', 1370, 28], ['note', 1475, 36], ['note', 1690, 40],
-              ['note', 1710, 40], ['note', 1775, 60], ['note', 1830, 40], ['note', 1950, 12], ['note', 1970, 12], ['heart', 2060, 36], ['note', 2215, 28],
-              ['note', 2345, 36], ['note', 2460, 36], ['note', 2500, 12]] },
-          talk: [['', 'Z kopce nad městem někdo volá o pomoc.'], ['', 'Nahoru se musí pěšky. Pozor na šišky a vrány!'], ['', 'Když najdeš paličku, chvíli smeteš všechno v cestě.']] },
+            ledges: [[150, 40, 44, 'branch'], [600, 36, 58, 'branchl'], [1130, 40, 84, 'branch'], [1960, 36, 40, 'branch'], [2090, 36, 64, 'branchl'], [2260, 40, 48, 'branch']],
+            streams: [[1370, 1434]],
+            heavy: [['log', 1290, 1340, 'bridge']],
+            foes: [['crow', 200, 330, 60, 24], ['cone', 240, 636, 0, 40, 4.4], ['crow', 660, 744, 44, 24],
+              ['crow', 700, 860, 60, 28], ['cone', 840, 1216, 0, 44, 3.8], ['crow', 940, 1040, 92, 30], ['pigeon', 1440, 1490, 0, 22],
+              ['crow', 1380, 1520, 64, 30], ['cone', 1870, 2030, 0, 46, 3.4], ['crow', 1874, 1942, 44, 22], ['crow', 1770, 1880, 132, 32], ['pigeon', 1900, 2030, 0, 26],
+              ['crow', 2145, 2200, 60, 32], ['cone', 2100, 2490, 0, 48, 3.2], ['crow', 2320, 2400, 60, 34], ['pigeon', 2370, 2430, 0, 28], ['crow', 2400, 2540, 60, 36]],
+            items: [['note', 158, 56], ['note', 172, 56], ['note', 370, 40], ['note', 390, 40], ['note', 410, 40], ['pickup', 485, 62], ['note', 560, 40],
+              ['note', 580, 40], ['note', 610, 70], ['note', 626, 70], ['note', 700, 12], ['note', 720, 12], ['note', 780, 36], ['note', 1000, 48], ['note', 1020, 48], ['note', 1040, 48],
+              ['note', 1100, 68], ['note', 1140, 96], ['note', 1156, 96], ['note', 1190, 44], ['heart', 1250, 14], ['note', 1390, 16], ['note', 1412, 16], ['note', 1515, 34],
+              ['note', 1670, 104], ['note', 1700, 104], ['note', 1730, 104], ['note', 1778, 72], ['note', 1830, 42], ['note', 1966, 52], ['note', 1982, 52],
+              ['heart', 2060, 36], ['note', 2100, 76], ['note', 2116, 76], ['note', 2215, 28], ['note', 2270, 60], ['note', 2345, 36], ['note', 2460, 36], ['note', 2500, 12]] },
+          talk: [['', 'Z kopce nad městem někdo volá o pomoc.'], ['', 'Nahoru se musí pěšky. Pozor na šišky a vrány!'], ['', 'Když najdeš paličku, chvíli smeteš všechno v cestě.'],
+            ['', ['Přes potok postavte most z klády. Je těžká, neste ji spolu, každý za jeden konec.', 'Přes potok postav most z klády. Je těžká, ale uneseš ji.']]] },
         { id: 'strahov-gate', name: 'Brána stadionu', at: [62, 149], label: 'below', bg: 'strahov-gate', play: 'shoot', code: 'BRANA', thing: { id: 'klicek', at: [126, 176] },
           shoot: { need: 16, every: 1.3, fast: 0.85, stay: 3.2, sway: 3, gold: [96, 132], target: 'zámek',   // padlocks on the gates under the stands, the stair railing and the rail above
             spots: [[52, 186], [70, 186], [88, 186], [106, 186], [124, 186], [140, 186], [164, 160], [180, 150], [120, 150], [96, 152]] },
@@ -288,20 +303,25 @@ window.WORLD = {
             waves: { from: 228, first: 22, every: [14, 13, 12, 11, 10, 10, 9], warn: [3.6, 2.8] },
             blocks: [[176, 14, 14, 'castle2'], [262, 34, 26, 'castle'], [430, 14, 14, 'castle2'], [520, 26, 21, 'rocks'], [700, 20, 17, 'esky'],
               [850, 34, 26, 'castle'], [1000, 14, 14, 'castle2'], [1180, 14, 14, 'castle2'], [1290, 20, 17, 'esky'], [1310, 20, 37, 'chair'],
-              [1450, 50, 19, 'boat'], [1690, 26, 21, 'rocks'], [1840, 14, 14, 'castle2'], [1960, 34, 26, 'castle'], [2120, 20, 17, 'esky'],
+              [1450, 50, 19, 'boat'], [1650, 26, 21, 'rocks'], [1760, 70, 84, 'bigrock'], [1880, 14, 14, 'castle2'], [1960, 34, 26, 'castle'],
               [2270, 26, 21, 'rocks'], [2420, 14, 14, 'castle2'],
               [2530, 26, 21, 'rocks'], [2556, 30, 21, 'rocks'], [2556, 30, 42, 'rocks'], [2586, 34, 21, 'rocks'], [2586, 34, 42, 'rocks'], [2620, 26, 21, 'rocks']],
             springs: [[1600, 34, 38]],
-            foes: [['crab', 326, 400, 0, 12], ['jelly', 632], ['crab', 750, 820, 0, 16, 4], ['jelly', 1100], ['crab', 1210, 1270, 0, 18, 3.5],
-              ['crab', 1530, 1580, 0, 20, 3], ['jelly', 1804], ['crab', 2020, 2090, 0, 22, 3], ['jelly', 2225],
+            // Two places for the two of them: a big rock too high to jump (one on the other's head, a hand down; alone, a
+            // crate), with a piece of the message on top, and a channel of sea across the sand, with driftwood to lay over it.
+            ledges: [[1336, 44, 62, 'deck']],
+            streams: [[2160, 2224, 'channel']],
+            heavy: [['log', 2075, 2130, 'bridge']],
+            foes: [['flyer', 900, 980, 44, 24], ['crab', 326, 400, 0, 12], ['jelly', 632], ['crab', 750, 820, 0, 16, 4], ['jelly', 1100], ['crab', 1210, 1270, 0, 18, 3.5],
+              ['crab', 1530, 1580, 0, 20, 3], ['jelly', 1716], ['crab', 1898, 1952, 0, 22, 3], ['jelly', 2262],
               ['crab', 2320, 2390, 0, 22, 2.6], ['crab', 2450, 2510, 0, 20]],
             items: [['shell', 64, 8], ['shell', 78, 8], ['shell', 92, 8], ['scrap', 124, 2], ['scrap', 183, 16], ['shell', 212, 8], ['shell', 226, 8],
               ['shell', 267, 34], ['shell', 279, 24], ['shell', 291, 34], ['shell', 340, 8], ['shell', 360, 8], ['shell', 437, 24], ['scrap', 480, 2],
               ['shell', 533, 29], ['shell', 620, 18], ['shell', 632, 28], ['shell', 644, 18], ['shell', 710, 25], ['shell', 867, 24],
               ['scrap', 940, 2, [902, 990]], ['shell', 1007, 22], ['shell', 1088, 18], ['shell', 1100, 28], ['shell', 1112, 18], ['heart', 1187, 34],
-              ['shell', 1300, 25], ['scrap', 1320, 39], ['shell', 1370, 8], ['shell', 1390, 8], ['shell', 1410, 8], ['scrap', 1475, 21],
-              ['shell', 1617, 70], ['shell', 1617, 86], ['heart', 1617, 104], ['shell', 1703, 29], ['shell', 1792, 18], ['shell', 1804, 28], ['shell', 1816, 18],
-              ['shell', 1847, 22], ['scrap', 1900, 2, [1862, 1950]], ['shell', 1977, 24], ['shell', 2130, 25], ['shell', 2213, 18], ['shell', 2225, 28],
+              ['shell', 1300, 25], ['scrap', 1320, 39], ['shell', 1350, 74], ['shell', 1366, 74], ['shell', 1390, 8], ['shell', 1410, 8], ['shell', 1475, 31],
+              ['shell', 1617, 70], ['shell', 1617, 86], ['heart', 1617, 104], ['shell', 1663, 29], ['shell', 1780, 96], ['scrap', 1795, 86], ['shell', 1810, 96],
+              ['shell', 1887, 22], ['scrap', 1910, 2, [1872, 1950]], ['shell', 1977, 24], ['shell', 2090, 8], ['shell', 2213, 18], ['shell', 2225, 28],
               ['shell', 2237, 18], ['shell', 2283, 29], ['heart', 2355, 34], ['scrap', 2427, 16], ['shell', 2543, 29], ['shell', 2571, 50]] },
           // The saga opens like a short film: the voyage, his photograph, and today's two travellers seen from behind.
           talk: [['', 'Po válce utekl praděda Václav z Československa. Na lodi s uprchlíky plul přes celý oceán až do Austrálie.', null, 'ship'],
@@ -309,7 +329,8 @@ window.WORLD = {
             ['', 'Na fotce je i jeho malý pejsek Filip. Bydlel s pradědou v jeho posledních letech.', null, 'photo'],
             ['', 'A nějaký čas tu žil i váš druhý praděda, Georges.', null, 'photo'],
             ['', 'Dnes se po stopách pradědy Václava vydali dva cestovatelé. Chtěli vidět místa, kde kdysi žil.', null, 'travellers'],
-            ['', 'Na pláži Bondi vyplavilo moře láhev se vzkazem. Papír je roztrhaný a vítr rozfoukal kousky po celé pláži.'], ['hero', 'Posbíráme je! A až přijde vlna, vylezeme nahoru.']] },
+            ['', 'Na pláži Bondi vyplavilo moře láhev se vzkazem. Papír je roztrhaný a vítr rozfoukal kousky po celé pláži.'], ['hero', 'Posbíráme je! A až přijde vlna, vylezeme nahoru.'],
+            ['', ['Kousek vzkazu je na velkém kameni. Tam vylezete jen spolu: jeden druhému na hlavu, nahoře podá ruku.', 'Kousek vzkazu je na velkém kameni. Vylez tam po bedně.']]] },
         // Byron Bay: the bulge of the east coast north of Sydney, the easternmost point of the mainland
         { id: 'australia-sea', name: 'Na vlně', at: [167, 106], label: 'below', bg: 'australia-sea', scroll: true, play: 'run', code: 'SURF', thing: { id: 'dalekohled', at: [150, 150] }, ground: 200, tile: 'repeat', pickup: 'boomerang',
           // `speed`: how fast the sea goes by at the start and at the end, in pixels a second; `heart`: when a heart floats by, to
@@ -334,7 +355,7 @@ window.WORLD = {
           rescue: { hits: 4, lives: [4, 3], swing: [0.5, 0.95], lunge: [8, 11], pull: 36, seconds: 24, drain: 3, land: { x: 92, y: 140, w: 18 }, green: [0.18, 0.44], jetty: 206 },
           talk: [['', 'Támhle někdo mává! Na skále uprostřed moře, a kolem krouží žralok.'], ['hero', 'Hodíme jim záchranné kruhy!']] },
         // After the rescue: Sami is an architect, and his house in Sydney is waiting to be built.
-        { id: 'australia-sydney', name: 'Sydney', at: [98, 228], label: 'left', bg: 'australia-sydney', play: 'tower', code: 'JERAB', thing: { id: 'seznam', at: [16, 134] }, cast: ['sami', 'zofia'],
+        { id: 'australia-sydney', name: 'Sydney', at: [98, 228], label: 'left', bg: 'australia-sydney', play: 'tower', music: 'crane', code: 'JERAB', thing: { id: 'seznam', at: [16, 134] }, cast: ['sami', 'zofia'],
           // 14 storeys on the lobby (two: 16), the last one the crown; the higher, the harder (room.js: course.sway, course.slack).
           // `stack`: where the storeys wait on the ground, to be picked up one by one (clear of the picture's edge);
           // `check`: every so many storeys a flag, where a lost game goes on from.
@@ -362,14 +383,20 @@ window.WORLD = {
               [2080, 24, 23, 'bin'],
               [2200, 34, 18, 'box'], [2234, 30, 23, 'tv'], [2232, 34, 41, 'box'], [2266, 30, 23, 'tv'], [2266, 30, 46, 'tv'], [2296, 30, 23, 'tv'], [2296, 30, 46, 'tv'],
               [2326, 30, 23, 'tv'], [2326, 30, 46, 'tv'], [2356, 30, 23, 'tv']],
-            foes: [['ibis', 250, 330, 0, 10], ['ibis', 600, 670, 0, 14], ['magpie', 680, 900, 116, 20, 7], ['ibis', 920, 990, 0, 18], ['ibis', 1022, 1022, 23, 0],
-              ['magpie', 1080, 1270, 112, 22, 6], ['ibis', 1215, 1270, 0, 20], ['ibis', 1500, 1580, 0, 22], ['ibis', 1630, 1658, 23, 10],
-              ['magpie', 1540, 1730, 120, 24, 5], ['ibis', 1900, 1990, 0, 24], ['ibis', 1960, 2040, 0, 28], ['magpie', 1880, 2100, 112, 26, 4.5],
-              ['ibis', 2272, 2290, 46, 8], ['magpie', 2230, 2420, 130, 26, 4], ['ibis', 2410, 2470, 0, 22]],   // the last ibis keeps clear of the door, which pushes back whoever comes too soon
-            items: [['armchair', 170, 0], ['table', 524, 18], ['lamp', 769, 41], ['chair', 880, 0], ['heart', 1107, 34], ['sofa', 1180, 0],
-              ['rugroll', 1398, 0], ['shelf', 1789, 41], ['plant', 1712, 0], ['heart', 2092, 38], ['bed', 2326, 46]] },
+            // Awnings and balconies of the terrace houses to jump up onto; the sofa and the bed are heavy: lifted by both ends
+            // together (alone, slowly, over the head) and carried to the ute, which drives on to wait by the next one.
+            ledges: [[840, 36, 30, 'awning'], [880, 44, 60, 'balcony'], [1500, 40, 44, 'awning'], [1540, 40, 72, 'balcony']],
+            heavy: [['sofa', 1180, 1260, 'ute'], ['bed', 2430, 2490, 'ute']],
+            foes: [['flyer', 100, 220, 44, 24], ['ibis', 250, 330, 0, 10], ['ibis', 600, 670, 0, 14], ['magpie', 680, 900, 116, 20, 7], ['ibis', 920, 990, 0, 18], ['ibis', 1022, 1022, 23, 0],
+              ['magpie', 960, 1120, 112, 22, 6], ['ibis', 1376, 1416, 0, 12], ['ibis', 1590, 1610, 0, 22], ['ibis', 1630, 1658, 23, 10],
+              ['magpie', 1560, 1730, 120, 24, 5], ['ibis', 1900, 1990, 0, 24], ['flyer', 1990, 2060, 44, 24], ['flyer', 2120, 2184, 44, 22], ['magpie', 1880, 2100, 112, 26, 4.5],
+              ['ibis', 2272, 2290, 46, 8], ['magpie', 2200, 2310, 130, 26, 4]],   // none by the door, which pushes back whoever comes too soon, or by the heavy pieces
+            items: [['armchair', 170, 0], ['table', 524, 18], ['lamp', 769, 41], ['chair', 902, 60], ['heart', 1107, 34], ['sofa', 1180, 0],
+              ['rugroll', 1398, 0], ['heart', 1560, 84], ['shelf', 1789, 41], ['plant', 1712, 0], ['heart', 2092, 38], ['heart', 2311, 58], ['bed', 2430, 0]] },
           talk: [['sami', 'Dům stojí, jenže náš nový byt je úplně prázdný.'], ['zofia', 'V Sydney lidi dávají nábytek, který už nechtějí, ven na chodník. Kdo chce, ten si ho vezme!'],
-            ['sami', 'Seznam máte nahoře. Najděte všechno, co na něm je.'], ['', 'Pozor na ibisy a straky!']] },
+            ['sami', 'Seznam máte nahoře. Najděte všechno, co na něm je.'],
+            ['zofia', ['Gauč a postel jsou těžké. Ty unesete jen spolu, každý za jeden konec. Naložte je na auto!', 'Gauč a postel jsou těžké. Uneseš je, ale pomalu. Naložíme je na auto!']],
+            ['', 'Pozor na ibisy a straky!']] },
         // Moving in before night: the flat seen like a dollhouse, two rooms; drag every piece to its place (play 'flat').
         // A place is [piece, x, y, size, facing, after]: where the piece's feet stand on the picture (the bedroom floor is
         // y 98-136, the living room's 229-282; the heap lies along the bottom, so nothing stands below 256 there), how big
@@ -377,11 +404,12 @@ window.WORLD = {
         // turned round, 0 either way; shown by its silhouette) and which piece must be down first. The rug ('rugroll',
         // rolled up in the heap) lies flat; the sofa and the coffee table stand on it. Two get a fifth more time.
         { id: 'sydney-flat', name: 'Byt', at: [80, 240], label: 'below', bg: 'sydney-flat', play: 'flat', code: 'BYT', cast: ['sami', 'zofia'], ground: 274,
-          flat: { seconds: 120,
+          flat: { seconds: 120, heavy: ['bed', 'sofa', 'shelf'],   // with two, these are carried together, one end each
             places: [['bed', 50, 114, 0.62, 1], ['shelf', 104, 100, 0.55, 0], ['chair', 153, 124, 0.42, 0],
               ['rugroll', 98, 251, 0.62, 0], ['sofa', 98, 239, 0.45, 0, 'rugroll'], ['table', 98, 252, 0.4, 0, 'rugroll'],
               ['lamp', 62, 236, 0.42, 0], ['armchair', 141, 247, 0.42, 0], ['plant', 25, 254, 0.36, -1]] },
-          talk: [['zofia', 'Všechno máme! Teď to rychle nastěhovat, než se setmí.'], ['', 'Táhni věci na svá místa. Klepnutím je otočíš.']] },
+          talk: [['zofia', 'Všechno máme! Teď to rychle nastěhovat, než se setmí.'], ['', 'Táhni věci na svá místa. Klepnutím je otočíš.'],
+            ['', ['Postel, gauč a knihovna jsou těžké. Chyťte je oba, každý z jedné strany, a neste spolu.', 'Postel, gauč a knihovna jsou těžké, ale ty je zvládneš.']]] },
       ],
       done: [['sami', 'Díky! Dům stojí a byt je zařízený. Sám bych to nikdy nezvládl.'], ['zofia', 'Juchůů! Zachránili jste nás, postavili mrakodrap a ještě nás nastěhovali!']],
     },
