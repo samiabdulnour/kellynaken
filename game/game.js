@@ -9498,8 +9498,12 @@
         if (ns.every((n, k) => n <= had[k])) { beep(180); note.textContent = 'Tady už jste stejně daleko, nebo dál. Odehrané úrovně si zahrajete znovu: klepněte na ně na mapě.'; return; }
         beep(520, 660, 780); field.value = '';
         Net.send({ type: 'load', places: progressFor(ns) });
-        const k = STORIES.findIndex((b, j) => ns[j] < storyScenes(b).length);             // the first story with something still to play
-        note.textContent = `Načteno! ${k >= 0 ? `Pokračujete: ${storyScenes(STORIES[k])[ns[k]].name}.` : 'Všechno je hotové.'}`;
+        // the first story with something still to play that is open now (Ostrov before Christmas is not, but is said)
+        const left = (j) => ns[j] < storyScenes(STORIES[j]).length;
+        const shut = (b) => !INSPECT && storyPlaces(b).every((p) => { const at = Room.opensOf(WORLD, p); return at && !(Net.now() >= at); });
+        const k = STORIES.findIndex((b, j) => left(j) && !shut(b)), wait = STORIES.find((b, j) => left(j) && shut(b));
+        const o = wait && ((p) => (p.opens ? p : WORLD.regions[p.region]))(storyPlaces(wait)[0]);   // a place on its own day, or its region
+        note.textContent = `Načteno! ${k >= 0 ? `Pokračujete: ${storyScenes(STORIES[k])[ns[k]].name}.` : `Všechno je hotové.${o ? ` ${o.name} se otevře ${o.xmas ? 'na Boží hod ráno' : 'už brzy'}.` : ''}`}`;
         setTimeout(show, 600);
       });
       box.querySelector('[data-new]').addEventListener('click', () => {
