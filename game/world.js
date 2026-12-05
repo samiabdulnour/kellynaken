@@ -468,7 +468,7 @@ window.WORLD = {
           talk: [['', 'Z Klínovce vede sjezdovka dolů k Ostrovu.'], ['', ['Někdo tam dole na vás čeká!', 'Někdo tam dole na tebe čeká!']],
             ['hero', ['Na lyže! Sjedeme to až dolů.', 'Na lyže! Sjedu to až dolů.']],
             ['', 'Kámen, sněhuláka i stromek přeskoč. Pod vránou zůstaň dole.'],
-            ['', ['Když ti dojdou srdíčka, svezeš se s tím druhým.', 'Pozor na srdíčka! Když dojdou, jedeš znovu.']]] },
+            ['', ['Když někomu dojdou srdíčka, svezete se spolu.', 'Pozor na srdíčka! Když dojdou, jedeš znovu.']]] },
         { id: 'babi-sklep', name: 'Sklep', at: [54, 176], label: 'left', bg: 'ostrov-sklep', play: 'stub', code: 'SKLEP', thing: { id: 'kucharka', win: true },
           talk: [['', 'Ze sklepa se ozývá: „Haló! Je tu někdo?"'], ['', 'Sklep je plný věcí až ke stropu. Musíte je uklidit!']] },
       ],
