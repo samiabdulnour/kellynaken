@@ -166,7 +166,7 @@ window.WORLD = {
       rizeksalat: { name: 'Řízek se salátem', parts: ['rizek', 'salat'] },                    // serve only: two parts on one plate
       // prababi Maruška's chlebíčky (vaclav-kuchyne, learn only): toppings laid on a slice of veka in order (`lay`)
       sunkovy: { name: 'Šunkový chlebíček', parts: ['sunkovy'], learn: { with: ['veka', 'salat', 'sunka'], not: ['jahody', 'cokolada'], do: ['board', 'crumb'], dips: ['salat', 'sunka', 'okurka'], lay: true,
-        tip: { board: 'Nakrájej veku našikmo na plátky! Klepej rychle na prkénko.' }, fact: 'Chlebíčky prý vymyslel pan Paukert v Praze před víc než sto lety.' } },
+        tip: { board: 'Nakrájej veku našikmo na plátky! Klepej rychle na prkénko.' }, fact: 'Chlebíčky prý vymysleli v jedné pražské lahůdkárně před víc než sto lety.' } },
       vajickovy: { name: 'Vajíčkový chlebíček', parts: ['vajickovy'], learn: { with: ['vejce', 'majoneza', 'pazitka'], not: ['banan', 'kakao'], do: ['pot', 'bowl', 'crumb'], dips: ['pomazanka', 'vejce', 'pazitka'], lay: true,
         tip: { pot: 'Vajíčka do hrnce! Vytáhni je, až bude ručička v zeleném.', bowl: 'Rozmačkej vajíčka s majonézou! Kruž prstem po míse dokola.' }, burnt: 'Vajíčka se převařila! Příště je vytáhni dřív.',
         fact: 'Vajíčka se vaří natvrdo asi deset minut. Pak se oloupou a rozmačkají.' } },
