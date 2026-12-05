@@ -20,6 +20,7 @@
 // `ground` is how far down the picture feet stand, when it is not the usual 232 (the sea, the jetty).
 // A scrolling picture is repeated with every other copy mirrored; `tile: 'repeat'` repeats it as it is.
 //   run     a side-scrolling dash on surfboards, a little faster all the time: jump the fins, stay down under the parrots
+//           `skin: 'ski'`: the same run on skis down a snowy slope (Klínovec): `art` per kind (rock, snowman, spruce, high), `say` its own words
 //   drums   the concert: the band plays a song (`song`), its notes fall down three lanes: tap each as it reaches the line
 //           and it sounds. Alan plays the drums; with two, Kendrick plays the guitar on the left two lanes and Kellyn
 //           the bass on the right one; alone, your own instrument on all three, and the other's part plays itself
@@ -454,8 +455,18 @@ window.WORLD = {
       saves: [{ id: 'monika', name: 'Babi Monika' }],
       look: { sky: '#BFD8EE', far: '#E8F0F8', far2: '#9DB6CF', ground: '#EEF3F9', line: '#B9C9DB' },
       scenes: [
-        { id: 'babi-klinovec', name: 'Klínovec', at: [120, 68], label: 'right', bg: 'klinovec-slope', play: 'stub', code: 'LYZE', thing: { id: 'klicsklep', win: true },
-          talk: [['', 'Z Klínovce vede sjezdovka dolů k Ostrovu.'], ['', 'Někdo tam dole na vás čeká. Rychle na lyže!']] },
+        // The surf on skis (game.js: SLOPE): the piste falls to the right; rocks, snowmen and little spruces to jump, a crow
+        // to stay down under. The far picture (S23) goes by slowly, once across. The key hangs in a spruce of the near forest.
+        // `say`: its own words; `art`: [sheet, pose] per kind, from the 'slope' sheet (P33; drawn in code until it comes).
+        { id: 'babi-klinovec', name: 'Klínovec', at: [120, 68], label: 'right', bg: 'klinovec-slope', scroll: true, play: 'run', code: 'LYZE', thing: { id: 'klicsklep', at: [160, 158] }, ground: 196,
+          run: { seconds: 45, speed: [66, 100], heart: 0.6, low: 'kámen', high: 'vrána', skin: 'ski',
+            art: { rock: ['slope', 'rock'], snowman: ['slope', 'snowman'], spruce: ['slope', 'spruce2'], high: ['slope', 'crow'] },
+            say: { fin: { rock: 'Skoč přes kámen!', snowman: 'Skoč přes sněhuláka!', spruce: 'Skoč přes stromek!' }, high: 'Vrána! Zůstaň dole.',
+              back: 'Zase na lyžích!', last: 'Poslední skoky!', best: 'Mistr sjezdu!', oops: 'Bác!', won: ['Jste dole. Ostrov je kousek!', 'Jsi dole. Ostrov je kousek!'] } },
+          talk: [['', 'Z Klínovce vede sjezdovka dolů k Ostrovu.'], ['', ['Někdo tam dole na vás čeká!', 'Někdo tam dole na tebe čeká!']],
+            ['hero', ['Na lyže! Sjedeme to až dolů.', 'Na lyže! Sjedu to až dolů.']],
+            ['', 'Kámen, sněhuláka i stromek přeskoč. Pod vránou zůstaň dole.'],
+            ['', ['Když ti dojdou srdíčka, svezeš se s tím druhým.', 'Pozor na srdíčka! Když dojdou, jedeš znovu.']]] },
         { id: 'babi-sklep', name: 'Sklep', at: [54, 176], label: 'left', bg: 'ostrov-sklep', play: 'stub', code: 'SKLEP', thing: { id: 'kucharka', win: true },
           talk: [['', 'Ze sklepa se ozývá: „Haló! Je tu někdo?"'], ['', 'Sklep je plný věcí až ke stropu. Musíte je uklidit!']] },
       ],
