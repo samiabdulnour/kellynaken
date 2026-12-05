@@ -5848,6 +5848,7 @@
           const set = done && done % len === 0 ? done / len - 1 : Math.floor(done / len), on = done - set * len;
           for (let i = 0; i < set; i++) kSlice(L.dips, len, TX + 30 + i * 6, TY - 8 - i * 4, 1);       // with two: the slice already made, put aside on the counter
           kSlice(L.dips, on, TX, TY - 14, 2, rect, on ? Math.round((1 - u) * 5) : 0);                    // the slice on the counter, the last topping coming down onto it
+          if (!end && s.t - s.idleAt > 2) bits(HAND, all[next].x - 4, all[next].y + 6 + Math.round(Math.abs(Math.sin(s.t * 5)) * 3), '#FFF8E7');   // nobody tapping here: a finger under the next saucer
         } else if (k === 'crumb') {                                                  // the bowls in a row, the next one lit; the piece gets its coat
           const all = dips(), next = nextDip();
           all.forEach((d, i) => {
