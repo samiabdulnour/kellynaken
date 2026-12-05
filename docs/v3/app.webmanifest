@@ -1,0 +1,34 @@
+{
+  "name": "Kellyn a Ken · zkušební verze",
+  "short_name": "K a K zkouška",
+  "id": "./",
+  "lang": "cs",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "orientation": "portrait",
+  "background_color": "#2B1F1A",
+  "theme_color": "#2B1F1A",
+  "icons": [
+    {
+      "src": "assets/icons/icon-192.png?v=7465a16421",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icons/icon-512.png?v=7465a16421",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icons/icon-512-maskable.png?v=7465a16421",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
