@@ -119,7 +119,8 @@ window.WORLD = {
   // dipped in, in order (crumb), `fact` one true line about it. `lay`: a chlebíček, whose crumb step is laying its
   // `dips` on a slice of veka, one after another (the same rule; the phone draws and says it so). `tip`: a step's own
   // words, by station, instead of the usual ones (so a dish with a tip uses that station once). `burnt`: its own words
-  // when the cooking is taken out late.
+  // when the cooking is taken out late. `cook`: what goes into the pot, pan or oven, by station, when it is not `with[0]`
+  // (drawn inside it instead of the finished dish).
   cookbook: {
     food: {
       cizrna: { name: 'cizrna', look: ['#E2C27A', 'pile'] }, tahini: { name: 'sezamová pasta', look: ['#C99A5B', 'jar'] },
@@ -158,10 +159,13 @@ window.WORLD = {
     dishes: {
       hummus: { name: 'Hummus', parts: ['hummus'], learn: { with: ['cizrna', 'tahini', 'citron'], not: ['jahody', 'cokolada'], do: ['pound'], fact: 'Hummus je kaše z cizrny a sezamové pasty. Nabírá se chlebem.' } },
       tabule: { name: 'Tabule', parts: ['tabule'], learn: { with: ['petrzel', 'rajce', 'bulgur'], not: ['banan', 'cukr'], do: ['board', 'bowl'], fact: 'Tabule je salát a nejvíc je v něm petrželky. Krájí se hodně najemno.' } },
-      fattus: { name: 'Fattúš', parts: ['fattus'], learn: { with: ['chleb', 'okurka', 'rajce'], not: ['cokolada', 'kakao'], do: ['board', 'oven'], fact: 'Fattúš je salát a křupou v něm kousky opečeného chleba.' } },
+      fattus: { name: 'Fattúš', parts: ['fattus'], learn: { with: ['chleb', 'okurka', 'rajce'], not: ['cokolada', 'kakao'], do: ['board', 'pan', 'bowl'], cook: { pan: 'chleb' },
+        tip: { board: 'Nakrájej placku na čtverečky! Klepej rychle na prkénko.', pan: 'Opeč kousky chleba na pánvi! Vytáhni je, až bude ručička v zeleném.',
+          bowl: 'Přidej zeleninu, citron, olej a sumák! Kruž prstem dokola.' }, burnt: 'Chleba se spálil! Příště ho vytáhni dřív.',
+        fact: 'Fattúš je salát s kousky včerejšího chleba. Opečou se na pánvi, aby křupaly.' } },
       chleb: { name: 'Libanonský chléb', parts: ['chleb'], learn: { with: ['mouka', 'voda', 'drozdi'], not: ['kecup', 'jahody'], do: ['roll', 'oven'], fact: 'Je to tenká placka. V horké troubě se nafoukne jako balón.' } },
       kibbe: { name: 'Kibbe', parts: ['kibbe'], learn: { with: ['bulgur', 'maso', 'cibule'], not: ['banan', 'cukr'], do: ['roll', 'pan'], fact: 'Kibbe jsou šišky z bulguru a mletého masa.' } },
-      ryzesmasem: { name: 'Rýže s masem', parts: ['ryze', 'maso'], learn: { with: ['ryze', 'maso', 'skorice'], not: ['jahody', 'kakao'], do: ['pan', 'pot'], fact: 'Rýže s masem voní skořicí.' } },
+      ryzesmasem: { name: 'Rýže s masem', parts: ['ryze', 'maso'], learn: { with: ['ryze', 'maso', 'skorice'], not: ['jahody', 'kakao'], do: ['pan', 'pot'], cook: { pan: 'maso', pot: 'ryze' }, fact: 'Rýže s masem voní skořicí.' } },
       ryba: { name: 'Ryba', parts: ['ryba'], learn: { with: ['ryba', 'mouka', 'citron'], not: ['cokolada', 'banan'], do: ['crumb', 'pan'], dips: ['mouka'], fact: 'Libanon leží u moře, a tak se tam jí hodně ryb.' } },
       labne: { name: 'Labne', parts: ['labne'], learn: { with: ['jogurt', 'sul', 'olej'], not: ['kakao', 'jahody'], do: ['bowl'], fact: 'Labne je jogurt, který celou noc odkapává. Je hustý jako sýr.' } },
       rizek: { name: 'Řízek', parts: ['rizek'], learn: { with: ['maso', 'vejce', 'strouhanka'], not: ['jahody', 'cukr'], do: ['pound', 'crumb', 'pan'], dips: ['mouka', 'vejce', 'strouhanka'], fact: 'Maso se naklepe a obalí v mouce, vejci a strouhance.' } },
