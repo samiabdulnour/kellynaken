@@ -355,7 +355,7 @@ window.WORLD = {
           rescue: { hits: 4, lives: [4, 3], swing: [0.5, 0.95], lunge: [8, 11], pull: 36, seconds: 24, drain: 3, land: { x: 92, y: 140, w: 18 }, green: [0.18, 0.44], jetty: 206 },
           talk: [['', 'Támhle někdo mává! Na skále uprostřed moře, a kolem krouží žralok.'], ['hero', 'Hodíme jim záchranné kruhy!']] },
         // After the rescue: Sami is an architect, and his house in Sydney is waiting to be built.
-        { id: 'australia-sydney', name: 'Sydney', at: [98, 228], label: 'left', bg: 'australia-sydney', play: 'tower', code: 'JERAB', thing: { id: 'seznam', at: [16, 134] }, cast: ['sami', 'zofia'],
+        { id: 'australia-sydney', name: 'Sydney', at: [98, 228], label: 'left', bg: 'australia-sydney', play: 'tower', music: 'crane', code: 'JERAB', thing: { id: 'seznam', at: [16, 134] }, cast: ['sami', 'zofia'],
           // 14 storeys on the lobby (two: 16), the last one the crown; the higher, the harder (room.js: course.sway, course.slack).
           // `stack`: where the storeys wait on the ground, to be picked up one by one (clear of the picture's edge);
           // `check`: every so many storeys a flag, where a lost game goes on from.
