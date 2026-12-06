@@ -36,13 +36,14 @@ const game = globalThis.Room.create({
 // event, so a page from before this ignores it.
 setInterval(() => { for (const w of WHO) if (seats[w]) seats[w].res.write('event: ping\ndata: 1\n\n'); }, 10000);
 setInterval(() => game.tick(), 250);                 // games that run on their own between messages (the salon)
-// In a walk (or the flat) a phone that drops out for a moment, in a tunnel or a lift, keeps its seat for 15 s: the
-// other waits for it (the walk says so) rather than the walk ending for both. Only while it is being played: at its
-// story or its end card, and everywhere else, 4 s, as always.
+// In a walk (or the flat, or a learn kitchen) a phone that drops out for a moment, in a tunnel or a lift or asleep,
+// keeps its seat for 15 s: the other waits for it rather than the level ending for both (a walk says so). Only while
+// it is being played: at its story or its end card, and everywhere else, 4 s, as always. A learn kitchen dropped all
+// the same goes on later from the dish it was on.
 function inWalk() {
   const sn = game.state.scene, w = game.state.where; if (!sn || sn.phase !== 'play' || !w || w.screen !== 'scene') return false;
   const p = globalThis.WORLD.places.find((q) => q.id === w.place), sc = p && p.scenes[sn.index];
-  return !!sc && (sc.play === 'platform' || sc.play === 'flat');
+  return !!sc && (sc.play === 'platform' || sc.play === 'flat' || (sc.play === 'kitchen' && sc.kitchen.mode === 'learn'));
 }
 function sit(req, res, who, id, save) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', ...CORS });

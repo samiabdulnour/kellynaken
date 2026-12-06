@@ -6101,10 +6101,18 @@
   function KitchenLearn(sc, place, sn) {
     const cfg = sc.kitchen, who = me(), teacher = (sc.cast || [])[0];
     const TOP = 198, SHELF = 66, TX = 84, TY = TOP, FEET = 226;          // the counter's top edge, the shelf's, the tool in the middle, where they stand behind the counter
-    let live = sn;
+    // The room keeps a dish's work as phases of steps (`m`, and how the last came out, `res`); this screen still shows
+    // one step at a time: the step being worked as stage 'step' or 'cook', with its count, dips and cook bar, and how
+    // the cooking came out (`cooked`).
+    const flat = (n) => {
+      const st = n.stage === 'work' && n.m && n.m[0], r = n.res, bar = r && (r.how === 'ok' || r.how === 'late') && r.i === undefined;
+      return { ...n, stage: st ? (st.rule === 'bar' ? 'cook' : 'step') : n.stage, n: st ? st.n : 0, need: st ? st.need : 0, dips: st ? st.dips : 0, cookAt: st ? st.cookAt : 0,
+        cooked: bar ? { ok: r.how === 'ok', late: !!r.auto, who: r.auto ? undefined : r.who, n: r.n } : null };
+    };
+    let live = flat(sn);
     const dish = () => BOOK.dishes[cfg.dishes[live.dish]], learn = () => dish().learn, kind = () => learn().do[live.step];
     const s = { t: 0, over: false, card: null, cardDish: -1, tipTill: 0, fly: [], bits: [], taps: [], press: { ken: -9, kel: -9 }, joy: -9, said: '', angle: 0, lastA: null, roll: null, soft: 0, softTaps: 0,
-      seenNo: sn.no ? sn.no.n : 0, seenGot: sn.got ? sn.got.n : 0, seenCooked: sn.cooked ? sn.cooked.n : 0, by: { ...sn.by }, combo: sn.combo, key: '', idleAt: 0, shake: { food: null, at: -9 }, dipAt: -9, outAt: -9, early: -9, turnsTaught: false, spoon: 0, pin: 0, okSent: 0, myDip: null, laidAt: [] };
+      seenNo: sn.no ? sn.no.n : 0, seenGot: sn.got ? sn.got.n : 0, seenCooked: live.cooked ? live.cooked.n : 0, by: { ...sn.by }, combo: sn.combo, key: '', idleAt: 0, shake: { food: null, at: -9 }, dipAt: -9, outAt: -9, early: -9, turnsTaught: false, spoon: 0, pin: 0, okSent: 0, myDip: null, laidAt: [] };
     const view = stage(`<span class="dots">${cfg.dishes.map(() => '<i></i>').join('')}</span><span class="count"></span>`, '');
     view.tip.classList.add('up', 'klearn');
     const say = (text, secs) => { if (s.said === text && !secs) return; s.said = text; view.tip.innerHTML = (teacher && K.sprites[teacher] ? face(teacher, 3, 1.5) : '') + esc(text); s.tipTill = secs ? s.t + secs : 0; };
@@ -6175,7 +6183,7 @@
         card: !!s.card, waiting: !!(s.card && s.card.querySelector('button').disabled), shelf: live.stage === 'pick' ? shelf().map((q) => ({ food: q.food, x: q.x, y: q.y, mine: q.mine, ok: learn().with.includes(q.food), in: live.in.includes(q.food) })) : [],
         dips: dips(), next: nextDip(), open: live.open || null, tool: { x: TX, y: TY - 14 }, made: live.made.length, wrong: live.wrong, burnt: live.burnt, combo: live.combo, tip: view.tip.textContent }),
       sync(n) {
-        const was = live; live = n;
+        n = flat(n); const was = live; live = n;
         if (n.no && n.no.n !== s.seenNo) {
           s.seenNo = n.no.n;
           if (n.no.who === who && n.no.why === 'wrong') { beep(180); s.shake = { food: n.no.food, at: s.t }; say(`${kCap(BOOK.food[n.no.food].name)} sem nepatří.`, 2.4); }
