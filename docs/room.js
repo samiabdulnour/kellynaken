@@ -14,7 +14,9 @@
 //                       or a piece of the message a seagull lets fall), beat (an enemy), got (a coin, a clue, a piece on the list or of the message),
 //                       revive (a partner out of their bubble), place (a piece of furniture put in), wave (the first wave on the beach), steal (a seagull's),
 //                       light (the cellar's switch pressed: its light is on again for a while),
-//                       coffee {id} (a cup for an official from the building office, Pergola)
+//                       coffee {id} (a cup for an official from the building office, Pergola),
+//                       gate {i, ok} (a slalom gate ridden through, or missed), ko {i} (a thing or a row of birds knocked out:
+//                       by the boomerang, or in the slalom by a snowball thrown by the one riding along)
 //   fx {...}            something only to show on the other device (a jump, a shot, a drum tap)
 //   cont / retry        after a scene is won / lost              home             back to the map after a rescue
 //   back                up one level: from a level to its map, from a region's map to the map around it
@@ -65,6 +67,161 @@
       }
       for (let k = 0; k < FINALE; k++) obs.push({ at: last + k, high: !!cfg.high && k % 2 === 1, finale: true });   // jump, stay, jump, stay, jump
       return { obs, pickAt, heartAt, finale: last };
+    },
+    // The slalom (`run.mode: 'slalom'`, game.js Slalom): the run seen from above, steered side to side through gates.
+    // One list of rows, sorted by `at` (when a row reaches the riders' line) and numbered by `i`:
+    //   gate  {x, w, c}       two poles (two buoys) to ride between; c 'a' or 'b', the two colours taking turns
+    //   pair  {x, xs, w}      two doors side by side (Kellyn's pink on the left, Kendrick's blue on the right); any door counts
+    //   gold  {x, w}          Kendrick's extra gate, out to the side: on his phone only, it changes no stars
+    //   thing {kind, x, hw, tall, move, inside}   to steer round (hw: its half width); a low one may be jumped, a tall
+    //                         one never. `inside`: on the straight line between two gates (else just outside a gate,
+    //                         where it only catches one who swings too wide). A fin slides to and fro (`move`).
+    //   jump  {kind}          across the whole width (a trunk, a wave): Skok over it
+    //   duck  {kind, n}       a row of n birds at head height: ▼ under them
+    //   heart {x}, pick {x}   on the line, to ride into; half {show}   the halfway banner (looks only; drawn at `show`)
+    // The gates: four to learn on, the main part (ever closer, ever further out), a quick finale. Between two gates
+    // (from the fourth on) one thing at most: first the pick-up, the heart and the gold gates; then each new kind once,
+    // on its own (a tree outside a gate, a row of birds, a row to jump, a low thing on the line); then a mix. A
+    // six-year-old (80 px/s sideways after 0.4 s to react) can reach every gate from the one before. The room keeps
+    // the rows (never in the state it sends round); both phones make exactly the same from the seed.
+    slalom(seed, sc) {
+      const R = sc.run, C = R.slalom, r = rng(seed), T = R.seconds, MID = 96, [E0, E1] = C.edge;
+      const ms = (v) => Math.round(v * 1000) / 1000, prog = (at) => clamp(at / T, 0, 1), any = (list) => list[Math.floor(r() * list.length)];
+      const width = (at) => Math.round(C.gate[0] + (C.gate[1] - C.gate[0]) * prog(at));
+      const HW = { spruce: 9, rock: 8, snowman: 7, reef: 10, fin: 6 }, TALL = C.things.tall, LOW = C.things.low;
+      // INSIDE: the shortest gap with a thing on the line in its middle (0.75 s from both gates); ROW: the shortest with a
+      // row across it (0.67 s from both); AWAY: an outside thing comes this long after its gate, and CLEAR: at least this
+      // far beyond the gate's outer pole; LEAST: the fewest things in a run, MOST: the most rows of each kind
+      const LEARN = [[3.0, 12], [4.8, 16], [6.6, 20], [8.4, 24]], FIN = 6, FGAP = 1.2, FSWING = 34, DOOR = 30;
+      const INSIDE = 1.5, ROW = 1.35, AWAY = 0.4, CLEAR = 4, LEAST = 8, MOST = { jump: 5, duck: 6 };
+      const finFrom = T - 1.5 - (FIN - 1) * FGAP;
+      // 1. the gates
+      const gates = []; let side = 1;
+      for (const [at, a] of LEARN) { gates.push({ at, x: MID + side * a, learn: true }); side = -side; }
+      for (let at = 10.4; at <= finFrom - FGAP + 1e-9;) {                              // the finale starts at least 1.2 s after the last main gate
+        const u = (at - 10.4) / (finFrom - 10.4);
+        gates.push({ at: ms(at), x: Math.round(MID + side * (C.swing[0] + (C.swing[1] - C.swing[0]) * u + r() * 8 - 4)) }); side = -side;
+        at += C.gap[0] + (C.gap[1] - C.gap[0]) * u + r() * 0.15;
+      }
+      for (let k = 0; k < FIN; k++) { gates.push({ at: ms(finFrom + k * FGAP), x: MID + side * FSWING, fin: true }); side = -side; }
+      gates.forEach((g, k) => { g.k = 'gate'; g.w = width(g.at); g.c = k % 2 ? 'b' : 'a'; });
+      // 2. three pair gates: the main-part gate nearest each time (never a learning or finale gate, never two side by side)
+      const nextToPair = (k) => (gates[k - 1] && gates[k - 1].k === 'pair') || (gates[k + 1] && gates[k + 1].k === 'pair');
+      for (const p of C.pairs) {
+        let best = -1;
+        gates.forEach((q, k) => { if (!q.learn && !q.fin && q.k === 'gate' && !nextToPair(k) && (best < 0 || Math.abs(q.at - p * T) < Math.abs(gates[best].at - p * T))) best = k; });
+        if (best >= 0) Object.assign(gates[best], { k: 'pair', x: MID, xs: [MID - DOOR, MID + DOOR] });
+      }
+      // 3. on the piste, and each gate within reach of the one before (a pair: from and to each of its doors)
+      for (const g of gates) if (g.k === 'gate') g.x = Math.round(clamp(g.x, E0 + g.w / 2 + 10, E1 - g.w / 2 - 10));
+      const doors = (g) => (g.k === 'pair' ? g.xs : [g.x]);
+      for (let k = 1; k < gates.length; k++) {
+        const a = gates[k - 1], b = gates[k], can = 80 * (b.at - a.at - 0.4);
+        if (b.k === 'pair') continue;                                                 // its doors stay where they are
+        for (const xa of doors(a)) {
+          const over = Math.abs(b.x - xa) - (a.w + b.w) / 2 + 12 - can;
+          if (over > 0) b.x = Math.round(b.x + Math.sign(xa - b.x) * Math.ceil(over));
+        }
+      }
+      // 4. what lies between two gates. gaps[j] runs from gate a to gate b; the finale's own gaps come last.
+      const gaps = [];
+      for (let k = 3; k < gates.length - 1; k++) { const a = gates[k], b = gates[k + 1]; gaps.push({ a, b, gap: b.at - a.at, mid: (a.at + b.at) / 2, fin: !!a.fin, use: null, calm: false }); }
+      const line = (G, f) => G.a.x + (G.b.x - G.a.x) * f;                            // the straight line between the two gate centres
+      const rows = [], put = (G, o) => { rows.push(o); G.use = o.k; G.row = o; return o; };
+      const thing = (kind, at, x, on) => {
+        const o = { k: 'thing', kind, at: ms(at), x: Math.round(clamp(x, E0 + HW[kind] + 2, E1 - HW[kind] - 2)), hw: HW[kind], tall: TALL.includes(kind) };
+        if (on) o.inside = true;
+        if (kind === 'fin') o.move = { a: 8 + Math.round(10 * prog(at)), p: 2.6 };      // it sits at x itself at its own `at`
+        return o;
+      };
+      // inside: low, on the line in the middle of a long gap: jumped, or passed before or after it. outside: 0.4 s
+      // after gate a, beyond its outer pole, clear of a rider going straight through any part of the gate.
+      const inside = (G, kind) => (G.gap >= INSIDE - 1e-9 ? thing(kind, G.mid, line(G, 0.5), true) : null);
+      const outside = (G, kind) => {
+        const a = G.a, out = Math.sign(a.x - MID) || 1, o = thing(kind, a.at + AWAY, a.x + out * (a.w / 2 + 14 + (HW[kind] - 6)));
+        return a.k !== 'pair' && Math.abs(o.x - a.x) >= a.w / 2 + o.hw + CLEAR ? o : null;   // no room out there: a gate far out by the edge
+      };
+      const row = (k, G, n) => (k === 'duck' ? { k, kind: C.rows.duck, at: ms(G.mid), n: n || (C.rows.duck === 'crow' ? 4 + (r() < 0.5 ? 1 : 0) : 4) } : { k, kind: C.rows.jump, at: ms(G.mid) });
+      const free = (G) => G && !G.fin && !G.use, quiet = (G) => !G || (G.use !== 'jump' && G.use !== 'duck' && !(G.row && G.row.inside));
+      const first = (at) => { const j = gaps.findIndex((G) => at < G.b.at); return j < 0 ? gaps.length : j; };
+      const claim = (at, ok) => { for (let j = first(at); j < gaps.length; j++) if (free(gaps[j]) && !gaps[j].calm && ok(gaps[j], j)) return j; return -1; };
+      // the specials take a gap's place: the pick-up (to jump into), the heart, the gold gates (never next to a pair gate)
+      let pickJ = -1;
+      if (sc.pickup) { pickJ = claim(0.3 * T, () => true); if (pickJ >= 0) put(gaps[pickJ], { k: 'pick', at: ms(gaps[pickJ].mid), x: Math.round(line(gaps[pickJ], 0.5)) }); }
+      if (R.heart) { const j = claim(R.heart * T, () => true); if (j >= 0) put(gaps[j], { k: 'heart', at: ms(gaps[j].mid), x: Math.round(line(gaps[j], 0.5)) }); }
+      for (const p of C.gold) {
+        const j = claim(p * T, (G) => G.a.k !== 'pair' && G.b.k !== 'pair'); if (j < 0) continue;
+        const G = gaps[j], out = Math.sign(G.a.x - MID) || 1;
+        put(G, { k: 'gold', at: ms(G.mid), x: Math.round(clamp(line(G, 0.5) + out * 34, E0 + 18, E1 - 18)), w: 28 });
+      }
+      // each new kind once, in this order: a tree outside a gate (after the fourth), the first row of birds (after 12 s)
+      // and the first row to jump (after 15 s), each on its own: no row just before it, and nothing to do in the gap
+      // after it (`calm`: an outside thing at most, which a rider on the line never meets); then the first low thing on
+      // the line (after 18 s, in a gap of 1.5 s). Before its first, no kind comes in the mix.
+      const known = { tall: 0, duck: Infinity, jump: Infinity, low: Infinity };      // from when on each kind may come (seconds)
+      const isRow = (H) => !!H && (H.use === 'jump' || H.use === 'duck'), count = (k) => rows.filter((o) => o.k === k).length;
+      const alone = (j) => { if (!gaps[j + 1].use) gaps[j + 1].calm = true; };
+      const intro = (after, j0, ok) => claim(after, (G, j) => j > j0 && G.mid > after && !isRow(gaps[j - 1]) && gaps[j + 1] && !gaps[j + 1].fin && quiet(gaps[j + 1]) && ok(G));
+      const tree = outside(gaps[0], any(TALL)); if (tree) put(gaps[0], tree);          // a tree just outside the fourth gate
+      const duckJ = intro(12, 0, (G) => G.gap >= ROW - 1e-9);
+      if (duckJ >= 0) { put(gaps[duckJ], row('duck', gaps[duckJ])); alone(duckJ); known.duck = gaps[duckJ].mid; }
+      const jumpJ = intro(15, Math.max(0, duckJ), (G) => G.gap >= ROW - 1e-9);
+      if (jumpJ >= 0) { put(gaps[jumpJ], row('jump', gaps[jumpJ])); alone(jumpJ); known.jump = gaps[jumpJ].mid; }
+      const lowJ = claim(18, (G, j) => j > jumpJ && G.mid > 18 && G.gap >= INSIDE - 1e-9);
+      if (lowJ >= 0) { put(gaps[lowJ], inside(gaps[lowJ], any(LOW))); known.low = gaps[lowJ].mid; }
+      // the surf: after the boomerang is caught, the next two gaps open to it hold a fin to throw it at
+      if (pickJ >= 0) {
+        for (let j = pickJ + 1, n = 0; j < gaps.length && n < 2; j++) {
+          const G = gaps[j]; if (!free(G) || G.calm || G.mid < known.low) continue;
+          const o = G.a.k === 'pair' || G.gap >= INSIDE - 1e-9 ? inside(G, any(LOW)) : outside(G, any(LOW));
+          if (o) { put(G, o); n++; }
+        }
+      }
+      // the finale: a row to jump in its second gap, a row of birds in its fourth, nothing else
+      const fins = gaps.filter((G) => G.fin);
+      if (fins[1]) put(fins[1], row('jump', fins[1]));
+      if (fins[3]) put(fins[3], row('duck', fins[3], C.rows.duck === 'crow' ? 5 : 4));
+      // Then a mix: a thing 45%, a row to jump 20%, a row of birds 15%, nothing 20%. A row needs a gap of 1.35 s and
+      // never comes next to another row (else a thing 60%, or nothing). A thing for gap G (low ones only once one has
+      // come on the line): on the line 30% of the time before 0.4 T, 50% after, if the gap is 1.5 s; else outside (tall
+      // or low, half and half; another kind if that one has no room, the smallest first); else on the line after all.
+      // After a pair gate (the two come out of their doors far apart) only a thing on the line, or nothing.
+      const place = (G, low) => {
+        const lows = low ? LOW : [], onLine = () => (lows.length && !G.calm ? inside(G, any(lows)) : null);
+        if (G.a.k === 'pair') return onLine();
+        if (lows.length && !G.calm && G.gap >= INSIDE - 1e-9 && r() < (G.mid < 0.4 * T ? 0.3 : 0.5)) return onLine();
+        const want = r() < 0.5 || !lows.length ? any(TALL) : any(lows), rest = [...TALL, ...lows].filter((k) => k !== want).sort((p, q) => HW[p] - HW[q]);
+        for (const k of [want, ...rest]) { const o = outside(G, k); if (o) return o; }
+        return onLine();
+      };
+      gaps.forEach((G, j) => {
+        if (!free(G) || j === 0) return;
+        const p = r(); let want = p < 0.45 ? 'thing' : p < 0.65 ? 'jump' : p < 0.8 ? 'duck' : null;
+        const rowOk = (k) => !G.calm && known[k] < G.mid && G.gap >= ROW - 1e-9 && !isRow(gaps[j - 1]) && !isRow(gaps[j + 1]) && count(k) < MOST[k];
+        if ((want === 'jump' || want === 'duck') && !rowOk(want)) want = r() < 0.6 ? 'thing' : null;
+        if (want === 'thing') { const o = place(G, known.low < G.mid); if (o) put(G, o); }
+        else if (want) { put(G, row(want, G)); G.mixed = true; }
+      });
+      // never fewer than LEAST things: a gap that drew nothing gets one, from the end of the run backwards; if that is
+      // still too few (a short run, its gates far out), a row of the mix gives its gap up to one
+      for (const swap of [false, true]) for (let j = gaps.length - 1; j > 0 && count('thing') < LEAST; j--) {
+        const G = gaps[j]; if (swap ? !G.mixed : !free(G)) continue;
+        const o = place(G, known.low < G.mid); if (!o) continue;
+        if (swap) { rows.splice(rows.indexOf(G.row), 1); G.mixed = false; }
+        put(G, o);
+      }
+      // the halfway banner: what counts is T/2 (a lost run past it starts again there); its flags are drawn there too
+      // (`show`), or a little later, at the first moment (in steps of 0.05 s, 3 s at most) clear of a row to jump or duck
+      // under by 0.6 s (the flags would look like one more thing to duck under), of a gate by 0.38 s, and of a thing or
+      // something to ride into by 0.2-0.25 s (they would be lost in each other)
+      const ROOM = { jump: 0.6, duck: 0.6, gold: 0.38, thing: 0.2, heart: 0.25, pick: 0.25 };
+      const busy = (at) => rows.some((o) => Math.abs(o.at - at) < ROOM[o.k]) || gates.some((g) => Math.abs(g.at - at) < 0.38);
+      let show = T / 2;
+      while (busy(show) && show < T / 2 + 3) show = ms(show + 0.05);
+      if (busy(show)) show = T / 2;
+      rows.push(...gates, { k: 'half', at: T / 2, show });
+      rows.sort((p, q) => p.at - q.at); rows.forEach((o, i) => { o.i = i; });
+      return { rows, T, gates: gates.length, finale: finFrom };
     },
     // A walk along a street (or up a hill): what stands in the way, who walks and flies about, and what lies there
     // to collect. Laid out by hand in world.js, so the level gets harder towards its end; nothing here is random.
@@ -427,6 +584,15 @@
     const places = world.places, GAMES = ['run', 'platform', 'drums', 'shoot', 'echo', 'find', 'salon', 'memory', 'rescue', 'tower', 'flat', 'kitchen'];
     GAMES.push('paint');                                                              // Malování (see paintAct)
     const owner = (pad) => (pad < 2 ? 'ken' : 'kel');                                 // in the echo game each of them has two of the four drums
+    // The slalom's rows (course.slalom), made once per scene and seed and kept here, never in the state sent round.
+    // Its clock: seconds into the course (a retry from halfway starts at `from`).
+    const rowsMemo = new Map();
+    const rowsOf = (sn, sc) => {
+      const key = sn.key + ':' + sn.seed;
+      if (!rowsMemo.has(key)) { rowsMemo.set(key, course.slalom(sn.seed, sc)); while (rowsMemo.size > 2) rowsMemo.delete(rowsMemo.keys().next().value); }
+      return rowsMemo.get(key);
+    };
+    const courseClock = (sn) => (now() - sn.startAt) / 1000 + (sn.from || 0);
     const S = { online: { ken: false, kel: false }, save: fresh(0), where: { screen: 'map' }, scene: null };
     let serial = 0;
     function fresh(round) { return { places: {}, album: [], round, stars: {}, things: [], used: [] }; }   // things: found, in the bag; used: used on a lock (kept, as a collection)
@@ -503,7 +669,12 @@
       if (!GAMES.includes(sc.play)) { sn.phase = 'stub'; return; }
       Object.assign(sn, { phase: 'play', startAt: now() + 1600, fin: {}, picked: false, power: 0 });
       // hearts of one's own; out of them, a ride on the partner's board (`ride`: obstacles they have passed since)
-      if (sc.play === 'run') Object.assign(sn, { two, hp: { ken: 3, kel: 3 }, max: 3, out: {}, outAt: {}, ride: {}, passed: {}, ko: [], healed: {}, hurts: 0, outs: 0 });
+      // The slalom: the gates each has ridden through (`gok`) and missed (`gmiss`), the rows that hurt each (`hit`), the
+      // pair gates both made (`pairs`), the snowballs thrown on this ride (`balls`), where the course started (`from`:
+      // halfway after a lost run that got that far, `half`), and when the first said they were at the finish (`finAt`).
+      if (sc.play === 'run' && sc.run.mode === 'slalom') Object.assign(sn, { two, hp: { ken: 3, kel: 3 }, max: 3, out: {}, outAt: {}, ride: {}, passed: {}, ko: [], healed: {}, hurts: 0, outs: 0,
+        startAt: now() + 2600, gok: { ken: [], kel: [] }, gmiss: { ken: [], kel: [] }, hit: { ken: [], kel: [] }, pairs: [], balls: { ken: 0, kel: 0 }, from: 0, half: false, finAt: 0 });
+      else if (sc.play === 'run') Object.assign(sn, { two, hp: { ken: 3, kel: 3 }, max: 3, out: {}, outAt: {}, ride: {}, passed: {}, ko: [], healed: {}, hurts: 0, outs: 0 });
       if (sc.play === 'platform') Object.assign(sn, { two, hp: { ken: 3, kel: 3 }, max: 3, out: {}, beaten: [], got: [] });   // hearts of one's own; out of them, a bubble
       if (sc.play === 'shoot') Object.assign(sn, { lives: two ? 4 : 3, hits: 0, need: Math.round(sc.shoot.need * (two ? 1.6 : 1)), every: sc.shoot.every / (two ? 1.4 : 1), two, hit: [], missed: [], item: null, gold: null, go: null });
       if (sc.play === 'find') { const n = (two && sc.find.needTwo) || sc.find.need; Object.assign(sn, { found: [], need: n, koalas: n, two, lastFind: { ken: 0, kel: 0 } }); }   // two have more koalas to find
@@ -723,6 +894,8 @@
         return true;
       }
       if (sc.play === 'rescue' && sn.stage === 'pull' && now() > sn.pullAt + sc.rescue.seconds * 1000) { sn.phase = 'lost'; return true; }
+      // the slalom: one is at the finish and the other's phone has not said so within 1.5 s (its word was lost, or it is slow)
+      if (sc.play === 'run' && sc.run.mode === 'slalom' && sn.finAt && now() - sn.finAt > 1500 && (sn.two ? ['ken', 'kel'] : Object.keys(sn.fin)).some((w) => !sn.out[w])) { sn.phase = 'won'; return true; }
       if (sc.play === 'tower' && sc.tower.officers && !sn.endAt && copsTick(sc, sn)) return true;   // Pergola: the officials come and go by the clock
       if (sc.play === 'tower' && sn.endAt && now() >= sn.endAt) { sn.phase = sn.endPhase; return true; }   // once the last storey has landed (or fallen)
       if (sc.play === 'paint') {                                                      // enough trees, all grown, and a while with no new one: on to the cabin
@@ -974,6 +1147,11 @@
       if (sn.phase === 'stub') return 3;
       const k = sc.play, by = (bad, two) => (bad <= 0 ? 3 : bad <= two ? 2 : 1);            // bad: what went wrong; two: how much still earns two stars
       if (k === 'platform') return Math.min(by(sn.hurts || 0, sn.two ? 3 : 2), sn.outs ? 2 : 3);
+      if (k === 'run' && sc.run.mode === 'slalom') {                                  // the slalom: the share of gates made (not while riding along), and the hurts
+        const ok = sn.gok.ken.length + sn.gok.kel.length, all = ok + sn.gmiss.ken.length + sn.gmiss.kel.length, share = all ? ok / all : 1;
+        const g = share >= 0.9 ? 3 : share >= 0.7 ? 2 : 1;
+        return Math.min(g, by(sn.hurts, sn.two ? 3 : 2), sn.outs ? 2 : 3, sn.from ? 2 : 3);   // a ride, or a start from halfway: two at most
+      }
       if (k === 'run') return Math.min(by(sn.hurts, sn.two ? 3 : 2), sn.outs ? 2 : 3);           // a ride on the partner's board: two at most
       if (k === 'memory') return Math.min(by(sn.misses - Math.floor(sn.maxMiss * 0.4), Math.floor(sn.maxMiss * 0.3)), sn.before ? 2 : 3);   // after a lost go (its pairs kept) two at most
       if (k === 'find') { const u = (now() - sn.startAt) / 1000 / sc.find.seconds; return u <= 0.6 ? 3 : u <= 0.85 ? 2 : 1; }
@@ -1056,6 +1234,58 @@
       if (m.e === 'pick' && sc.pickup && !sn.picked) {                                  // one grabs it, both get it
         sn.picked = true; sn.caughtAt = now();                                         // when it was caught, the same moment for both
         if (kind === 'shoot') sn.item = sc.pickup; else sn.power = now() + 5000;
+      }
+      // The slalom: `i` is which row of the course (course.slalom), each counted once for each of them, and only once it
+      // is due (reached on the room's clock, give or take a phone's lag). Out of hearts, one rides along with the other
+      // until that one has reached three more gates, through them or not; it is lost only when nobody is left riding on
+      // their own. A pair gate both rode through gives each a heart back. Snowballs (thrown by the one riding along, three
+      // a ride) and the boomerang knock a snowman, a fin or a row of birds out, for both of them.
+      if (kind === 'run' && sc.run.mode === 'slalom') {
+        const C = rowsOf(sn, sc), team = sn.two ? ['ken', 'kel'] : [who], other = who === 'ken' ? 'kel' : 'ken', i = Number.isInteger(m.i) ? m.i : -1, row = C.rows[i];
+        const due = !!row && row.at <= courseClock(sn) + 1.5, isGate = !!row && (row.k === 'gate' || row.k === 'pair');
+        const record = (w, j, ok) => {
+          const r8 = C.rows[j]; if (!r8 || !(r8.k === 'gate' || r8.k === 'pair') || sn.gok[w].includes(j) || sn.gmiss[w].includes(j)) return false;
+          (ok ? sn.gok : sn.gmiss)[w].push(j); return true;
+        };
+        // the ride: a gate the carrier reaches (through or not) brings the one riding on them nearer to getting back
+        const credit = (w, j) => {
+          const o = w === 'ken' ? 'kel' : 'ken';
+          if (sn.two && sn.out[o] && !sn.out[w] && j > sn.outAt[o] && j > (sn.passed[w] ?? -1)) { sn.passed[w] = j; if (++sn.ride[o] >= 3) { sn.out[o] = false; sn.hp[o] = 2; } }
+        };
+        if (m.e === 'gate' && isGate && due && !sn.out[who] && record(who, i, !!m.ok)) {
+          credit(who, i);
+          if (m.ok && row.k === 'pair' && sn.two && sn.gok[other].includes(i) && !sn.pairs.includes(i)) {
+            sn.pairs.push(i); for (const w of team) if (!sn.out[w]) sn.hp[w] = Math.min(sn.max, sn.hp[w] + 1);
+          }
+        }
+        const hurts = !!row && (row.k === 'thing' || row.k === 'jump' || row.k === 'duck');
+        if (m.e === 'hurt' && hurts && due && !sn.out[who] && !sn.ko.includes(i) && !sn.hit[who].includes(i)) {   // a thing already knocked out hurts nobody (the news was slow)
+          sn.hit[who].push(i); sn.hurts++;
+          if (--sn.hp[who] <= 0) {
+            sn.out[who] = true; sn.outs++; sn.ride[who] = 0; sn.outAt[who] = i; sn.balls[who] = 0;
+            if (team.every((w) => sn.out[w])) {                                    // past the halfway banner: a retry starts at T/2, just before it
+              const half = C.rows.find((o) => o.k === 'half');
+              sn.phase = 'lost'; sn.half = courseClock(sn) >= (half ? half.show : sc.run.seconds / 2);
+            }
+          }
+        }
+        const knockable = !!row && ((row.k === 'thing' && (row.kind === 'fin' || row.kind === 'snowman')) || row.k === 'duck');
+        const may = sc.pickup ? sn.picked : (sc.run.slalom.balls && sn.out[who] && sn.balls[who] < sc.run.slalom.balls);
+        if (m.e === 'ko' && knockable && may && !sn.ko.includes(i)) { sn.ko.push(i); if (!sc.pickup) sn.balls[who]++; }
+        if (m.e === 'heal' && sc.run.heart && !sn.out[who] && !sn.healed[who]) { sn.healed[who] = true; sn.hp[who] = Math.min(sn.max, sn.hp[who] + 1); }   // each may catch the heart once
+        // at the finish (not before the course is nearly over): with the gates this phone saw, in case a word was lost
+        // (one riding along: only those from before the fall, as `gate` would). Won once everyone still riding on their
+        // own is there, or 1.5 s after the first word from either (clockTick): the one riding along is at the finish with
+        // the carrier, on the same clock, so the carrier's phone gone quiet at the very end does not hold the run up.
+        if (m.e === 'finish' && courseClock(sn) + 1.5 >= sc.run.seconds) {
+          const mine = (j) => !sn.out[who] || j <= sn.outAt[who];
+          for (const j of (Array.isArray(m.g) ? m.g : []).slice(0, 64)) if (mine(j | 0)) record(who, j | 0, true);
+          for (const j of (Array.isArray(m.m) ? m.m : []).slice(0, 64)) if (mine(j | 0)) record(who, j | 0, false);
+          if (!sn.out[who]) sn.fin[who] = true;
+          sn.finAt = sn.finAt || now();
+          if (team.some((w) => !sn.out[w]) && team.every((w) => sn.out[w] || sn.fin[w])) sn.phase = 'won';
+        }
+        return;                                                                        // the old run's rules below are the side view's
       }
       // The surf: `i` is which obstacle. Out of hearts, one rides on the other's board until that one has passed three
       // more; it is lost only when nobody is left surfing. A boomerang knocks its obstacle out for both of them.
@@ -1395,6 +1625,12 @@
       else if (m.type === 'retry' && sn && sn.phase === 'lost') start(sn.index, true);
       // the tower, lost and started again: on from its last flag
       if (m.type === 'retry' && S.scene !== sn && sc && sc.play === 'tower' && sn.check) Object.assign(S.scene, { floors: sn.floors.slice(0, sn.check + 1), check: sn.check, from: sn.check });
+      // the slalom, lost past halfway and started again: the same course, from halfway (two stars at most). The boomerang
+      // lies before halfway, where nobody rides any more: they start with it (3 throws each, as when one grabs it).
+      if (m.type === 'retry' && S.scene !== sn && sc && sc.play === 'run' && sc.run.mode === 'slalom' && sn.half) {
+        const T = sc.run.seconds, pick = sc.pickup && rowsOf(sn, sc).rows.find((o) => o.k === 'pick');
+        Object.assign(S.scene, { seed: sn.seed, from: T / 2 }, pick && pick.at < T / 2 ? { picked: true, caughtAt: now() } : {});
+      }
       push();
     }
 
