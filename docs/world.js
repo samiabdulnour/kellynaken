@@ -45,10 +45,14 @@
 //           before the sun goes down in the windows (Byt), or before the vánočka upstairs burns (`clock: 'oven'`, Sklep).
 //           `light`: the light is on a timer switch; in the dark nothing new can be taken up
 //   kitchen cooking from the great-grandmothers' recipes (`kitchen`, with the dishes in `cookbook` below). mode 'learn':
-//           one dish after another: read its card, pick what goes in from the shelf (with two, each sees half of the
-//           shelf, so they have to tell each other), then chop, stir, pound, roll or crumb it (or lay a chlebíček's
-//           toppings on its slice of veka), and take it out of the pot, pan or oven while its bar is green; never lost.
+//           one dish after another, seen close up: read its card, pick what goes in from the shelf (with two, each sees
+//           half of the shelf, so they have to tell each other), then cook it step by step as the recipe goes: chop,
+//           pound, stir, roll, tear, squeeze, peel, knead, slice, spread, sprinkle from the right jar, carry, pour to the
+//           line, fry pieces and turn them, take things out of the pot, pan or oven while the bar is green, lay a
+//           chlebíček's toppings. With two a step is for both, or each has a job of their own at the same time in their
+//           own close-up (Kendrick left, Kellyn right), and whoever is done may help. Never lost.
 //           `book`: the recipes they cook from, as the grown-up says it: "Otevřeme <acc>!", "Další recept <from>.".
+//           `free`: mistakes that still earn three stars (default 1); `jars`: the three spice jars on the counter.
 //           mode 'serve': a busy kitchen, orders hang at the top; take food from a crate, carry it from station to
 //           station (the hands do the work while one stands there, Pracuj held makes it quicker; pot, pan and oven
 //           cook by themselves and burn if left), and put it on the pass.
@@ -113,18 +117,24 @@ window.WORLD = {
   // The recipes of both kitchens (play 'kitchen'): prababi Dalal's Lebanese ones and prababi Maruška's Czech ones.
   // `food`: what lies on a shelf or in a crate. Until there is a picture of it (a pose of the same name on a 'food'
   // sheet), it is drawn from `look`: [colour, shape], the shapes being round, pile, tomato, berry, lemon, leaf, long,
-  // jar, bag, block, drop, flat, dough, meat, fish, bottle, bowl, loaf, disc, wedge, chive, bear, cone.
+  // jar, bag, block, drop, flat, dough, meat, fish, bottle, bowl, loaf, disc, wedge, chive, bear, cone. `short`: a
+  // shorter name, where a line lists several (a chlebíček's toppings).
   // `parts` (serve mode): what is made from one food out of a crate (`from`), by taking it through stations in order
   // (`steps`): by hand at a board, bowl, pound (a mortar, or a mallet for meat), roll or crumb; by itself in a pot, pan
   // or oven (which burn it if it is left there too long). `look` is its colour once ready, `name` what it is called. In one level no two parts on
   // the menu may come from the same crate.
   // `dishes`: what is ordered (serve: its parts, put together on one plate at the pass) and taught (learn): `with` goes
-  // in (it is on the shelf with `not`, which does not), `do` is the work in order, `dips` the bowls a piece is
-  // dipped in, in order (crumb), `fact` one true line about it. `lay`: a chlebíček, whose crumb step is laying its
-  // `dips` on a slice of veka, one after another (the same rule; the phone draws and says it so). `tip`: a step's own
-  // words, by station, instead of the usual ones (so a dish with a tip uses that station once). `burnt`: its own words
-  // when the cooking is taken out late. `cook`: what goes into the pot, pan or oven, by station, when it is not `with[0]`
-  // (drawn inside it instead of the finished dish).
+  // in (it is on the shelf with `not`, which does not; always 3 and 2), `also` what the steps use besides (shown on the
+  // card, not on the shelf), `fact` one true line about it. `do` is the work, in order (Room.kitchen.steps): an entry is
+  // a step for both ('bowl', or { k: 'bowl', ... }), or a pair [Kendrick's step, Kellyn's step] done at the same time
+  // with two and one after the other alone. A step object: `k` the kind, `of` the food it works on (a list: one after
+  // the other; default with[0]), `n` [alone, two] how much, `by` 'ken' or 'kel' (one child's own with two), `each` (with
+  // two, one each: a slice each), `only: 'two'` (skipped alone), `tip` its words, `burnt` its words when left too long,
+  // `look` a drawing of its own, `len` seconds of a cook bar, `turn` (fry: each piece turned once), `jar` (sprinkle: take
+  // the right jar of the level's `jars` first), `pip` false (squeeze without a pip). `dips` the bowls a piece is dipped
+  // in, in order (crumb). `lay`: a chlebíček, whose crumb step lays its `dips` on a slice of veka, one after another;
+  // `top` all its layers, for its pictures (default `dips`). Dish-level `tip` (by kind) and `burnt` still work for a
+  // dish written the old way (and `cook`: what goes into its pot, pan or oven, by station, when it is not `with[0]`).
   cookbook: {
     food: {
       cizrna: { name: 'cizrna', look: ['#E2C27A', 'pile'] }, tahini: { name: 'sezamová pasta', look: ['#C99A5B', 'jar'] },
@@ -148,9 +158,12 @@ window.WORLD = {
       // prababi Maruška's chlebíčky (vaclav-kuchyne); salat and pomazanka are also toppings, made earlier, laid on in `dips`
       veka: { name: 'veka', look: ['#E2B26A', 'loaf'] }, salat: { name: 'bramborový salát', look: ['#F0E2A0', 'bowl'] },
       pomazanka: { name: 'vajíčková pomazánka', look: ['#F6DD7A', 'bowl'] }, sunka: { name: 'šunka', look: ['#F2A0A8', 'meat'] },
-      vysocina: { name: 'salám vysočina', look: ['#B8434A', 'disc'] }, eidam: { name: 'eidam', look: ['#FFD45A', 'wedge'] },
+      vysocina: { name: 'salám vysočina', short: 'salám', look: ['#B8434A', 'disc'] }, eidam: { name: 'eidam', look: ['#FFD45A', 'wedge'] },
       majoneza: { name: 'majonéza', look: ['#FFF6D8', 'jar'] }, pazitka: { name: 'pažitka', look: ['#3FA34D', 'chive'] },
       medvidci: { name: 'gumoví medvídci', look: ['#E2324A', 'bear'] }, zmrzlina: { name: 'zmrzlina', look: ['#F6B8D0', 'cone'] },   // these two never belong
+      // the close-up kitchens: spices in their jars, the almonds, the gherkin from the jar
+      sumak: { name: 'sumák', look: ['#7A2E3A', 'jar'] }, paprika: { name: 'sladká paprika', look: ['#C8442E', 'jar'] },
+      mandle: { name: 'mandle', look: ['#E6C9A0', 'pile'] }, sterilka: { name: 'kyselá okurka', look: ['#6B7A2E', 'long'] },
     },
     parts: {
       hummus: { name: 'hummus', from: 'cizrna', steps: ['pound'], look: '#E2C27A' }, tabule: { name: 'tabule', from: 'petrzel', steps: ['board', 'bowl'], look: '#3DAA55' },
@@ -161,17 +174,74 @@ window.WORLD = {
       salat: { name: 'salát', from: 'brambory', steps: ['pot', 'bowl'], look: '#F0E2A0' },
     },
     dishes: {
-      hummus: { name: 'Hummus', parts: ['hummus'], learn: { with: ['cizrna', 'tahini', 'citron'], not: ['jahody', 'cokolada'], do: ['pound'], fact: 'Hummus je kaše z cizrny a sezamové pasty. Nabírá se chlebem.' } },
-      tabule: { name: 'Tabule', parts: ['tabule'], learn: { with: ['petrzel', 'rajce', 'bulgur'], not: ['banan', 'cukr'], do: ['board', 'bowl'], fact: 'Tabule je salát a nejvíc je v něm petrželky. Krájí se hodně najemno.' } },
-      fattus: { name: 'Fattúš', parts: ['fattus'], learn: { with: ['chleb', 'okurka', 'rajce'], not: ['cokolada', 'kakao'], do: ['board', 'pan', 'bowl'], cook: { pan: 'chleb' },
-        tip: { board: 'Nakrájej placku na čtverečky! Klepej rychle na prkénko.', pan: 'Opeč kousky chleba na pánvi! Vytáhni je, až bude ručička v zeleném.',
-          bowl: 'Přidej zeleninu, citron, olej a sumák! Kruž prstem dokola.' }, burnt: 'Chleba se spálil! Příště ho vytáhni dřív.',
-        fact: 'Fattúš je salát s kousky včerejšího chleba. Opečou se na pánvi, aby křupaly.' } },
-      chleb: { name: 'Libanonský chléb', parts: ['chleb'], learn: { with: ['mouka', 'voda', 'drozdi'], not: ['kecup', 'jahody'], do: ['roll', 'oven'], fact: 'Je to tenká placka. V horké troubě se nafoukne jako balón.' } },
-      kibbe: { name: 'Kibbe', parts: ['kibbe'], learn: { with: ['bulgur', 'maso', 'cibule'], not: ['banan', 'cukr'], do: ['roll', 'pan'], fact: 'Kibbe jsou šišky z bulguru a mletého masa.' } },
-      ryzesmasem: { name: 'Rýže s masem', parts: ['ryze', 'maso'], learn: { with: ['ryze', 'maso', 'skorice'], not: ['jahody', 'kakao'], do: ['pan', 'pot'], cook: { pan: 'maso', pot: 'ryze' }, fact: 'Rýže s masem voní skořicí.' } },
-      ryba: { name: 'Ryba', parts: ['ryba'], learn: { with: ['ryba', 'mouka', 'citron'], not: ['cokolada', 'banan'], do: ['crumb', 'pan'], dips: ['mouka'], fact: 'Libanon leží u moře, a tak se tam jí hodně ryb.' } },
-      labne: { name: 'Labne', parts: ['labne'], learn: { with: ['jogurt', 'sul', 'olej'], not: ['kakao', 'jahody'], do: ['bowl'], fact: 'Labne je jogurt, který celou noc odkapává. Je hustý jako sýr.' } },
+      hummus: { name: 'Hummus', parts: ['hummus'], learn: { with: ['cizrna', 'tahini', 'citron'], not: ['jahody', 'cokolada'], also: ['olej', 'paprika'],
+        do: [
+          [{ k: 'pot', of: 'cizrna', tip: 'Uvař cizrnu doměkka! Vytáhni ji, až bude ručička v zeleném.', burnt: 'Voda se vyvařila! Příště cizrnu vytáhni dřív.' },
+           { k: 'squeeze', of: 'citron', tip: 'Vymačkej citron do misky! Klepej na něj.' }],
+          { k: 'pound', of: 'cizrna', tip: 'Utluč cizrnu se sezamovou pastou a citronem! Ťuk, ťuk.' },
+          { k: 'pour', of: 'olej', by: 'kel', look: 'well', tip: 'Nalij do hummusu olej! Drž prst na láhvi a pusť u čárky.' },
+        ],
+        fact: 'Cizrna se namočí přes noc a uvaří. Pak se utluče se sezamovou pastou.' } },
+      tabule: { name: 'Tabule', parts: ['tabule'], learn: { with: ['petrzel', 'rajce', 'bulgur'], not: ['banan', 'cukr'], also: ['citron', 'olej'],
+        do: [
+          { k: 'board', of: 'petrzel', n: [16, 22], tip: 'Petrželku krájej hodně najemno! Klepej rychle na prkénko.' },
+          [{ k: 'board', of: 'rajce', n: [8, 8], tip: 'Nakrájej rajče na kostičky! Klepej rychle na prkénko.' },
+           { k: 'squeeze', of: 'citron', tip: 'Vymačkej citron na bulgur! Klepej na něj.' }],
+          { k: 'pour', of: 'olej', by: 'kel', tip: 'Přilij olivový olej! Pusť, až bude u čárky.' },
+          { k: 'bowl', tip: 'Všechno promíchej! Kruž prstem po míse dokola.' },
+        ],
+        fact: 'Tabule je salát a nejvíc je v něm petrželky. Krájí se hodně najemno.' } },
+      fattus: { name: 'Fattúš', parts: ['fattus'], learn: { with: ['chleb', 'okurka', 'rajce'], not: ['cokolada', 'kakao'], also: ['citron', 'olej', 'sumak'],
+        do: [
+          [{ k: 'board', of: ['okurka', 'rajce'], tip: 'Nakrájej okurku a rajče na kousky! Klepej rychle na prkénko.' },
+           { k: 'tear', of: 'chleb', tip: 'Natrhej placku na kousky! Táhni prstem dolů po čárce.' }],
+          { k: 'fry', of: 'chleb', n: [4, 6], turn: true, tip: 'Opeč chleba na pánvi! Až kousek zezlátne, klepni a obrať ho.', burnt: 'Kousek chleba se spálil! Příště ho obrať dřív.' },
+          [{ k: 'pour', of: 'olej', tip: 'Nalij do misky olivový olej! Pusť, až bude u čárky.' },
+           { k: 'squeeze', of: 'citron', tip: 'Vymačkej do misky citron! Klepej na něj.' }],
+          { k: 'sprinkle', of: 'sumak', jar: true, by: 'kel', n: [3, 3], tip: 'Posyp salát sumákem! Klepni na kolečka.' },
+          { k: 'bowl', tip: 'Chleba až nakonec, ať křupe! Teď všechno promíchej dokola.' },
+        ],
+        fact: 'Fattúš se dělá ze včerejšího chleba. Opeče se na pánvi, aby křupal.' } },
+      chleb: { name: 'Libanonský chléb', parts: ['chleb'], learn: { with: ['mouka', 'voda', 'drozdi'], not: ['kecup', 'jahody'],
+        do: [
+          { k: 'pour', of: 'voda', by: 'ken', tip: 'Nalij do mouky vlažnou vodu! Pusť, až bude u čárky.' },
+          { k: 'knead', of: 'testo' },
+          { k: 'rest', of: 'testo', tip: 'Těsto musí vykynout. Chvilku počkáme.' },
+          { k: 'roll', of: 'testo', tip: 'Vyválej tenkou placku! Táhni prstem sem a tam.' },
+          { k: 'oven', of: 'chleb', by: 'kel', look: 'puff', tip: 'Do horké trouby! Vytáhni placku, až se nafoukne jako balón.', burnt: 'Placka se spálila! Příště ji vytáhni dřív.' },
+        ],
+        fact: 'Je to tenká placka. V horké troubě se nafoukne jako balón.' } },
+      kibbe: { name: 'Kibbe', parts: ['kibbe'], learn: { with: ['bulgur', 'maso', 'cibule'], not: ['banan', 'cukr'],
+        do: [
+          [{ k: 'board', of: 'cibule', tip: 'Nakrájej cibuli! Klepej rychle na prkénko.' },
+           { k: 'pound', of: 'maso', n: [14, 14], tip: 'Utluč maso s bulgurem v hmoždíři! Ťuk, ťuk.' }],
+          { k: 'fry', of: 'maso', n: [3, 4], turn: true, tip: 'Osmaž šišky! Až zhnědnou, klepni a obrať je.', burnt: 'Šiška se spálila! Příště ji obrať dřív.' },
+        ],
+        fact: 'Kibbe jsou šišky z bulguru a masa. Uvnitř je maso s cibulkou.' } },
+      ryzesmasem: { name: 'Rýže s masem', parts: ['ryze', 'maso'], learn: { with: ['ryze', 'maso', 'mandle'], not: ['jahody', 'kakao'], also: ['cibule', 'skorice', 'voda'],
+        do: [
+          [{ k: 'pan', of: 'maso', tip: 'Osmaž maso s cibulkou! Až bude ručička v zeleném, klepni.', burnt: 'Maso se připálilo! Příště ho vytáhni dřív.' },
+           { k: 'sprinkle', of: 'skorice', jar: true, n: [3, 3], tip: 'Okořeň maso skořicí! Klepni na kolečka.' }],
+          { k: 'pour', of: 'voda', by: 'kel', look: 'fingers', tip: 'Zalij rýži vodou na dva prsty! Pusť, až voda zakryje prsty.' },
+          [{ k: 'pot', of: 'ryze', look: 'lid', tip: 'Rýže se vaří pod pokličkou. Až bude ručička v zeleném, klepni.', burnt: 'Rýže se připálila! Příště ji vytáhni dřív.' },
+           { k: 'pan', of: 'mandle', len: 5, tip: 'Opraž mandle! Rychle zezlátnou, tak je včas vytáhni.', burnt: 'Mandle zčernaly! Příště je vytáhni dřív.' }],
+        ],
+        fact: 'Rýže s masem voní skořicí. Navrch se sypou opražené mandle.' } },
+      ryba: { name: 'Ryba', parts: ['ryba'], learn: { with: ['ryba', 'mouka', 'citron'], not: ['cokolada', 'banan'], also: ['sul'], dips: ['mouka'],
+        do: [
+          { k: 'sprinkle', of: 'sul', jar: true, by: 'kel', n: [3, 3], tip: 'Osol rybu! Klepni na kolečka.' },
+          'crumb',
+          { k: 'fry', of: 'ryba', n: [1, 1], turn: true, tip: 'Osmaž rybu! Až zezlátne, klepni a obrať ji.', burnt: 'Ryba se připálila! Příště ji obrať dřív.' },
+          { k: 'squeeze', of: 'citron', by: 'kel', tip: 'Pokapej rybu citronem! Klepej na něj.' },
+        ],
+        fact: 'Libanon leží u moře. Ryba se osmaží a pokape citronem.' } },
+      labne: { name: 'Labne', parts: ['labne'], learn: { with: ['jogurt', 'sul', 'olej'], not: ['kakao', 'jahody'],
+        do: [
+          { k: 'bowl', of: 'jogurt', tip: 'Vmíchej do jogurtu sůl! Kruž prstem po míse dokola.' },
+          { k: 'rest', of: 'jogurt', look: 'drip', tip: 'Labne celou noc odkapává. Chvilku počkáme.' },
+          { k: 'pour', of: 'olej', by: 'ken', tip: 'Pokapej labne olejem! Pusť, až bude u čárky.' },
+        ],
+        fact: 'Labne je jogurt, který celou noc odkapává. Je hustý jako sýr.' } },
       rizek: { name: 'Řízek', parts: ['rizek'], learn: { with: ['maso', 'vejce', 'strouhanka'], not: ['jahody', 'cukr'], do: ['pound', 'crumb', 'pan'], dips: ['mouka', 'vejce', 'strouhanka'], fact: 'Maso se naklepe a obalí v mouce, vejci a strouhance.' } },
       salat: { name: 'Bramborový salát', parts: ['salat'], learn: { with: ['brambory', 'mrkev', 'okurka'], not: ['cokolada', 'banan'], do: ['board', 'bowl'], fact: 'Na Štědrý večer se jí kapr nebo řízek s bramborovým salátem.' } },
       knedliky: { name: 'Ovocné knedlíky', parts: ['knedliky'], learn: { with: ['jahody', 'tvaroh', 'mouka'], not: ['kecup', 'cibule'], do: ['roll', 'pot'], fact: 'Ovoce se zabalí do těsta a uvaří. Knedlíky se sypou tvarohem s cukrem.' } },
@@ -180,16 +250,53 @@ window.WORLD = {
       rohlicky: { name: 'Vanilkové rohlíčky', parts: ['rohlicky'], learn: { with: ['orechy', 'maslo', 'mouka'], not: ['cibule', 'kecup'], do: ['roll', 'oven'], fact: 'Vanilkové rohlíčky se pečou na Vánoce. Nakonec se obalí v cukru.' } },
       rizeksalat: { name: 'Řízek se salátem', parts: ['rizek', 'salat'] },                    // serve only: two parts on one plate
       // prababi Maruška's chlebíčky (vaclav-kuchyne, learn only): toppings laid on a slice of veka in order (`lay`)
-      sunkovy: { name: 'Šunkový chlebíček', parts: ['sunkovy'], learn: { with: ['veka', 'salat', 'sunka'], not: ['jahody', 'cokolada'], do: ['board', 'crumb'], dips: ['salat', 'sunka', 'okurka'], lay: true,
-        tip: { board: 'Nakrájej veku našikmo na plátky! Klepej rychle na prkénko.' }, fact: 'Chlebíčky prý vymysleli v jedné pražské lahůdkárně před víc než sto lety.' } },
-      vajickovy: { name: 'Vajíčkový chlebíček', parts: ['vajickovy'], learn: { with: ['vejce', 'majoneza', 'pazitka'], not: ['banan', 'kakao'], do: ['pot', 'bowl', 'crumb'], dips: ['pomazanka', 'vejce', 'pazitka'], lay: true,
-        tip: { pot: 'Vajíčka do hrnce! Vytáhni je, až bude ručička v zeleném.', bowl: 'Rozmačkej vajíčka s majonézou! Kruž prstem po míse dokola.' }, burnt: 'Vajíčka se převařila! Příště je vytáhni dřív.',
+      sunkovy: { name: 'Šunkový chlebíček', parts: ['sunkovy'], learn: { with: ['veka', 'salat', 'sunka'], not: ['jahody', 'cokolada'], also: ['sterilka'],
+        do: [
+          [{ k: 'slice', of: 'veka', look: 'diag', n: [3, 4], tip: 'Nakrájej veku našikmo! Táhni nožem po čárce.' },
+           { k: 'slice', of: 'sterilka', n: [4, 5], tip: 'Nakrájej kyselou okurku na plátky! Táhni nožem po čárce.' }],
+          { k: 'spread', of: 'salat', each: true, tip: 'Rozetři na chleba salát! Jezdi lžící, ať je všude.' },
+          'crumb',
+        ],
+        dips: ['sunka', 'sterilka'], top: ['salat', 'sunka', 'sterilka'], lay: true,
+        fact: 'Chlebíčky prý vymysleli v jedné pražské lahůdkárně před víc než sto lety.' } },
+      vajickovy: { name: 'Vajíčkový chlebíček', parts: ['vajickovy'], learn: { with: ['vejce', 'majoneza', 'pazitka'], not: ['banan', 'kakao'],
+        do: [
+          [{ k: 'pot', of: 'vejce', tip: 'Vajíčka do hrnce! Vytáhni je, až bude ručička v zeleném.', burnt: 'Vajíčka se převařila! Příště je vytáhni dřív.' },
+           { k: 'board', of: 'pazitka', n: [8, 8], only: 'two', tip: 'Nasekej pažitku najemno! Klepej rychle na prkénko.' }],
+          { k: 'peel', of: 'vejce', each: true, tip: 'Oloupej vajíčko! Ťukni na něj a pak stahuj skořápku.' },
+          [{ k: 'slice', of: 'vejce', look: 'harfa', n: [2, 2], tip: 'Nakrájej dvě vajíčka na kolečka! Stáhni kráječ dolů.' },
+           { k: 'pound', of: 'vejce', look: 'fork', n: [10, 10], tip: 'Rozmačkej vajíčka vidličkou s majonézou! Ťuk, ťuk.' }],
+          { k: 'spread', of: 'pomazanka', each: true, tip: 'Namaž pomazánku na chleba! Jezdi nožem, ať je všude.' },
+          'crumb',
+        ],
+        dips: ['vejce', 'pazitka'], top: ['pomazanka', 'vejce', 'pazitka'], lay: true,
         fact: 'Vajíčka se vaří natvrdo asi deset minut. Pak se oloupou a rozmačkají.' } },
-      syrovy: { name: 'Sýrový chlebíček', parts: ['syrovy'], learn: { with: ['eidam', 'maslo', 'rajce'], not: ['medvidci', 'banan'], do: ['board', 'crumb'], dips: ['maslo', 'eidam', 'rajce'], lay: true,
-        tip: { board: 'Nakrájej sýr na plátky! Klepej rychle na prkénko.' }, fact: 'Eidam se jmenuje podle městečka Edam v Holandsku.' } },
-      salamovy: { name: 'Salámový chlebíček', parts: ['salamovy'], learn: { with: ['vysocina', 'vejce', 'okurka'], not: ['zmrzlina', 'cokolada'], do: ['board', 'crumb'], dips: ['salat', 'vysocina', 'vejce', 'okurka'], lay: true,
-        tip: { board: 'Nakrájej salám na kolečka! Klepej rychle na prkénko.' }, fact: 'Salám vysočina poprvé udělali v jedné vesnici na Vysočině.' } },
-      sevsim: { name: 'Chlebíček se vším', parts: ['sevsim'], learn: { with: ['sunka', 'eidam', 'vejce'], not: ['medvidci', 'zmrzlina'], do: ['crumb'], dips: ['salat', 'sunka', 'eidam', 'vejce', 'okurka'], lay: true,
+      syrovy: { name: 'Sýrový chlebíček', parts: ['syrovy'], learn: { with: ['eidam', 'maslo', 'rajce'], not: ['medvidci', 'banan'],
+        do: [
+          { k: 'spread', of: 'maslo', each: true, tip: 'Namaž chleba máslem! Jezdi nožem, ať je všude.' },
+          [{ k: 'slice', of: 'eidam', n: [4, 4], tip: 'Nakrájej sýr na plátky! Táhni nožem po čárce.' },
+           { k: 'slice', of: 'rajce', n: [2, 2], tip: 'Nakrájej rajče na kolečka! Táhni nožem po čárce.' }],
+          'crumb',
+        ],
+        dips: ['eidam', 'rajce'], top: ['maslo', 'eidam', 'rajce'], lay: true,
+        fact: 'Eidam se jmenuje podle městečka Edam v Holandsku.' } },
+      salamovy: { name: 'Salámový chlebíček', parts: ['salamovy'], learn: { with: ['vysocina', 'vejce', 'sterilka'], not: ['zmrzlina', 'cokolada'], also: ['salat'],
+        do: [
+          [{ k: 'slice', of: 'sterilka', look: 'fan', n: [3, 3], tip: 'Udělej z okurky vějířek! Krájej jen po červenou čárku.' },
+           { k: 'slice', of: 'vysocina', n: [3, 3], tip: 'Nakrájej salám na kolečka! Táhni nožem po čárce.' }],
+          { k: 'spread', of: 'salat', each: true, tip: 'Rozetři na chleba salát! Jezdi lžící, ať je všude.' },
+          'crumb',
+        ],
+        dips: ['vysocina', 'vejce', 'sterilka'], top: ['salat', 'vysocina', 'vejce', 'sterilka'], lay: true,
+        fact: 'Salám vysočina poprvé udělali v jedné vesnici na Vysočině.' } },
+      sevsim: { name: 'Chlebíček se vším', parts: ['sevsim'], learn: { with: ['sunka', 'eidam', 'vejce'], not: ['medvidci', 'zmrzlina'], also: ['salat', 'sterilka', 'majoneza'],
+        do: [
+          { k: 'spread', of: 'salat', each: true, tip: 'Rozetři na chleba salát! Jezdi lžící, ať je všude.' },
+          'crumb',
+          { k: 'sprinkle', of: 'majoneza', look: 'mayo', n: [3, 6], tip: 'Ozdob chlebíček kopečky majonézy! Klepni na kolečka.' },
+          { k: 'move', look: 'tray', tip: 'Všechny chlebíčky na slavnostní tác! Přetáhni je tam.' },
+        ],
+        dips: ['sunka', 'eidam', 'vejce', 'sterilka'], top: ['salat', 'sunka', 'eidam', 'vejce', 'sterilka', 'majoneza'], lay: true,
         fact: 'Chlebíčky se dělají na oslavy, na Vánoce i na Silvestra.' } },
     },
   },
@@ -594,12 +701,13 @@ window.WORLD = {
         // TODO: the user will send two or three sentences of Dalal's story; they replace the two film lines below, which
         // say only what is known so far.
         { id: 'jachymov-dalal', name: 'Dalalina kuchyně', at: [62, 92], label: 'left', bg: 'jachymov-kitchen', play: 'kitchen', code: 'TABULE', thing: { id: 'zastera', win: true }, cast: ['kladis'],
-          kitchen: { mode: 'learn', dishes: ['hummus', 'tabule', 'fattus', 'chleb', 'kibbe', 'ryzesmasem', 'ryba', 'labne'], book: { acc: 'sešit prababi Dalal', from: 'ze sešitu prababi Dalal' } },
-          say: { won: ['Hostina!', 'Uvařili jste všech osm jídel podle receptů prababi Dalal.'] },
+          kitchen: { mode: 'learn', dishes: ['hummus', 'chleb', 'ryzesmasem', 'fattus'], free: 2, jars: ['sumak', 'skorice', 'sul'], book: { acc: 'sešit prababi Dalal', from: 'ze sešitu prababi Dalal' } },
+          say: { won: ['Hostina!', 'Uvařili jste čtyři jídla ze sešitu prababi Dalal.'] },
           talk: [['', 'Prababi Dalal vařila v malém rodinném hotelu tady v Jáchymově.', 'dalal', 'dalal'],
             ['', 'Vařila libanonská jídla. Bydlela tu s prastrýcem Fadim a pratetou Kladis.', 'dalal', 'dalal'],
-            ['kladis', 'Tohle je sešit s recepty prababi Dalal. Uvaříme podle něj všechno, co vařila!'],
-            ['kladis', ['Co do jídla patří, je na poličce. Každý z vás vidí jen půlku, tak si to řekněte!', 'Co do jídla patří, je na poličce. Vyber to správné!']]] },
+            ['kladis', 'Tohle je sešit s recepty prababi Dalal. Uvaříme podle něj čtyři její jídla!'],
+            ['kladis', ['Co do jídla patří, je na poličce. Každý z vás vidí jen půlku, tak si to řekněte!', 'Co do jídla patří, je na poličce. Vyber to správné!']],
+            ['kladis', ['Pak každý dělá svou práci: Kendrick vlevo, Kellyn vpravo. Kdo má hotovo, pomůže!', 'Pak uvaříš celé jídlo krok za krokem. Prstem ti ukážu jak.']]] },
         // The hotel full of guests (mode 'serve'): their orders come in from the restaurant (the bar built like a ship's
         // bow, the white stone chimney over the brick fireplace) through the hatch at the top, which is the pass.
         // Stations are drawn in the game (game.js), wherever they stand: `x`, `y` the middle of the top of a crate, a
@@ -704,12 +812,13 @@ window.WORLD = {
         // Prababi Maruška's chlebíčky from her kuchařka (mode 'learn'), read out by Babi Monika at Christmas. Maruška is
         // remembered: an old photo of her kitchen opens it ('maruska', game.js; there is no picture of her yet).
         { id: 'vaclav-kuchyne', name: 'Maruščina kuchyně', at: [108, 180], label: 'below', bg: 'maruska-kitchen', play: 'kitchen', code: 'CHLEBA', thing: { id: 'fotka', win: true }, cast: ['monika'],
-          kitchen: { mode: 'learn', dishes: ['sunkovy', 'vajickovy', 'syrovy', 'salamovy', 'sevsim'], book: { acc: 'kuchařku prababi Marušky', from: 'z kuchařky prababi Marušky' } },
+          kitchen: { mode: 'learn', dishes: ['sunkovy', 'vajickovy', 'syrovy', 'salamovy', 'sevsim'], jars: ['sul', 'paprika', 'skorice'], book: { acc: 'kuchařku prababi Marušky', from: 'z kuchařky prababi Marušky' } },
           say: { won: ['Plný tác!', 'Udělali jste všech pět chlebíčků z kuchařky prababi Marušky.'] },
           talk: [['', 'Prababi Maruška vařila v Ostrově česká jídla.', 'maruska', 'maruska'],
             ['', 'A v létě vařila pro celý dětský tábor v Manětíně.', 'maruska', 'maruska'],
             ['monika', 'Tohle je kuchařka prababi Marušky. Na Vánoce vždycky dělala chlebíčky. Uděláme je podle ní!'],
-            ['monika', ['Co na chlebíček patří, je na poličce. Každý z vás vidí jen půlku, tak si to řekněte!', 'Co na chlebíček patří, je na poličce. Vyber to správné!']]] },
+            ['monika', ['Co na chlebíček patří, je na poličce. Každý z vás vidí jen půlku, tak si to řekněte!', 'Co na chlebíček patří, je na poličce. Vyber to správné!']],
+            ['monika', ['Pak oba krájíte, mažete a obkládáte. Každý svůj chlebíček!', 'Pak budeš krájet, mazat a obkládat. Jako v lahůdkách!']]] },
         // The summer camp in Manětín, as an old photo comes to life (mode 'serve'): hungry campers at the tables in
         // the meadow, the field kitchen under its canopy, prababi Maruška's dishes on the menu.
         { id: 'vaclav-tabor', name: 'Tábor v Manětíně', at: [148, 252], label: 'left', bg: 'manetin-camp', play: 'kitchen', code: 'TABOR', thing: { id: 'stetec', win: true }, cast: ['monika'],

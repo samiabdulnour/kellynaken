@@ -526,6 +526,102 @@
     partFrom(book, sc, food) { for (const [d] of sc.kitchen.menu) for (const p of book.dishes[d].parts) if (book.parts[p].from === food) return p; return null; },
     // how much a step of a dish being learnt takes (crumb: every piece through every bowl; with two, a piece each)
     amount: (k, two, learn) => (k === 'crumb' ? ((learn && learn.dips) || ['mouka']).length * (two ? 2 : 1) : KITCHEN.LEARN[k][two ? 1 : 0]),
+    // Learning, close up. A dish's work is done in phases (see steps): one step, or with two a step each at the same
+    // time. Each kind of step has its rule, and how much it takes [alone, two at a step for both] (a step may give its
+    // own `n`):
+    //   count   taps, strokes or turns, up to `need` (a squeeze also has a pip to fish out; a knead goes left, right)
+    //   order   the crumbing bowls in turn (a chlebíček's toppings)
+    //   bar     the pot, pan or oven: out while the needle is in the green (COOKLEN long, or the step's `len`)
+    //   set     each of `need` places once: cells to spread, rings to sprinkle (after the right jar), things to carry
+    //   fill    poured up to one's band on a gauge (POUR: a full gauge is `len` seconds of pouring, `max` at most at once)
+    //   pieces  several things frying, each on its own clock (PIECE: in one after another, `gap` apart; a side is
+    //           ready from `len` × one's band and black at `len`; with `turn` each is turned once)
+    //   rest    nobody does anything: done after REST seconds
+    // With two, one's own step may be helped by the other HELP.after seconds after it began, or once its owner has made
+    // a start on it and then done nothing for HELP.quiet; a moment for one hand (a bar, a pour, choosing the jar) only once the owner is offline or
+    // has done nothing for IDLE.
+    KINDS: {
+      board: { rule: 'count', n: [12, 16] }, pound: { rule: 'count', n: [14, 20] }, bowl: { rule: 'count', n: [4, 6] }, roll: { rule: 'count', n: [6, 8] },
+      tear: { rule: 'count', n: [6, 6] }, squeeze: { rule: 'count', n: [5, 6] }, peel: { rule: 'count', n: [5, 5] }, knead: { rule: 'count', n: [12, 16] },
+      slice: { rule: 'count', n: [3, 3] }, crumb: { rule: 'order' }, pot: { rule: 'bar' }, pan: { rule: 'bar' }, oven: { rule: 'bar' },
+      spread: { rule: 'set', n: [8, 8] }, sprinkle: { rule: 'set', n: [3, 5] }, move: { rule: 'set', n: [1, 1] },
+      pour: { rule: 'fill' }, fry: { rule: 'pieces', n: [4, 6] }, rest: { rule: 'rest' },
+    },
+    HELP: { after: 8, quiet: 3 }, REST: 3,
+    // a timed tap is judged by when it was made (`at`, up to LAG seconds back); so what ends by itself (a bar run out, a
+    // piece gone black) ends only LAG seconds later, and a tap still on its way is not lost to it
+    LAG: 2,
+    POUR: { len: 2.5, max: 3, ken: [0.62, 0.86], kel: [0.56, 0.92] },
+    PIECE: { len: 6, gap: 0.9, ken: 0.45, kel: 0.4 },
+    // A dish's work as phases, each a list of steps with who does it (`by`: 'ken', 'kel' or 'both') and how much it
+    // takes (`need`). An entry of `learn.do` is a step for both ('bowl', or { k: 'bowl', ... }; `by` makes it one
+    // child's own with two), or a pair [Kendrick's step, Kellyn's step]: with two at the same time, alone one after
+    // the other. `each`: with two a pair of the same step, one each. `only: 'two'`: left out alone. Alone every step is
+    // the player's. A dish written the old way (kinds as strings, the tips and the burnt line for the whole dish)
+    // comes out as one step for both in each phase, as before. The same on the room and both phones.
+    steps(learn, two, cfg) {
+      const out = [], norm = (x) => {
+        const s = typeof x === 'string' ? { k: x } : { ...x }, K = KITCHEN.KINDS[s.k] || { rule: 'count', n: [1, 1] };
+        s.rule = K.rule; if (s.of === undefined) s.of = learn.with[0];
+        if (s.tip === undefined && learn.tip && learn.tip[s.k]) s.tip = learn.tip[s.k];
+        if (s.burnt === undefined && learn.burnt) s.burnt = learn.burnt;
+        if (s.k === 'crumb') s.dips = learn.dips || ['mouka'];
+        return s;
+      };
+      for (const e of learn.do) {
+        if (Array.isArray(e)) {
+          const lanes = e.map((x, i) => ({ ...norm(x), by: i ? 'kel' : 'ken' }));
+          if (two) out.push(lanes); else for (const l of lanes) if (l.only !== 'two') out.push([{ ...l, by: 'both' }]);
+        } else {
+          const s = norm(e); if (s.only === 'two' && !two) continue;
+          if (two && s.each) out.push([{ ...s, by: 'ken' }, { ...s, by: 'kel' }]);
+          else out.push([{ ...s, by: two ? s.by || 'both' : 'both' }]);
+        }
+      }
+      for (const ph of out) for (const s of ph) s.need = KITCHEN.need(s, two, cfg);
+      return out;
+    },
+    need(s, two, cfg) {
+      const n = s.n || (KITCHEN.KINDS[s.k] || {}).n || [1, 1];
+      if (s.k === 'crumb') return s.dips.length * (two && s.by === 'both' ? 2 : 1);
+      if (s.k === 'move' && s.look === 'tray') return cfg.dishes.length;
+      if (s.rule === 'bar' || s.rule === 'fill' || s.rule === 'rest') return 1;
+      if (s.each) return n[0];                                                          // one each: as much as alone
+      if (s.n) return n[two ? 1 : 0];
+      return n[two && s.by === 'both' ? 1 : 0];
+    },
+    // Whether `who` may act on step p of the phase now (t: seconds into the game; online: who is connected). The room
+    // takes a move only then, and a phone shows the step as theirs only then.
+    may(sn, who, p, t, online) {
+      const st = sn.m && sn.m[p]; if (!st || st.done || st.rule === 'rest') return false;
+      if (!sn.two || st.by === 'both' || st.by === who) return true;
+      const owner = st.by, quiet = t - Math.max(st.at, (sn.busy && sn.busy[owner]) || 0);
+      if (online && !online[owner]) return true;
+      if (st.rule === 'bar' || st.rule === 'fill' || st.jar === false) return quiet > KITCHEN.IDLE;   // a moment for one hand (st.jar false: the jar not chosen yet)
+      return t - st.at >= KITCHEN.HELP.after || (st.went != null && quiet >= KITCHEN.HELP.quiet);   // quiet counts only once its owner has started on it (st.went)
+    },
+    // Where a sprinkle's rings lie round the middle of the dish (in the close-up's units), the order its jars stand in,
+    // and after which squeeze the lemon's pip drops in: from the seed, so both phones see the same (the room only
+    // counts which ring, which jar, and whether the pip is out).
+    spots(seed, d, s, p, n) {
+      const r = rng((seed + d * 7919 + s * 131 + p * 17) >>> 0), out = [];
+      for (let i = 0; i < n; i++) {
+        let got = null;
+        for (let k = 0; k < 40 && !got; k++) {
+          const a = r() * Math.PI * 2, u = Math.sqrt(r()), q = { x: Math.round(Math.cos(a) * 14 * u), y: Math.round(Math.sin(a) * 6 * u) };
+          if (out.every((o) => Math.hypot(o.x - q.x, o.y - q.y) >= 7)) got = q;
+        }
+        if (!got) return Array.from({ length: n }, (_, j) => ({ x: Math.round(Math.cos((j / n) * Math.PI * 2) * 14), y: Math.round(Math.sin((j / n) * Math.PI * 2) * 6) }));   // no room: round the edge
+        out.push(got);
+      }
+      return out;
+    },
+    jarOrder(seed, d, s, p, jars) {
+      const r = rng((seed + d * 7919 + s * 131 + p * 17) >>> 0), out = (jars || []).slice();
+      for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+      return out;
+    },
+    pipAt(seed, d, s) { const r = rng((seed + d * 7919 + s * 131) >>> 0); r(); return r() < 0.5 ? 2 : 3; },
     // The shelf of a dish being learnt: what goes in and what does not, shuffled by the seed (the same on both phones).
     // With two each sees only half of it (`who`), and each half has at least one thing that goes in. One who has done
     // nothing for IDLE seconds while their half still holds something that goes in: the room opens the whole shelf
@@ -721,18 +817,20 @@
       }
       // The kitchen. Serving: the orders open now (`orders`, at most `tickets`), what lies on each station (`st`) and in
       // each hand (`hand`), where each works (`at`), when each last did something (`last`, for fairness), what went
-      // wrong (`no`: the refusal, for the phone that asked). Learning: which dish and which part of it (`stage`: its
-      // card, picking from the shelf, a step by hand, cooking, done), what is in the bowl, the work done on the step (and
-      // for crumbing, `dips`: how many dips so far, which says the next bowl), when each last did something (`busy`),
-      // when the card came up (`cardAt`).
+      // wrong (`no`: the refusal, for the phone that asked). Learning: which dish and which phase of its work (`stage`:
+      // its card, picking from the shelf, the work, done), what is in the bowl, the steps of the phase being worked
+      // (`m`, see learnOn), how the last of them came out (`res`), when each last did something (`busy`), when the card
+      // came up (`cardAt`). A learn kitchen left half done goes on from the next dish's card (learnResume).
       if (sc.play === 'kitchen' && sc.kitchen.mode === 'serve') {
         const cfg = sc.kitchen, k = two ? 1 : 0;
         Object.assign(sn, { mode: 'serve', two, lives: cfg.lives[k], need: cfg.need[k], served: 0, burnt: 0, left: 0, trash: 0, tt: 0, next: 0, serial: 0, orders: [],
           st: cfg.stations.map(() => null), hand: { ken: null, kel: null }, at: { ken: null, kel: null }, hold: { ken: false, kel: false }, last: { ken: 0, kel: 0 }, no: null, fed: null });
       }
-      if (sc.play === 'kitchen' && sc.kitchen.mode !== 'serve')
-        Object.assign(sn, { mode: 'learn', two, dish: 0, stage: 'card', step: 0, in: [], n: 0, need: 0, dips: 0, cookAt: 0, doneAt: 0, wrong: 0, burnt: 0, ok: {}, no: null, got: null, cooked: null,
+      if (sc.play === 'kitchen' && sc.kitchen.mode !== 'serve') {
+        Object.assign(sn, { mode: 'learn', two, dish: 0, stage: 'card', step: 0, m: [], in: [], doneAt: 0, wrong: 0, burnt: 0, ok: {}, no: null, got: null, res: null,
           by: { ken: 0, kel: 0 }, lastTug: null, lastTugAt: 0, tugAt: { ken: 0, kel: 0 }, turns: 0, combo: 0, comboAt: 0, made: [], busy: { ken: 0, kel: 0 }, cardAt: 0, pickAt: 0, open: null, gone: null });
+        learnResume(sn, sc);
+      }
       if (sn.lives !== undefined) sn.maxLives = sn.lives;                                   // for the stars: how many they started with
       if (sc.play === 'paint') paintBegin(sn, two);
     }
@@ -744,15 +842,29 @@
     function paintBegin(sn, two) {
       const key = place().id + ':' + sn.index, d = draftOf(key);
       Object.assign(sn, { startAt: now(), two, step: 0, cov: '', n: 0, done: [], gold: [], pct: [], ok: {}, trees: [], lit: false, smoke: false, flakes: [], stepAt: 0, treeAt: 0, by: { ken: 0, kel: 0 } });
-      if (d) Object.assign(sn, JSON.parse(JSON.stringify(d.sn)), { resumed: true, ok: {}, stepAt: 0, treeAt: now() });   // the trees: a while to add more before the layer closes by itself
+      if (d && d.sn.kind === 'paint') { const { kind, ...was } = JSON.parse(JSON.stringify(d.sn)); Object.assign(sn, was, { resumed: true, ok: {}, stepAt: 0, treeAt: now() }); }   // the trees: a while to add more before the layer closes by itself
+      delete drafts[key];
+    }
+    // A learn kitchen left half done (a phone went to sleep, or they went back to the map) goes on from the card of
+    // the dish they were on, with the dishes made and what went wrong so far.
+    function learnResume(sn, sc) {
+      const key = place().id + ':' + sn.index, d = draftOf(key), q = d && d.sn, cfg = sc.kitchen;
+      if (q && q.kind === 'learn' && q.dish < cfg.dishes.length && q.made.every((id) => cfg.dishes.includes(id))) Object.assign(sn, { dish: q.dish, made: q.made.slice(), wrong: q.wrong | 0, burnt: q.burnt | 0, resumed: true });
       delete drafts[key];
     }
     const drafts = {}, draftOf = (key) => { const d = drafts[key]; return d && now() - d.at < 4 * 3600e3 ? d : null; };   // kept for four hours
     function keepDraft() {
-      const sn = S.scene, p = place(), sc = sn && p && p.scenes[sn.index];
-      if (!sc || sc.play !== 'paint' || sn.phase !== 'play') return;
-      const sn2 = {}; for (const k of ['step', 'cov', 'n', 'done', 'gold', 'pct', 'trees', 'lit', 'smoke', 'flakes', 'by']) sn2[k] = sn[k];
-      drafts[p.id + ':' + sn.index] = { at: now(), sn: JSON.parse(JSON.stringify(sn2)) };
+      const sn = S.scene, p = place(), sc = sn && p && p.scenes[sn.index], key = sc && p.id + ':' + sn.index;
+      if (!sc || sn.phase !== 'play') return;
+      if (sc.play === 'paint') {
+        const sn2 = { kind: 'paint' }; for (const k of ['step', 'cov', 'n', 'done', 'gold', 'pct', 'trees', 'lit', 'smoke', 'flakes', 'by']) sn2[k] = sn[k];
+        drafts[key] = { at: now(), sn: JSON.parse(JSON.stringify(sn2)) };
+      }
+      if (sc.play === 'kitchen' && sc.kitchen.mode === 'learn' && sn.mode === 'learn') {          // a dish just finished counts as made
+        const fin = sn.stage === 'done', dish = sn.dish + (fin ? 1 : 0), made = fin ? [...sn.made, sc.kitchen.dishes[sn.dish]] : sn.made.slice();
+        if (dish < sc.kitchen.dishes.length) drafts[key] = { at: now(), sn: { kind: 'learn', dish, made, wrong: sn.wrong, burnt: sn.burnt } };
+        else delete drafts[key];                                                              // nothing left to cook
+      }
     }
     // The echo game: a rhythm to repeat, Simon-style. `tune` makes the whole rhythm once; each round plays one stroke
     // more of it, so a round only ever asks for one new stroke. Never three of a kind in a row and the first two
@@ -825,7 +937,9 @@
     // runs out (half as fast once some of the food is on the plate: the guest sees it coming). With two, while one of
     // them has done nothing for 20 s, patience runs out slower and each dish served brings the goal one nearer, down to
     // what one alone needs: one who wanders off is never the only reason they lose. Learning: the food in the pot
-    // comes out by itself at the end of its bar (burnt), and after a dish is done the next one's card comes up.
+    // comes out by itself at the end of its bar (burnt), a piece left in the pan too long goes black (both LAG seconds
+    // later, for a tap still on its way), a rest is over after its while, and after a dish is done the next one's card
+    // comes up.
     function kitchenTick() {
       const sn = S.scene; if (!sn || sn.phase !== 'play') return false;
       const sc = place().scenes[sn.index]; if (sc.play !== 'kitchen') return false;
@@ -841,11 +955,24 @@
           const gone = ['ken', 'kel'].find((w) => t - Math.max(sn.pickAt, sn.busy[w]) > K8.IDLE && half.some((q) => q.who === w && learn.with.includes(q.food) && !sn.in.includes(q.food)));
           if (gone) { sn.open = gone; return true; }
         }
-        if (sn.stage === 'cook' && t >= sn.cookAt + K8.COOKLEN) { sn.burnt++; sn.cooked = { ok: false, late: true, n: (sn.cooked ? sn.cooked.n : 0) + 1 }; learnOn(sc, sn, t); return true; }
+        if (sn.stage === 'work') {                                                             // what nobody took out in time, and the rest that ends by itself
+          const ph = sn.m; let moved = false;
+          for (let p = 0; p < ph.length && sn.m === ph; p++) {
+            const st = ph[p]; if (st.done) continue;
+            if (st.rule === 'bar' && t >= st.cookAt + st.len + K8.LAG) { slip(sn, st); stepDone(sc, sn, p, t, 'late', { auto: true }); moved = true; }
+            if (st.rule === 'rest' && t >= st.at + K8.REST) { stepDone(sc, sn, p, t, 'done'); moved = true; }
+            if (st.rule === 'pieces') {
+              let black = -1;
+              st.pcs.forEach((pc, i) => { if (!pc.out && t - pc.from >= K8.PIECE.len + K8.LAG) { pc.burnt = pc.out = true; slip(sn, st); black = i; } });
+              if (black >= 0) { moved = true; if (st.pcs.every((pc) => pc.out)) stepDone(sc, sn, p, t, 'burnt', { i: black, auto: true }); else post(sn, p, 'burnt', { i: black, auto: true }); }
+            }
+          }
+          if (moved) return true;
+        }
         if (sn.stage === 'done' && t >= sn.doneAt + 2.5) {
           sn.made.push(cfg.dishes[sn.dish]);
           if (sn.dish + 1 >= cfg.dishes.length) sn.phase = 'won';
-          else Object.assign(sn, { dish: sn.dish + 1, stage: 'card', step: 0, in: [], n: 0, need: 0, dips: 0, ok: {}, got: null, open: null, cardAt: t });
+          else Object.assign(sn, { dish: sn.dish + 1, stage: 'card', step: 0, m: [], in: [], ok: {}, got: null, open: null, cardAt: t });
           return true;
         }
         return false;
@@ -880,17 +1007,37 @@
       else if (sn.lives <= 0 || t >= cfg.seconds) sn.phase = 'lost';
       return true;
     }
-    // Learning: on to the dish's next step (after the shelf, its first): by hand, or into the pot, pan or oven (the food
-    // goes in by itself a second later), or done.
+    // Learning: on to the dish's next phase (after the shelf, its first), or done. `m` holds each step of the phase:
+    // its kind and rule, whose it is (`by`), how much it takes and how much is done (`need`, `n`), `done`, `slip` (one
+    // mistake at most per step), when it began (`at`), and by rule: the cook bar's start and length (`cookAt`: the food
+    // goes in a second later; `len`), the crumbing dips so far (`dips`, which says the next bowl), the places set
+    // (`bits`) and the jar (`jar`: false until the right one is chosen; `bad`: the wrong ones tried), how full it is
+    // poured (`fill`; `q`: the newest press counted from each, a phone counts on from it), a knead's last side
+    // (`lastSide`), the lemon's pip (`pip`: -1 none, 0 not yet, 1 in, 2 fished out; it drops in at count `pipAt`), and
+    // the pieces frying (`pcs`: when each side started, which side, out, burnt; `turn`: each is turned once).
     function learnOn(sc, sn, t) {
-      const learn = world.cookbook.dishes[sc.kitchen.dishes[sn.dish]].learn, steps = learn.do;
+      const cfg = sc.kitchen, learn = world.cookbook.dishes[cfg.dishes[sn.dish]].learn, ph = KITCHEN.steps(learn, sn.two, cfg);
       sn.step = sn.stage === 'pick' ? 0 : sn.step + 1;
-      Object.assign(sn, { n: 0, dips: 0, turns: 0, lastTug: null, tugAt: { ken: now(), kel: now() } });
-      if (sn.step >= steps.length) { sn.stage = 'done'; sn.doneAt = t; return; }
-      const k = steps[sn.step];
-      if (KITCHEN.COOK.includes(k)) { sn.stage = 'cook'; sn.cookAt = t + 1; }
-      else { sn.stage = 'step'; sn.need = KITCHEN.amount(k, sn.two, learn); }
+      Object.assign(sn, { turns: 0, lastTug: null, tugAt: { ken: now(), kel: now() } });
+      if (sn.step >= ph.length) { sn.stage = 'done'; sn.m = []; sn.doneAt = t; return; }
+      sn.stage = 'work';
+      sn.m = ph[sn.step].map((s) => ({
+        k: s.k, rule: s.rule, by: s.by, need: s.need, n: 0, done: false, slip: false, at: t,
+        cookAt: t + 1, len: s.len || KITCHEN.COOKLEN, dips: 0, bits: 0, jar: !s.jar, bad: [], fill: 0, q: { ken: 0, kel: 0 }, qs: { ken: [], kel: [] }, lastSide: null,
+        pip: s.k === 'squeeze' && s.pip !== false ? 0 : -1, pipAt: KITCHEN.pipAt(sn.seed, sn.dish, sn.step),
+        pcs: s.rule === 'pieces' ? Array.from({ length: s.need }, (_, i) => ({ from: t + 1 + i * KITCHEN.PIECE.gap, side: 0, out: false, burnt: false })) : null,
+        turn: !!s.turn,
+      }));
     }
+    // How a step came out, for both phones (`n` counts these): 'done', 'ok' (out in the green, poured to the band, a
+    // piece out), 'late', 'spill', 'burnt' (a piece black), 'turn' (a piece turned), 'pip' (the pip dropped in), 'jar'
+    // (the right jar). A step done; once all of its phase are, on to the next.
+    function post(sn, p, how, more) { sn.res = { n: (sn.res ? sn.res.n : 0) + 1, d: sn.dish, s: sn.step, p, how, ...more }; }
+    function stepDone(sc, sn, p, t, how, more) {
+      sn.m[p].done = true; post(sn, p, how, more);
+      if (sn.m.every((st) => st.done)) learnOn(sc, sn, t);
+    }
+    function slip(sn, st) { if (!st.slip) { st.slip = true; sn.burnt++; } }                 // left too long, poured too much: once a step
     // Games that move on by themselves between messages: pexeso cards turning back over, the shark closing in.
     function clockTick() {
       const sn = S.scene; if (!sn || sn.phase !== 'play') return false;
@@ -1052,19 +1199,25 @@
         if (free) sn.st[free.k] = mine; else sn.trash++;
       }
     }
-    // The kitchen, learning. Messages name the dish (`d`) and the step (`s`) they are meant for, so a late one is
-    // dropped. 'ok': the card is read (with two, by both). 'put': a food from the shelf into the bowl (one that does
-    // not go in comes back, and counts as wrong). 'work': n taps, turns or strokes on the step (with two, the one
-    // working while the other has stopped gets more for each, so it is never harder than alone; taking turns, ty, já,
-    // ty, já, earns a bonus); crumbing, a dip into bowl `i`, counted only if it is the next bowl in order (two tapping
-    // at once cannot skip one, and the help for a missing partner goes to the work done, not to which bowl is next).
-    // 'out': out of the pot at `at` (seconds into the game, as that phone saw it): too soon is only refused, too late
-    // is burnt.
+    // The kitchen, learning. Messages name the dish (`d`), the phase (`s`) and the step of the phase (`p`, 0 when left
+    // out) they are meant for, so a late one is dropped; a move on a step is taken only from who may act on it (see
+    // KITCHEN.may). 'ok': the card is read (with two, by both). 'put': a food from the shelf into the bowl (one that does
+    // not go in comes back, and counts as wrong). 'work': n taps, turns or strokes on the step (n 0: only that one is at
+    // it, a stroke that missed the line; on a step for both with two, the one working while the other has stopped gets
+    // more for each, so it is never harder than alone; taking turns, ty, já, ty, já, earns a bonus; a knead says the
+    // side `side`, and the same side twice running counts only
+    // once the other has stopped); crumbing, a dip into bowl `i`, counted only if it is the next bowl in order (two
+    // tapping at once cannot skip one, and the help for a missing partner goes to the work done, not to which bowl is
+    // next); a set step, place `i` (each once). 'jar': the jar `food` taken (a wrong one counts as wrong, once each).
+    // 'pip': the lemon's pip fished out. 'out': out of the pot at `at` (seconds into the game, as that phone saw it), or
+    // piece `i` of a fry turned or taken out on its side `side`: too soon is only refused, too late is burnt. 'pour':
+    // `ms` of pouring, press number `q` (each counted once, in whatever order they come).
+    const BUSY = ['ok', 'put', 'work', 'out', 'pour', 'jar', 'pip'];
     function learnAct(sc, sn, who, m) {
-      const learn = world.cookbook.dishes[sc.kitchen.dishes[sn.dish]].learn, t = (now() - sn.startAt) / 1000, other = who === 'ken' ? 'kel' : 'ken';
+      const cfg = sc.kitchen, learn = world.cookbook.dishes[cfg.dishes[sn.dish]].learn, t = (now() - sn.startAt) / 1000, other = who === 'ken' ? 'kel' : 'ken';
       if (m.d !== undefined && m.d !== sn.dish) return;
-      const no = (why, food) => { sn.no = { who, why, food: food || null, n: (sn.no ? sn.no.n : 0) + 1 }; };
-      if (['ok', 'put', 'work', 'out'].includes(m.e)) { sn.busy[who] = Math.max(0, t); if (sn.gone === who) sn.gone = null; }
+      const no = (why, food, p) => { sn.no = { who, why, food: food || null, p: p === undefined ? null : p, n: (sn.no ? sn.no.n : 0) + 1 }; };
+      if (BUSY.includes(m.e)) { sn.busy[who] = Math.max(0, t); if (sn.gone === who) sn.gone = null; }
       if (m.e === 'ok' && sn.stage === 'card') {
         sn.ok = { ...sn.ok, [who]: true };
         if (solo || !sn.two || !both() || (sn.ok.ken && sn.ok.kel)) { sn.stage = 'pick'; sn.ok = {}; sn.pickAt = Math.max(0, t); sn.open = null; }
@@ -1076,26 +1229,86 @@
         sn.in.push(food); sn.got = { who, food, n: (sn.got ? sn.got.n : 0) + 1 };
         if (sn.in.length >= learn.with.length) learnOn(sc, sn, t);
       }
-      if (m.e === 'work' && sn.stage === 'step' && m.s === sn.step) {
-        const n = clamp(m.n | 0, 0, 12), k8 = learn.do[sn.step], len = (learn.dips || ['mouka']).length; if (!n) return;
-        if (k8 === 'crumb') { if (m.i !== undefined && (m.i | 0) !== sn.dips % len) return; sn.dips++; }
-        const ratio = KITCHEN.amount(k8, true, learn) / KITCHEN.amount(k8, false, learn), idle = (now() - sn.tugAt[other]) / 1000;
-        sn.n += n * (sn.two ? 1 + (ratio - 1) * clamp((idle - 0.4) / 0.8, 0, 1) : 1); sn.by[who] += n;
-        if (sn.two) {
-          const gap = now() - sn.lastTugAt;
-          sn.turns = n === 1 && sn.lastTug === other && gap >= 180 && gap < 1000 ? sn.turns + 1 : 0;
-          if (sn.turns >= 3 && now() - sn.comboAt >= 300) { sn.n++; sn.combo++; sn.comboAt = now(); }
+      if (sn.stage !== 'work' || m.s !== sn.step || !BUSY.slice(2).includes(m.e)) return;
+      const p = m.p | 0, st = sn.m[p], def = (KITCHEN.steps(learn, sn.two, cfg)[sn.step] || [])[p];
+      if (!st || !def || st.done || !KITCHEN.may(sn, who, p, t, S.online)) return;
+      if (who === st.by && st.went == null) st.went = Math.max(0, t);                      // its owner has made a start on it (even a stroke that missed)
+      const done = (how, more) => stepDone(sc, sn, p, t, how, { who, ...more });
+      const did = (n) => { sn.by[who] += n; sn.tugAt[who] = now(); };
+      const both2 = sn.two && st.by === 'both';                                            // a step for both, with two
+      // the help for one working while the other has stopped, and the bonus for taking turns (a step for both)
+      const together = (n) => {
+        const ratio = KITCHEN.need({ ...def, by: 'both' }, true, cfg) / KITCHEN.need({ ...def, by: 'both' }, false, cfg), idle = (now() - sn.tugAt[other]) / 1000;
+        st.n += n * (1 + (ratio - 1) * clamp((idle - 0.4) / 0.8, 0, 1));
+        const gap = now() - sn.lastTugAt;
+        sn.turns = n === 1 && sn.lastTug === other && gap >= 180 && gap < 1000 ? sn.turns + 1 : 0;
+        if (sn.turns >= 3 && now() - sn.comboAt >= 300) { st.n++; sn.combo++; sn.comboAt = now(); }
+        sn.lastTug = who; sn.lastTugAt = now();
+      };
+      if (m.e === 'work' && st.rule === 'count') {
+        const n = clamp(m.n | 0, 0, 12); if (!n) return;
+        if (st.k === 'knead') {
+          if (m.side !== 'l' && m.side !== 'r') return;
+          if (st.lastSide !== null && m.side === st.lastSide && !(both2 && (now() - sn.tugAt[other]) / 1000 > 1.2)) return;
+          st.lastSide = m.side;
         }
-        sn.lastTug = who; sn.lastTugAt = now(); sn.tugAt[who] = now();
-        // crumbing ends only with a piece through its last bowl: once the work is done, or the other has stopped
-        if (k8 === 'crumb' ? sn.dips % len === 0 && (sn.n >= sn.need || idle > 1.2) : sn.n >= sn.need) learnOn(sc, sn, t);
+        if (both2) together(n); else st.n += n;
+        did(n);
+        if (st.pip === 0 && st.n >= st.pipAt) { st.pip = 1; return post(sn, p, 'pip', { who }); }   // the pip drops in: fished out before the step is done
+        if (st.n >= st.need && st.pip !== 1) done('done');
       }
-      if (m.e === 'out' && sn.stage === 'cook' && m.s === sn.step) {
-        const at = clamp(Number.isFinite(+m.at) ? +m.at : t, t - 2, t), f = (at - sn.cookAt) / KITCHEN.COOKLEN, [a, b] = KITCHEN.GREEN[who];
-        if (f < a) return no('early');
-        const ok = f <= b; if (!ok) sn.burnt++;
-        sn.cooked = { ok, who, n: (sn.cooked ? sn.cooked.n : 0) + 1 };
-        learnOn(sc, sn, t);
+      if (m.e === 'work' && st.rule === 'order') {
+        const n = clamp(m.n | 0, 0, 12), len = def.dips.length; if (!n) return;
+        if (m.i !== undefined && (m.i | 0) !== st.dips % len) return;
+        st.dips++;
+        const idle = (now() - sn.tugAt[other]) / 1000;
+        if (both2) together(n); else st.n += n;
+        did(n);
+        // crumbing ends only with a piece through its last bowl: once the work is done, or the other has stopped
+        if (st.dips % len === 0 && (st.n >= st.need || idle > 1.2)) done('done');
+      }
+      if (m.e === 'work' && st.rule === 'set') {
+        const i = m.i | 0; if (m.i === undefined || i < 0 || i >= st.need || st.jar !== true || (st.bits >> i) & 1) return;
+        st.bits |= 1 << i; st.n++; did(1);
+        if (st.n >= st.need) done('done');
+      }
+      if (m.e === 'jar' && st.rule === 'set' && st.jar === false) {
+        const food = String(m.food);
+        if (food === def.of) { st.jar = true; did(1); post(sn, p, 'jar', { who }); }
+        else if (world.cookbook.food[food]) { if (!st.bad.includes(food)) { st.bad.push(food); sn.wrong++; } no('wrong', food, p); }
+      }
+      if (m.e === 'pip' && st.pip === 1) {
+        st.pip = 2; did(1);
+        if (st.n >= st.need) done('done');
+      }
+      if (m.e === 'out' && st.rule === 'bar') {
+        const at = clamp(Number.isFinite(+m.at) ? +m.at : t, t - KITCHEN.LAG, t), f = (at - st.cookAt) / st.len, [a, b] = KITCHEN.GREEN[who];
+        if (f < a) return no('early', null, p);
+        if (f > b) slip(sn, st);
+        did(1); done(f > b ? 'late' : 'ok');
+      }
+      if (m.e === 'out' && st.rule === 'pieces') {
+        const i = m.i | 0, pc = st.pcs[i]; if (!pc || pc.out || pc.side !== (m.side | 0)) return;
+        const at = clamp(Number.isFinite(+m.at) ? +m.at : t, t - KITCHEN.LAG, t), f = (at - pc.from) / KITCHEN.PIECE.len;
+        if (f < KITCHEN.PIECE[who]) return no('early', null, p);
+        let how = 'ok';
+        if (f >= 1) { pc.burnt = pc.out = true; slip(sn, st); how = 'burnt'; }                 // black already (the room had not seen it yet)
+        else if (st.turn && pc.side === 0) { pc.side = 1; pc.from = at; how = 'turn'; }         // its other side starts now
+        else pc.out = true;
+        did(1);
+        if (st.pcs.every((q) => q.out)) done(how, { i }); else post(sn, p, how, { i, who });
+      }
+      if (m.e === 'pour' && st.rule === 'fill') {
+        const q = m.q | 0, qs = st.qs ? st.qs[who] : null;                                   // each press counts once, whenever it comes
+        if (q < 1 || q > 64 || (qs ? qs.includes(q) : q <= (st.q[who] | 0))) return;
+        if (qs) qs.push(q);
+        st.q[who] = Math.max(st.q[who] | 0, q);
+        st.fill = Math.round((st.fill + clamp(+m.ms || 0, 0, KITCHEN.POUR.max * 1000) / (KITCHEN.POUR.len * 1000)) * 1000) / 1000;
+        did(1);
+        const [lo, hi] = KITCHEN.POUR[who];
+        if (st.fill > hi) { slip(sn, st); done('spill'); }
+        else if (st.fill >= lo) done('ok');
+        else no('little', null, p);
       }
     }
     // Malování: what a phone says. `cells`: cells of the layer now being painted that its own strokes have covered
@@ -1182,7 +1395,7 @@
       if (k === 'echo') return by(sn.misses + sn.hints, sn.two ? 4 : 3);                // slips, and strokes played only once the drum was shown
       if (k === 'rescue') return by(sn.misses, Math.floor(sn.maxLives / 2));               // buoys handed back do not undo a miss
       if (k === 'kitchen' && sn.mode === 'serve') return by(sn.maxLives - sn.lives + Math.floor(sn.burnt / 2), Math.floor(sn.maxLives / 2));   // guests who left hungry, and burnt food
-      if (k === 'kitchen') return by(sn.wrong + sn.burnt - 1, sn.two ? 4 : 3);              // learning: wrong picks from the shelf, and burnt food (one is free)
+      if (k === 'kitchen') return by(sn.wrong + sn.burnt - (sc.kitchen.free || 1), sn.two ? 4 : 3);   // learning: wrong picks and jars, and slips (burnt, spilt; one a step); `free` of them still earn three
       if (k === 'tower' && sc.tower.officers) return Math.min(sn.from ? 2 : 3, by(sn.maxLives - sn.lives + sn.taken, Math.floor(sn.maxLives / 2)));   // Pergola: a piece the officials took counts like a heart lost
       if (k === 'tower' && sn.from) return Math.min(2, by(sn.maxLives - sn.lives, Math.floor(sn.maxLives / 2)));   // built on from a flag: not all of it cleanly
       if (sn.maxLives) return by(sn.maxLives - sn.lives, Math.floor(sn.maxLives / 2));

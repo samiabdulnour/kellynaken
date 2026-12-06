@@ -330,6 +330,32 @@ Eight separate objects in two rows of four, each with clear magenta space around
 No people, no hands. No magenta or purple anywhere on the objects. Same pixel-art style and palette as set up. No text, no labels.
 ```
 
+### P38. Kitchen helpers
+
+The jars, the oil bottle and jug, the pan from above, the dough under its cloth, the egg slicer and the festive tray, for the close-up kitchens.
+
+```text
+P38, kitchen helpers for a close-up cooking game. Landscape, 3:2 (1536x1024). Magenta background.
+
+Twelve separate objects in three rows of four, each with clear magenta space around it, all to one scale, seen from the front at a slight angle from above, drawn large and simple so each one reads at a glance even when shrunk very small. Each object is one solid piece: where an object has several parts, they touch or overlap. Top row: three small glass spice jars with no labels standing touching in a row, the first full of dark red sumac, the second of brown ground cinnamon, the third of white salt; a small glass jar of bright red sweet paprika; a green glass bottle of olive oil tilted to the right, pouring a thin golden stream; a blue enamel water jug. Middle row: a black frying pan seen straight from above with a little shining oil in it; a white paper towel with four golden toasted pieces of flatbread on it; a wooden bowl of dough covered with a red-and-white checked kitchen cloth; a round kitchen clock. Bottom row: an open metal egg slicer with a peeled egg lying in it; the same egg slicer pressed shut, the egg cut into round slices; a fork and a butter knife crossed; a round festive tray with an empty white paper doily on it.
+
+No people, no hands. No magenta or purple anywhere on the objects. Same pixel-art style and palette as set up. No text, no labels.
+```
+
+### P39. Food in the making
+
+Food halfway done: torn and toasted bread, a puffed placka, a half-peeled egg, a gherkin fan.
+
+```text
+P39, food in the making, for a close-up cooking game. Landscape, 3:2 (1536x1024). Magenta background.
+
+Twelve separate objects in three rows of four, each with clear magenta space around it, all to one scale, seen from the front at a slight angle from above, drawn large and simple. Each object is one solid piece. Top row: a round Lebanese flatbread with one piece torn off; four small torn pieces of flatbread in a row, touching, the first pale, the second golden, the third dark brown, the fourth burnt black; a round flatbread puffed up high like a balloon; a smooth round ball of dough. Middle row: a hard-boiled egg half peeled, with white shell bits beside it; a small heap of chopped cucumber and tomato pieces; a small heap of golden toasted almonds; a small heap of browned minced meat with bits of onion. Bottom row: a small heap of cooked chickpeas; a lemon half with one white pip beside it, touching; a slice of white bread half spread with yellow butter; a small pickled gherkin, dark olive green, cut lengthways into a fan with the slices joined at one end.
+
+No people, no hands. No magenta or purple anywhere on the objects. Same pixel-art style and palette as set up. No text, no labels.
+```
+
+Like P29–P32 and P36–P37, these are not wired in yet; the game is complete with the stand-ins drawn in code.
+
 ---
 
 ## Optional: prababi Maruška's face
@@ -365,6 +391,8 @@ The two kitchens and the painting level open with a short remembered film. Dalal
 | P35 | Guests and campers (optional) | Wide rows | the two serving levels |
 | P36 | Ingredients for chlebíčky | Landscape | Maruščina kuchyně |
 | P37 | Chlebíčky and a festive tray | Landscape | Maruščina kuchyně |
+| P38 | Kitchen helpers (jars, slicer, tray, pan from above) | Landscape | both close-up kitchens |
+| P39 | Food in the making (bread pieces, puffed placka, peeled egg) | Landscape | both close-up kitchens |
 
 ## Sending me pictures
 
