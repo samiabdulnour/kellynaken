@@ -21,6 +21,8 @@
 // A scrolling picture is repeated with every other copy mirrored; `tile: 'repeat'` repeats it as it is.
 //   run     a side-scrolling dash on surfboards, a little faster all the time: jump the fins, stay down under the parrots
 //           `skin: 'ski'`: the same run on skis down a snowy slope (Klínovec): `art` per kind (rock, snowman, spruce, high), `say` its own words
+//           `mode: 'slalom'`: seen from above, steered with ◀ ▶ through gates, Skok over what lies across, ▼ under birds
+//           (game.js Slalom, room.js course.slalom); `slalom` holds its course numbers, `art` and `say`
 //   drums   the concert: the band plays a song (`song`), its notes fall down three lanes: tap each as it reaches the line
 //           and it sounds. Alan plays the drums; with two, Kendrick plays the guitar on the left two lanes and Kellyn
 //           the bass on the right one; alone, your own instrument on all three, and the other's part plays itself
@@ -61,6 +63,7 @@
 // The boomerang is for throwing: in a dash it gives three throws that fly ahead, knock out the next thing in the way
 // (for both of them) and come back.
 // Texts are drafts. The story of who or what is behind it all is still open.
+const TRY = typeof window !== 'undefined' && !!window.INSPECT;   // the zkušební verze (/v3/) tries new things first
 window.WORLD = {
   title: 'Kellyn a Ken',
   subtitle: 'Rodinná mise',
@@ -120,7 +123,8 @@ window.WORLD = {
   // dipped in, in order (crumb), `fact` one true line about it. `lay`: a chlebíček, whose crumb step is laying its
   // `dips` on a slice of veka, one after another (the same rule; the phone draws and says it so). `tip`: a step's own
   // words, by station, instead of the usual ones (so a dish with a tip uses that station once). `burnt`: its own words
-  // when the cooking is taken out late.
+  // when the cooking is taken out late. `cook`: what goes into the pot, pan or oven, by station, when it is not `with[0]`
+  // (drawn inside it instead of the finished dish).
   cookbook: {
     food: {
       cizrna: { name: 'cizrna', look: ['#E2C27A', 'pile'] }, tahini: { name: 'sezamová pasta', look: ['#C99A5B', 'jar'] },
@@ -159,10 +163,13 @@ window.WORLD = {
     dishes: {
       hummus: { name: 'Hummus', parts: ['hummus'], learn: { with: ['cizrna', 'tahini', 'citron'], not: ['jahody', 'cokolada'], do: ['pound'], fact: 'Hummus je kaše z cizrny a sezamové pasty. Nabírá se chlebem.' } },
       tabule: { name: 'Tabule', parts: ['tabule'], learn: { with: ['petrzel', 'rajce', 'bulgur'], not: ['banan', 'cukr'], do: ['board', 'bowl'], fact: 'Tabule je salát a nejvíc je v něm petrželky. Krájí se hodně najemno.' } },
-      fattus: { name: 'Fattúš', parts: ['fattus'], learn: { with: ['chleb', 'okurka', 'rajce'], not: ['cokolada', 'kakao'], do: ['board', 'oven'], fact: 'Fattúš je salát a křupou v něm kousky opečeného chleba.' } },
+      fattus: { name: 'Fattúš', parts: ['fattus'], learn: { with: ['chleb', 'okurka', 'rajce'], not: ['cokolada', 'kakao'], do: ['board', 'pan', 'bowl'], cook: { pan: 'chleb' },
+        tip: { board: 'Nakrájej placku na čtverečky! Klepej rychle na prkénko.', pan: 'Opeč kousky chleba na pánvi! Vytáhni je, až bude ručička v zeleném.',
+          bowl: 'Přidej zeleninu, citron, olej a sumák! Kruž prstem dokola.' }, burnt: 'Chleba se spálil! Příště ho vytáhni dřív.',
+        fact: 'Fattúš je salát s kousky včerejšího chleba. Opečou se na pánvi, aby křupaly.' } },
       chleb: { name: 'Libanonský chléb', parts: ['chleb'], learn: { with: ['mouka', 'voda', 'drozdi'], not: ['kecup', 'jahody'], do: ['roll', 'oven'], fact: 'Je to tenká placka. V horké troubě se nafoukne jako balón.' } },
       kibbe: { name: 'Kibbe', parts: ['kibbe'], learn: { with: ['bulgur', 'maso', 'cibule'], not: ['banan', 'cukr'], do: ['roll', 'pan'], fact: 'Kibbe jsou šišky z bulguru a mletého masa.' } },
-      ryzesmasem: { name: 'Rýže s masem', parts: ['ryze', 'maso'], learn: { with: ['ryze', 'maso', 'skorice'], not: ['jahody', 'kakao'], do: ['pan', 'pot'], fact: 'Rýže s masem voní skořicí.' } },
+      ryzesmasem: { name: 'Rýže s masem', parts: ['ryze', 'maso'], learn: { with: ['ryze', 'maso', 'skorice'], not: ['jahody', 'kakao'], do: ['pan', 'pot'], cook: { pan: 'maso', pot: 'ryze' }, fact: 'Rýže s masem voní skořicí.' } },
       ryba: { name: 'Ryba', parts: ['ryba'], learn: { with: ['ryba', 'mouka', 'citron'], not: ['cokolada', 'banan'], do: ['crumb', 'pan'], dips: ['mouka'], fact: 'Libanon leží u moře, a tak se tam jí hodně ryb.' } },
       labne: { name: 'Labne', parts: ['labne'], learn: { with: ['jogurt', 'sul', 'olej'], not: ['kakao', 'jahody'], do: ['bowl'], fact: 'Labne je jogurt, který celou noc odkapává. Je hustý jako sýr.' } },
       rizek: { name: 'Řízek', parts: ['rizek'], learn: { with: ['maso', 'vejce', 'strouhanka'], not: ['jahody', 'cukr'], do: ['pound', 'crumb', 'pan'], dips: ['mouka', 'vejce', 'strouhanka'], fact: 'Maso se naklepe a obalí v mouce, vejci a strouhance.' } },
@@ -449,9 +456,25 @@ window.WORLD = {
         // Byron Bay: the bulge of the east coast north of Sydney, the easternmost point of the mainland
         { id: 'australia-sea', name: 'Na vlně', at: [167, 106], label: 'below', bg: 'australia-sea', scroll: true, play: 'run', code: 'SURF', thing: { id: 'dalekohled', at: [150, 150] }, ground: 200, tile: 'repeat', pickup: 'boomerang',
           // `speed`: how fast the sea goes by at the start and at the end, in pixels a second; `heart`: when a heart floats by, to
-          // jump into for one back (room.js: course.run lays the course out)
-          run: { seconds: 40, speed: [70, 105], heart: 0.62, low: 'žralok', high: 'papoušek', board: true, art: { low: ['aussie', 'fin', 'fin2'], high: ['parrot', 'parrot1', 'parrot2'] } },
-          talk: [['', 'V Byron Bay se zvedají pořádné vlny. Vy to zvládnete na prkně!'], ['', 'Na prkno! Žraloka přeskoč, pod papouškem zůstaň dole.']] },
+          // jump into for one back (room.js: course.run lays the course out, or course.slalom for the slalom)
+          // A slalom between buoys, seen from above, like Klínovec. (mode 'side', seconds 40, speed [70, 105] and the two old
+          // sentences below `talk` bring back the old side-view surf, if ever wanted.)
+          run: { mode: 'slalom', seconds: 45, speed: [64, 96], heart: 0.62, low: 'žralok', high: 'papoušek', board: true,
+            art: { low: ['aussie', 'fin', 'fin2'], high: ['parrot', 'parrot1', 'parrot2'] },
+            slalom: { gate: [56, 46], swing: [24, 38], gap: [1.8, 1.25], pairs: [0.34, 0.5, 0.7], gold: [0.4, 0.58, 0.78], edge: [10, 182],
+              things: { tall: ['reef'], low: ['fin'] }, rows: { jump: 'wave', duck: 'parrot' },
+              art: { fin: ['aussie', 'fin', 'fin2'], parrot: ['parrot', 'parrot1', 'parrot2'] },
+              say: { start: 'Šipkami zatáčíš a skrčíš se, Skok skáče.', gate: 'Projeď mezi bójkami!', path: 'Jeď po bílé stopě!', jump: 'Skoč přes vlnu!', duck: 'Papoušci! Skrč se.',
+                low: { fin: 'Žraloka přeskoč, nebo ho objeď!' }, tall: 'Skálu objeď!', heart: 'Jeď pro srdíčko!', pick: 'Najeď na bumerang!', pair: 'Každý svou brankou!',
+                gold: 'Zlaté bójky! Trefíš je?', half: 'Půlka cesty!', last: 'Poslední bójky!', best: 'Mistr vln!', ride: 'Házej bumerang!', back: 'Zase na prkně!',
+                oops: 'Žbluňk!', won: ['Jste zpátky na pláži!', 'Jsi zpátky na pláži!'] } } },
+          talk: [['', ['V Byron Bay se zvedají pořádné vlny. Vy to na prkně zvládnete!', 'V Byron Bay se zvedají pořádné vlny. Ty to na prkně zvládneš!']],
+              ['', ['Šipkami zatáčíte. Projeďte mezi bójkami!', 'Šipkami zatáčíš. Projeď mezi bójkami!']],
+              ['', ['Přes vlnu skočte, pod papoušky se skrčte, žraloky a skály objeďte.', 'Přes vlnu skoč, pod papoušky se skrč, žraloky a skály objeď.']],
+              ['', ['Kde jsou dvě branky vedle sebe, jeďte každý svou: Kellyn růžovou, Kendrick modrou.', 'Na vodě je bílá stopa. Když nevíš kudy, jeď po ní.']],
+              ['', ['Když někomu dojdou srdíčka, svezete se spolu na jednom prkně.', 'Pozor na srdíčka! Když dojdou, jedeš znovu.']]]
+          // the side view's: [['', 'V Byron Bay se zvedají pořádné vlny. Vy to zvládnete na prkně!'], ['', 'Na prkno! Žraloka přeskoč, pod papouškem zůstaň dole.']]
+          },
         // Koalas sit still, small, in the forks and on the trunks of the bush picture (S15). A hiding place is [x, y, pose]:
         // where its feet are on the picture, and whether it hugs the trunk (branch), looks round it (side) or peeks over leaves (peek).
         { id: 'australia-outback', name: 'Buš', at: [151, 102], label: 'left', bg: 'australia-bush', play: 'find', code: 'KOALA', thing: { id: 'kruh', at: [60, 112] }, ground: 284,
@@ -607,19 +630,29 @@ window.WORLD = {
       saves: [{ id: 'monika', name: 'Babi Monika' }],
       look: { sky: '#BFD8EE', far: '#E8F0F8', far2: '#9DB6CF', ground: '#EEF3F9', line: '#B9C9DB' },
       scenes: [
-        // The surf on skis (game.js: SLOPE): the piste falls to the right; rocks, snowmen and little spruces to jump, a crow
-        // to stay down under. The far picture (S23) goes by slowly, once across over the whole run: the summit with its tower
-        // (left) at the start, Ostrov's roofs (right) at the finish. The key hangs in a spruce of the near forest (measured on
-        // the stand-in: measure it again when S23 comes).
-        // `say`: its own words; `art`: [sheet, pose] per kind, from the 'slope' sheet (P33; drawn in code until it comes).
+        // Down Klínovec on skis, seen from above, a slalom (game.js Slalom, room.js course.slalom): ◀ ▶ through the gates,
+        // Skok over a fallen trunk, ▼ under the crows, round the spruces, rocks and snowmen. S23 is the story picture and
+        // the finish view: the summit with its tower (left) while the story is told, Ostrov's roofs (right) at the bottom.
+        // The key hangs in a spruce of the near forest (measured on the stand-in: measure it again when S23 comes).
+        // `slalom`: the course's numbers, `art` ([sheet, pose] from the 'slope' sheet, P33; drawn in code until it comes)
+        // and `say`. The keys outside it are the side view's (game.js Runner, room.js course.run): `mode: 'side'` brings it back.
         { id: 'babi-klinovec', name: 'Klínovec', at: [120, 68], label: 'right', bg: 'klinovec-slope', scroll: true, play: 'run', code: 'LYZE', thing: { id: 'klicsklep', at: [160, 158] }, ground: 196,
-          run: { seconds: 45, speed: [66, 100], heart: 0.6, low: 'kámen', high: 'vrána', skin: 'ski',
+          run: { mode: 'slalom', seconds: 50, speed: [60, 92], heart: 0.6, low: 'kámen', high: 'vrána', skin: 'ski',
             art: { rock: ['slope', 'rock'], snowman: ['slope', 'snowman'], spruce: ['slope', 'spruce2'], high: ['slope', 'crow'] },
             say: { fin: { rock: 'Skoč přes kámen!', snowman: 'Skoč přes sněhuláka!', spruce: 'Skoč přes stromek!' }, high: 'Vrána! Zůstaň dole.',
-              back: 'Zase na lyžích!', last: 'Poslední skoky!', best: 'Mistr sjezdu!', oops: 'Bác!', won: ['Jste dole. Ostrov je kousek!', 'Jsi dole. Ostrov je kousek!'] } },
+              back: 'Zase na lyžích!', last: 'Poslední skoky!', best: 'Mistr sjezdu!', oops: 'Bác!', won: ['Jste dole. Ostrov je kousek!', 'Jsi dole. Ostrov je kousek!'] },
+            slalom: { gate: [52, 42], swing: [24, 38], gap: [1.8, 1.25], pairs: [0.3, 0.46, 0.66], gold: [0.36, 0.56, 0.76], edge: [14, 178], balls: 3,
+              things: { tall: ['spruce'], low: ['rock', 'snowman'] }, rows: { jump: 'log', duck: 'crow' },
+              art: { spruce: ['slope', 'spruce'], rock: ['slope', 'rock'], snowman: ['slope', 'snowman'], broken: ['slope', 'snowman2'], crow: ['slope', 'crow'], log: ['slope', 'log'] },
+              say: { start: 'Šipkami zatáčíš a skrčíš se, Skok skáče.', gate: 'Projeď brankou!', path: 'Jeď po stopě!', jump: 'Skoč přes kmen!', duck: 'Vrány! Skrč se.',
+                low: { rock: 'Kámen přeskoč, nebo ho objeď!', snowman: 'Sněhuláka přeskoč, nebo ho objeď!' }, tall: 'Stromek objeď!', heart: 'Jeď pro srdíčko!',
+                pair: 'Každý svou brankou!', gold: 'Zlatá branka! Trefíš ji?', half: 'Půlka trati!', last: 'Poslední branky!', best: 'Mistr slalomu!',
+                ride: 'Házej sněhové koule!', back: 'Zase na lyžích!', oops: 'Bác!', won: ['Jste dole. Ostrov je kousek!', 'Jsi dole. Ostrov je kousek!'] } } },
           talk: [['', 'Z Klínovce vede sjezdovka dolů k Ostrovu.'], ['', ['Někdo tam dole na vás čeká!', 'Někdo tam dole na tebe čeká!']],
-            ['hero', ['Na lyže! Sjedeme to až dolů.', 'Na lyže! Sjedu to až dolů.']],
-            ['', 'Kámen, sněhuláka i stromek přeskoč. Pod vránou zůstaň dole.'],
+            ['hero', ['Na lyže! Sjedeme to slalomem.', 'Na lyže! Sjedu to slalomem.']],
+            ['', ['Šipkami zatáčíte. Projeďte každou brankou.', 'Šipkami zatáčíš. Projeď každou brankou.']],
+            ['', ['Přes kmen skočte, pod vránami se skrčte a stromky objeďte.', 'Přes kmen skoč, pod vránami se skrč a stromky objeď.']],
+            ['', ['Kde jsou dvě branky vedle sebe, jeďte každý svou: Kellyn růžovou, Kendrick modrou.', 'Ve sněhu je stopa. Když nevíš kudy, jeď po ní.']],
             ['', ['Když někomu dojdou srdíčka, svezete se spolu.', 'Pozor na srdíčka! Když dojdou, jedeš znovu.']]] },
         // Her cellar on Christmas morning (play 'flat', like Byt): she went down for the Christmas decorations, everything
         // stored came down, and she is shut in her slatted compartment behind it. The cellar is seen like Byt's

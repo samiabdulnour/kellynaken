@@ -191,7 +191,7 @@ A sunny day, seen from the sand looking out to sea. A bright blue sky with a few
 Same pixel-art style and palette as set up. No text.
 ```
 
-### S7. The open sea (this one scrolls)
+### S7. The open sea (scrolls in the side run; the slalom shows it at the start and at the finish)
 
 ```text
 S7, the open sea for a surfing level. Landscape, 3:2 (1536x1024).
@@ -283,6 +283,18 @@ P3, objects for the Australia level. Landscape, 3:2 (1536x1024). Magenta backgro
 Eight separate objects in two rows of four, each with clear magenta space around it. Top row: a grey shark fin with a little white foam at its base; the same fin leaning the other way; a wooden boomerang; the same boomerang turned a quarter turn. Bottom row: a yellow surfboard with a red stripe seen from the side; a kangaroo standing, seen from the side; the same kangaroo in mid-hop; a small palm tree.
 
 Same pixel-art style and palette as set up. No text.
+```
+
+### P39. Surf things from above (optional)
+
+The game draws all of these itself until they come, so this sheet can wait.
+
+```text
+P39, things for a surfing game, seen from a high angle in front, the way the game shows the sea from above. Landscape, 3:2 (1536x1024). Magenta background.
+
+Eight separate objects in two rows of four, each with clear magenta space around it, seen slightly from above, all to one scale. Top row: a round yellow buoy with a small yellow flag on a short pole and a thin ring of white foam at the waterline; the same buoy in orange; the same buoy in pink; a dark grey sea rock sticking out of the water with white foam round its foot. Bottom row: a yellow surfboard with a red stripe seen straight from above, its nose pointing down; a short piece of breaking wave seen from above, a curl of white foam, that can be repeated side by side; a grey shark fin cutting the water with its dark shadow under the surface; the edge of a sandy beach seen from above with a red-and-yellow lifesaving flag and foam along the water's edge.
+
+No magenta or purple anywhere on the objects. Same pixel-art style and palette as set up. No text, no letters.
 ```
 
 ### P4. Rewards and map markers
@@ -542,6 +554,7 @@ Same pixel-art style and palette as set up. No text, no logos.
 | P5 | Strahov objects | Landscape |
 | P6 | The drum kit | Landscape |
 | P3 | Australia objects | Landscape |
+| P39 | Surf things from above (optional) | Landscape |
 | P4 | Rewards and map markers | Landscape |
 | S14 | Praha 6: the concert | Portrait |
 | S15 | Australia: the bush forest | Wide landscape |
