@@ -3937,7 +3937,10 @@
     const SPRAY = SEA ? ['#FFFFFF', '#BFE8FF', '#FFFFFF'] : ['#FFFFFF', '#E3ECF6', '#FFFFFF'], FEATHERS = SEA ? ['#1FA463', '#CC2233', '#3E7BD6', '#FFD43A'] : ['#2B2F38', '#4A4F5C', '#2B2F38'];
     const DING = [523, 587, 659, 698, 784, 880, 988, 1047];
     // ---- the bar and the buttons (the walk's pad) ----
-    const view = stage(`<span class="lives"></span><span class="count flag"><b>0</b>${who === 'ken' ? '<i class="gold"></i><span>0</span>' : ''}</span><span class="meter"><i></i></span>${mateHere() ? `<span class="mate" style="display:flex;align-items:center;gap:.25em">${face(mate(), 0, 1)}<span class="lives" style="font-size:.7em"></span></span>` : ''}`, SAY.start || '');
+    // The partner's face by their hearts is 14 px tall whoever it is, and sticks out into the bar's padding (game.css
+    // .bar.hud .mate .face), so the bar stays y 0-20 and the partner, drawn BEHIND up the screen, stays clear under it.
+    const mf = mateHere() && K.sprites[mate()] && K.sprites[mate()].faces, mateFace = mf ? face(mate(), 0, 14 / (mf.h * (mf.scale || 1))) : '';
+    const view = stage(`<span class="lives"></span><span class="count flag"><b>0</b>${who === 'ken' ? '<i class="gold"></i><span>0</span>' : ''}</span><span class="meter"><i></i></span>${mateHere() ? `<span class="mate" style="display:flex;align-items:center;gap:.25em">${mateFace}<span class="lives" style="font-size:.7em"></span></span>` : ''}`, SAY.start || '');
     const mateLives = view.hud.querySelector('.mate .lives');
     const pressDir = (d) => { s.order = s.order.filter((q) => q !== d).concat(d); s.dir = s.order[s.order.length - 1] || 0; };   // both held: the last one pressed wins
     const liftDir = (d) => { s.order = s.order.filter((q) => q !== d); s.dir = s.order[s.order.length - 1] || 0; };
