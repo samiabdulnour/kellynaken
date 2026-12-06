@@ -1171,10 +1171,10 @@
   // Screen y grows down the slope; x runs across it. `y` is always the snow (or the water) under a thing, its feet.
   // The optional P38/P39 sheets would replace these; the 'slope' sheet (P33) the four ski things.
   const TOP = {
-    snow: '#F4F8FC', cord: '#E3ECF6', track: '#C9D8E8', deep: '#FCFDFF', shade: 'rgba(120,150,190,.35)', grey: '#7A6F6A', sea: '#2C9BD8', swell: '#4FB3E8', seaShade: 'rgba(18,48,92,.35)',
+    snow: '#F4F8FC', cord: '#E3ECF6', track: '#C9D8E8', deep: '#FCFDFF', shade: 'rgba(120,150,190,.35)', grey: '#7A6F6A', sea: '#2C9BD8', swell: '#4FB3E8', deepSea: '#2589C4', seaShade: 'rgba(18,48,92,.35)',
     cloth: { a: '#CC2233', b: '#1F55D6', pink: '#F0448F', blue: '#1F55D6', gold: '#FFD43A', grey: '#7A6F6A' },
     dark: { a: '#8E1724', b: '#153C99', pink: '#B82E6B', blue: '#153C99', gold: '#C9971C', grey: '#5B524E' },
-    buoy: { a: '#FFD43A', b: '#E8742A', pink: '#F0448F', blue: '#3E7BD6', gold: '#FFD43A', grey: '#7A6F6A' },
+    buoy: { a: '#FFD43A', b: '#E8742A', pink: '#F0448F', blue: '#3E7BD6', gold: '#F2A900', grey: '#7A6F6A' },   // gold: deeper than the yellow buoys
   };
   // A filled oval with a rim, centred on (cx, cy), rx across and ry up and down.
   function blob(cx, cy, rx, ry, fill, rim) {
@@ -1201,19 +1201,46 @@
     const o48 = (((y0 - scroll * 0.8) % 48) + 48) % 48;
     for (let y = o48 - 48; y < H + 48; y += 48) { slalomThing('spruce', 2, y, 0); slalomThing('spruce', W - 2, y + 24, 0); }
   }
-  // The sea seen from above: swell going by in rows of lighter dashes, drifting a little, and foam along both sides.
+  // The sea seen from above: swell going by in rows of lighter dashes, drifting a little, darker water between, the
+  // sun glinting here and there, and foam along both sides (where the waves break on the sandbanks).
   function seaTop(scroll, y0, e0, e1, t) {
     rect(-4, 0, W + 8, H, TOP.sea);
     const o = (((y0 - scroll) % 24) + 24) % 24;
     for (let y = o - 24, n = Math.floor((scroll - y0) / 24); y < H + 24; y += 24, n++) {
       const dx = ((((n * 13 + t * 5) % 22) + 22) % 22);
-      for (let x = -22 + dx; x < W; x += 22) rect(Math.round(x), y, 7, 1, TOP.swell);
+      for (let x = -22 + dx; x < W; x += 22) { rect(Math.round(x), y, 7, 1, TOP.swell); rect(Math.round(x) + 11, y + 12, 5, 1, TOP.deepSea); }
+      for (let k = 0; k < 3; k++) { const gx = ((n * 53 + k * 71) % 180 + 180) % 180 + 6; if (Math.sin(t * 3 + n + k * 2) > 0.7) rect(gx, y + 6 + k * 4, 1, 1, '#FFFFFF'); }   // a glint
     }
-    for (const ex of [e0, e1]) for (let y = ((o * 2) % 6) - 6; y < H; y += 6) rect(ex + Math.round(Math.sin((y + scroll) * 0.15 + t * 2)), y, 2, 3, 'rgba(255,255,255,.7)');
+    for (const ex of [e0, e1]) {
+      const side = ex < W / 2 ? -1 : 1;
+      rect(side < 0 ? -4 : ex + 2, 0, side < 0 ? ex + 2 : W - ex + 2, H, 'rgba(255,255,255,.12)');                 // the shallower water outside
+      for (let y = ((o * 2) % 6) - 6; y < H; y += 6) rect(ex + Math.round(Math.sin((y + scroll) * 0.15 + t * 2)), y, 2, 3, 'rgba(255,255,255,.7)');
+    }
   }
-  // A thing to steer round, its feet at (x, y). `u`: seconds since it was hit or knocked out (undefined: not).
+  // Byron Bay's beach at the end of the surf, the water's edge at y and the sand below it: the shallows, foam washing up
+  // and back, wet sand, dry sand, and the lifesavers' red-and-yellow flags to come in between.
+  function beachTop(y, t) {
+    y = Math.round(y);
+    if (y > H + 20) return;
+    rect(-4, y - 22, W + 8, 22, 'rgba(150,225,240,.4)');                                        // the shallows over the sand
+    const wash = Math.round(Math.sin(t * 1.4) * 3);
+    for (let x = -2; x < W + 2; x += 2) {
+      const e = y + wash + Math.round(Math.sin(x * 0.09 + t * 1.8) * 2);
+      rect(x, e, 2, H - e + 4, '#D9B97A'); rect(x, e + 6, 2, H - e, '#F2D8A0');                    // wet sand, then dry
+      rect(x, e - 2, 2, 2, '#FFFFFF'); if ((x >> 1) % 3 === 0) rect(x, e - 4, 2, 1, 'rgba(255,255,255,.7)');   // the foam's edge
+    }
+    for (let k = 0; k < 40; k++) { const sx = (k * 37) % W, sy = y + 12 + ((k * 23) % 70); if (sy < H) rect(sx, sy, 1, 1, '#C9A766'); }   // a few grains
+    for (const fx of [40, 152]) {                                                               // a flag on a pole, half red, half yellow
+      const fy = y + 30, wv = Math.round(Math.sin(t * 6 + fx)); if (fy - 22 > H) continue;
+      rect(fx - 3, fy - 1, 7, 2, 'rgba(120,90,40,.35)'); rect(fx, fy - 22, 1, 22, INK);
+      rect(fx + 1, fy - 22 + wv, 8, 3, '#CC2233'); rect(fx + 1, fy - 19 + wv, 8, 3, '#FFD43A'); rect(fx + 9, fy - 22 + wv, 1, 6, INK);
+    }
+    rect(92, y + 40, 12, 6, '#3E7BD6'); rect(92, y + 42, 12, 1, '#FFFFFF'); rect(92, y + 44, 12, 1, '#FFFFFF');   // somebody's towel
+  }
+  // A thing to steer round, its feet at (x, y). `u`: seconds since it was hit or knocked out (undefined: not); `dir`:
+  // which way it is going (a fin: -1 left, 1 right).
   //   spruce 26 x 42 (tall), rock 18 x 11, snowman 16 x 26 (a pot for a hat), reef 20 x 12 (foam round it), fin (sprite)
-  function slalomThing(kind, x, y, t, u) {
+  function slalomThing(kind, x, y, t, u, dir) {
     x = Math.round(x); y = Math.round(y);
     const hit = u !== undefined && u >= 0;
     if (kind === 'spruce') {
@@ -1253,19 +1280,25 @@
       rect(x, y - 8, 1, 1, INK); rect(x, y - 5, 1, 1, INK);
       return;
     }
-    if (kind === 'reef') {
-      for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283 + t * 1.5; rect(x + Math.round(Math.cos(a) * 12), y - 4 + Math.round(Math.sin(a) * 5), 2, 1, '#FFFFFF'); }
-      blob(x, y - 5, 9, 5, '#5B6270', INK); rect(x - 5, y - 9, 8, 2, '#8A8F9C'); rect(x + 2, y - 4, 5, 2, '#454B57');
+    if (kind === 'reef') {                                                                    // a rock in the sea: the waves break round it
+      blob(x, y - 2, 13, 4, 'rgba(18,48,92,.35)');
+      for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283 + t * 1.2, r = 1 + Math.sin(t * 3 + k) * 0.12; rect(x + Math.round(Math.cos(a) * 13 * r), y - 4 + Math.round(Math.sin(a) * 5 * r), 2, 1, '#FFFFFF'); }
+      blob(x - 3, y - 5, 7, 5, '#4A505C', INK); blob(x + 4, y - 4, 6, 4, '#5B6270', INK); blob(x - 1, y - 8, 4, 3, '#6E7582', INK);
+      rect(x - 7, y - 8, 4, 1, '#9AA1AD'); rect(x + 2, y - 7, 3, 1, '#9AA1AD'); rect(x - 2, y - 11, 3, 1, '#C9D2DC');   // wet on top
+      rect(x - 9, y - 2, 18, 1, '#FFFFFF');                                                      // foam at its foot
+      if (Math.sin(t * 2.3 + x) > 0.8) for (let k = 0; k < 4; k++) rect(x - 6 + k * 4, y - 12 - ((k * 5) % 4), 1, 1, '#FFFFFF');   // a splash over it
       return;
     }
     if (kind === 'fin') {
-      const dive = hit ? Math.min(1, u / 0.4) : 0;                                          // hit or knocked out: it dives
+      const dive = hit ? Math.min(1, u / 0.4) : 0, way = dir || -1;                            // hit or knocked out: it dives
+      if (dive < 1) blob(x - way * 6, y + 2, 13, 3, 'rgba(18,48,92,.4)');                     // the shark under the water, behind its fin
       rect(x - 8, y - 1, 16, 2, TOP.seaShade);
       ctx.save(); ctx.beginPath(); ctx.rect(x - 20, y - 30, 40, 31); ctx.clip();
-      if (K.has('aussie', 'fin')) K.figure('aussie', x, y + 1 + Math.round(dive * 16), Math.floor(t * 6) % 2 && K.has('aussie', 'fin2') ? 'fin2' : 'fin', t, false, 0.36);
+      if (K.has('aussie', 'fin')) K.figure('aussie', x, y + 1 + Math.round(dive * 16), Math.floor(t * 6) % 2 && K.has('aussie', 'fin2') ? 'fin2' : 'fin', t, way > 0, 0.36);
       else { rect(x - 5, y - 10 + Math.round(dive * 12), 10, 10, INK); rect(x - 4, y - 9 + Math.round(dive * 12), 8, 9, '#8A8F9C'); }
       ctx.restore();
       for (let k = -2; k <= 2; k++) rect(x + k * 3, y + (k % 2 ? 0 : 1), 2, 1, '#FFFFFF');   // the foam where it cuts the water
+      rect(x + way * 9, y, 3, 1, '#FFFFFF'); rect(x + way * 12, y + 1, 2, 1, 'rgba(255,255,255,.7)');   // and the bow wave ahead of it
     }
   }
   // A row across the whole width: a fallen trunk (snow along its top) or a breaking wave (a band of foam with curls).
@@ -1281,9 +1314,13 @@
       for (const ex of [x0, x1 - 6]) { rect(ex, y - 8, 6, 8, INK); rect(ex + 1, y - 7, 4, 6, '#D2A064'); rect(ex + 2, y - 5, 2, 2, '#A87342'); }   // the cut ends
       return;
     }
+    // the wave: its face of lighter water rising up behind, the white lip breaking along it with curls, spray flying off
     rect(x0 - 4, y - 1, x1 - x0 + 8, 3, 'rgba(18,48,92,.3)');
+    rect(x0 - 4, y - 17, x1 - x0 + 8, 10, '#56BCEA'); rect(x0 - 4, y - 19, x1 - x0 + 8, 2, '#4FB3E8');
+    for (let x = x0; x < x1; x += 9) rect(x + Math.round(Math.sin(t * 2 + x) * 2), y - 14, 4, 1, '#8ED6F4');   // streaks on its face
     rect(x0 - 4, y - 7, x1 - x0 + 8, 6, '#FFFFFF'); rect(x0 - 4, y - 2, x1 - x0 + 8, 1, '#BFE8FF');
     for (let x = x0 - 4; x < x1 + 4; x += 12) { const c = Math.round(Math.sin(t * 4 + x * 0.3)); rect(x + 3, y - 9 + c, 6, 2, '#FFFFFF'); rect(x + 8, y - 8 + c, 2, 1, '#BFE8FF'); }   // the curls
+    for (let k = 0; k < 10; k++) { const sx = x0 + ((k * 41 + Math.floor(t * 8) * 7) % (x1 - x0)), up = (Math.floor(t * 8) + k) % 5; rect(sx, y - 10 - up * 2, 1, 1, '#FFFFFF'); }   // spray
   }
   // A gate: two poles 24 px tall and a 6 px cloth between their tops (red and blue taking turns; a pair: pink and blue
   // doors side by side, a little heart on a post between them; Kendrick's gold), or at sea two buoys with flags and a
@@ -1292,18 +1329,25 @@
   function gateTop(o, y, t, sea) {
     y = Math.round(y);
     const doors = o.k === 'pair' ? [[o.xs[0], 'pink'], [o.xs[1], 'blue']] : [[o.x, o.k === 'gold' ? 'gold' : o.c]];
-    const u = o.resAt === undefined ? 9 : t - o.resAt;
     for (const [x, c0] of doors) {
-      const l = Math.round(x - o.w / 2), r = Math.round(x + o.w / 2), took = o.res === 'ok' && (o.took === undefined || o.took === x);
-      const c = o.res === 'miss' ? 'grey' : took && o.k !== 'gold' ? 'gold' : c0;
+      // through it: mine, or (at a pair) the partner's door, once the room has it
+      const mine = o.res === 'ok' && (o.took === undefined || o.took === x), theirs = o.mtook === x, took = mine || theirs;
+      const u = mine ? t - o.resAt : theirs ? t - o.mAt : 9;
+      const l = Math.round(x - o.w / 2), r = Math.round(x + o.w / 2);
+      const c = theirs || (mine && o.k !== 'gold') ? 'gold' : o.res === 'miss' ? 'grey' : c0;
       if (sea) {
-        for (let xx = l + 5; xx < r - 4; xx += 3) rect(xx, y - 3, 1, 1, '#FFFFFF');
-        for (const px of [l, r]) { rect(px - 5, y, 10, 2, TOP.seaShade); blob(px, y - 3, 4, 3, TOP.buoy[c], INK); rect(px, y - 13, 1, 10, INK); rect(px + 1, y - 13 + (took && u < 0.8 ? Math.round(Math.sin(u * 18)) : 0), 4, 3, TOP.buoy[c]); }
+        const bob = (px) => Math.round(Math.sin(t * 3 + px * 0.2));                               // the buoys bob on the swell
+        for (let xx = l + 5, k = 0; xx < r - 4; xx += 3, k++) rect(xx, y - 3 + (k % 2 && bob(xx) > 0 ? 1 : 0), 1, 1, '#FFFFFF');   // the rope of floats
+        for (const px of [l, r]) { const b = bob(px); rect(px - 5, y, 10, 2, TOP.seaShade); blob(px, y - 3 + b, 4, 3, TOP.buoy[c], INK); rect(px - 3, y - 4 + b, 2, 1, 'rgba(255,255,255,.6)'); rect(px, y - 13 + b, 1, 10, INK); rect(px + 1, y - 13 + b + (took && u < 0.8 ? Math.round(Math.sin(u * 18)) : 0), 4, 3, TOP.buoy[c]); rect(px - 5, y + 1, 2, 1, '#FFFFFF'); rect(px + 4, y + 1, 2, 1, '#FFFFFF'); }
       } else {
         rect(l + 1, y - 1, r - l - 1, 2, 'rgba(201,216,232,.45)');                            // a pale band on the snow between the feet
         const flap = took && u < 0.8;
         for (let xx = l + 1; xx < r; xx++) { const wv = flap ? Math.round(Math.sin(u * 18 - xx * 0.5)) : 0; rect(xx, y - 24 + wv, 1, 5, TOP.cloth[c]); rect(xx, y - 19 + wv, 1, 1, TOP.dark[c]); }
         for (const px of [l, r]) { rect(px, y - 25, 1, 25, INK); rect(px - 1, y - 1, 3, 1, '#FFFFFF'); }
+      }
+      if (o.k === 'gold' && !took) for (let k = 0; k < 4; k++) {                                // Kendrick's gold: it twinkles until taken
+        const px = k < 2 ? l : r, py = y - (sea ? 14 : 26) + (k % 2) * (sea ? 10 : 14);
+        if (Math.sin(t * 7 + k * 1.7) > 0.2) { rect(px - 3, py, 2, 1, '#FFF1A8'); rect(px + 2, py, 2, 1, '#FFF1A8'); rect(px, py - 3 + (k % 2), 1, 2, '#FFFFFF'); }
       }
       if (took && u < 0.7) {                                                                    // the tick
         const tx = x - 4, ty = y - (sea ? 26 : 36) - Math.round(u * 8);
@@ -3849,8 +3893,9 @@
       inv: back ? 1.5 : 0, flip: false, heading: 0, gok: new Set(), gmiss: new Set(), streak: 0, missRow: 0, gold: 0, tricks: 0, trickJump: false, trail: [], owe: new Map(), oweAt: 0, finAt: 0,
       posOut: new Map(), posAt: 0, q: [], cam: 0, learnt: {}, pointed: {}, told: {}, fly: null, mateFly: null, parts: [], over: false, lost: false, end: 0, hurt: -9, shake: -9, up: -9, land: -9,
       trick: -9, queued: -9, hop: -9, edgeAt: -9, throwAt: -9, caught: -9, gotAt: -9, threw: false, note: null, hud: '', throws: 0, balls: 0, flash: -9, tapped: false, healed: false, full: false,
-      asked: false, outAt: -9, mateOutAt: -9, pairs: (sn.pairs || []).length, cheered: false, spolu: -9, next: null, marks: {}, points: {}, signs: [], shown: false, sprayAt: 0,
-      mate: { samples: [], n: 0, x: live.two ? START[mate()] : MID, j: 0, c: 0, h: 0, p: 'surf', flip: false, heard: -9, alpha: 1, trail: [], hurt: -9, trick: -9, hop: -9, throwAt: -9, back: -9, throws: 0, gotAt: -9 } };
+      asked: false, outAt: -9, mateOutAt: -9, pairs: (sn.pairs || []).length, cheered: false, spolu: -9, next: null, marks: {}, points: {}, signs: [], shown: false, sprayAt: 0, hops: [],
+      mate: { samples: [], n: 0, x: back ? pathX(t0 - BEHIND / vAt(t0)) : live.two ? START[mate()] : MID, j: 0, y: 0, vy: 0, up: -9, land: -9, c: 0, h: 0, p: 'surf', flip: false, heard: -9, alpha: 1, trail: [],
+        hurt: -9, trick: -9, hop: -9, throwAt: -9, back: -9, throws: 0, gotAt: -9, tau: null, wait: [], spark: -9 } };
     for (const o of rows) if (o.at < (back ? t0 + 0.3 : from)) o.done = true;
     const SPRAY = SEA ? ['#FFFFFF', '#BFE8FF', '#FFFFFF'] : ['#FFFFFF', '#E3ECF6', '#FFFFFF'], FEATHERS = SEA ? ['#1FA463', '#CC2233', '#3E7BD6', '#FFD43A'] : ['#2B2F38', '#4A4F5C', '#2B2F38'];
     const DING = [523, 587, 659, 698, 784, 880, 988, 1047];
@@ -3941,8 +3986,8 @@
       keys.count('throw', s.throws);
       if (mateHere()) { s.mate.throws = 3; s.mate.gotAt = s.gotAt; }
     }
-    function smash(o) {                                                             // knocked out: snow (or spray) flies, the birds scatter
-      o.smashed = s.t; beep(300, 700);
+    function smash(o, x) {                                                          // knocked out: snow (or spray) flies, the birds scatter
+      o.smashed = s.t; beep(300, 700); if (o.k === 'duck') o.hitX = x === undefined ? birdX(o, s.x) : x;
       burst(o.k === 'duck' ? s.x : thingX(o, s.t), o.d, o.k === 'duck' ? 30 : 8, o.k === 'duck' ? FEATHERS : SPRAY, 9, 60);
     }
     function hurt(o) {
@@ -4036,22 +4081,44 @@
       const k = {}, way = Net.send({ type: 'fx', k: 'pos', at: Math.round(s.t * 100) / 100, x: Math.round(s.x), j: Math.round(s.y), c: ducked() && s.y <= 0 ? 1 : 0, h: Math.round(s.heading * 10), p: s.y > 0 ? 'jump' : 'surf' });
       if (way && typeof way.then === 'function') { s.posOut.set(k, Date.now()); way.then(() => s.posOut.delete(k)); }
     }
-    // The partner, drawn BEHIND px up the screen, as they were BEHIND / speed seconds ago: between the two samples
-    // around that moment; past the newest, holding it and easing on, never jumping; heard from nobody for 1.5 s:
-    // faded, easing onto the old tracks.
+    // The partner, drawn BEHIND px up the screen, as they were BEHIND / speed seconds ago (0.6 s at the start, 0.39 s at
+    // the end): between the two samples around that moment; before the first or past the newest, holding it and easing
+    // on. Never a jump: at most 4 px a frame. Heard from nobody for 1.5 s: faded, easing onto the old tracks. Their jump
+    // is replayed as late (its word, or their positions in the air if the word was lost), and as the partner drawn here
+    // goes through a gate the room lists as theirs (asked again for 1.2 s, for a slow line), a little sparkle in their
+    // colour and a soft ding.
     function mateStep(dt) {
       const M = s.mate, tau = s.t - BEHIND / vAt(s.t), S = M.samples;
-      let tx = M.x, tj = 0, c = 0, h = 0;
+      let tx = M.x, c = 0, h = 0, fresh = false, air = null;
       const k = S.findIndex((q) => q.at >= tau);
-      if (S.length && k > 0) { const a = S[k - 1], b = S[k], f = clamp((tau - a.at) / Math.max(0.01, b.at - a.at), 0, 1); tx = a.x + (b.x - a.x) * f; tj = a.j + (b.j - a.j) * f; c = a.c; h = a.h + (b.h - a.h) * f; }
-      else if (S.length) { const q = k === 0 ? S[0] : S[S.length - 1]; tx = q.x; tj = k === 0 || tau - q.at < 0.15 ? q.j : 0; c = q.c; h = q.h; }
+      if (S.length && k > 0) {
+        const a = S[k - 1], b = S[k], f = clamp((tau - a.at) / Math.max(0.01, b.at - a.at), 0, 1);
+        tx = a.x + (b.x - a.x) * f; c = f < 0.5 ? a.c : b.c; h = a.h + (b.h - a.h) * f; fresh = true;
+        if (Math.min(a.j, b.j) > 6) air = { j: a.j + (b.j - a.j) * f, v: (b.j - a.j) / Math.max(0.05, b.at - a.at) };
+      } else if (S.length) { const q = k === 0 ? S[0] : S[S.length - 1]; tx = q.x; c = q.c; h = q.h; }
       const quiet = s.t - M.heard > 1.5 && s.t > from;
-      if (quiet) { if (M.heard > -9) tx = pathX(tau); tj = 0; c = 0; h = 0; }
+      if (quiet) { if (M.heard > -9) tx = pathX(tau); c = 0; h = 0; }
       M.alpha = quiet ? 0.5 : 1;
-      M.x += clamp(tx - M.x, -140 * dt, 140 * dt); M.j = Math.max(0, tj); M.c = c; M.h = h;
+      const step = Math.min(4, (fresh && !quiet ? 140 : 105) * dt);
+      M.x += clamp(tx - M.x, -step, step); M.c = c; M.h = h;
       if (M.h < -0.15) M.flip = true; else if (M.h > 0.15) M.flip = false;
-      if (M.j <= 0 && !seenRiding(mate())) M.trail.push({ d: D(tau), x: M.x }); else M.trail.push({ d: D(tau), x: M.x, gap: true });
+      if (M.y > 0 || M.vy !== 0) {                                                  // in the air
+        M.y += M.vy * dt; M.vy -= G * dt;
+        if (M.y <= 0) { M.y = 0; M.vy = 0; M.land = s.t; if (!seenRiding(mate())) burst(M.x, D(tau), 0, SPRAY, 4, 30); }
+      } else if (air && s.t - M.up > 0.8 && !seenRiding(mate())) { M.up = s.t; M.y = air.j; M.vy = air.v; }
+      M.j = M.y;
+      if (M.j <= 0 && !seenRiding(mate())) M.trail.push({ d: D(tau), x: M.x, t: s.t }); else M.trail.push({ d: D(tau), x: M.x, t: s.t, gap: true });
       while (M.trail.length > 2 && D(s.t) - M.trail[0].d > Y0 + 40) M.trail.shift();
+      if (M.tau !== null && !seenRiding(mate()) && two()) for (const g of gates) { if (g.at > tau) break; if (g.at > M.tau) M.wait.push({ g, until: s.t + 1.2 }); }
+      M.tau = tau;
+      M.wait = M.wait.filter((q) => {
+        if (listed('gok', mate()).includes(q.g.i)) {
+          M.spark = s.t; beep(1319);
+          if (q.g.k === 'pair') { q.g.mtook = Math.abs(q.g.xs[0] - M.x) < Math.abs(q.g.xs[1] - M.x) ? q.g.xs[0] : q.g.xs[1]; q.g.mAt = s.t; }
+          return false;
+        }
+        return s.t < q.until && !listed('gmiss', mate()).includes(q.g.i);
+      });
     }
     // A thrown snowball or boomerang: from the hand to its target, which it knocks out; a boomerang flies back.
     function hand(w) { const mine = w === who, x = mine ? (riding() ? s.mate.x : s.x) : s.mate.x, foot = (mine ? (riding() ? Y0 - BEHIND - 10 : Y0) : (seenRiding(w) ? Y0 - 10 : Y0 - BEHIND)) + s.cam; return { x: x + 6, y: foot - 30 }; }
@@ -4062,7 +4129,7 @@
       const o = f.o, birds = o.k === 'duck', lineX = f.mine ? (riding() ? s.mate.x : s.x) : s.mate.x;
       const tx = birds ? birdX(o, lineX) : thingX(o, s.t), ty = Y0 + s.cam + o.d - D(s.t) - (birds ? 30 : 8), v = (f.boom ? 190 : 260) * dt;
       const go = (gx, gy) => { const dx = gx - f.x, dy = gy - f.y, dist = Math.hypot(dx, dy); if (dist <= v + 2) return true; f.x += dx / dist * v; f.y += dy / dist * v; return false; };
-      if (!f.back) { if (o.smashed !== undefined || go(tx, ty)) { if (o.smashed === undefined) smash(o); if (!f.boom) return null; f.back = true; } }
+      if (!f.back) { if (o.smashed !== undefined || go(tx, ty)) { if (o.smashed === undefined) smash(o, tx); if (!f.boom) return null; f.back = true; } }
       else if (go(home.x, home.y)) { beep(990); if (f.mine) s.caught = s.t; return null; }
       return f;
     }
@@ -4189,6 +4256,22 @@
       if (sx === 1 && sy === 1) K.hero(w, x, foot + dy, pose, k, flip);
       else { ctx.save(); ctx.translate(x, foot + dy); ctx.scale(sx, sy); K.hero(w, 0, 0, pose, k, flip); ctx.restore(); }
     }
+    // A change of skis (board) is a hop across: from where they were drawn (`from`, screen px; null: taken when the hop
+    // starts, at `at`) to where they are drawn now, in an arc, 0.45 s. Meanwhile they are drawn only in the air.
+    function hopOver(w, from, at) { s.hops = s.hops.filter((q) => q.w !== w); s.hops.push({ w, from, at: at === undefined ? s.t : at }); }
+    const hopping = (w) => s.hops.find((q) => q.w === w && s.t >= q.at && s.t - q.at < 0.45);
+    function spotOf(w) {                                                            // where a rider's feet are drawn, before any hop
+      const M = s.mate, cam = s.cam, liftMe = Math.round(s.y * 0.7), liftM = Math.round(M.j * 0.7);
+      if (w === who) return riding() ? { x: M.x, foot: Y0 - BEHIND + cam - 10 - liftM } : { x: s.x, foot: Y0 + cam - liftMe };
+      return seenRiding(w) ? { x: s.x, foot: Y0 + cam - 10 - liftMe } : { x: M.x, foot: Y0 - BEHIND + cam - liftM };
+    }
+    function hopDraw(q) {
+      const to = spotOf(q.w), u = clamp((s.t - q.at) / 0.45, 0, 1), e = 1 - (1 - u) * (1 - u);
+      if (!q.from) q.from = q.w === who ? { x: s.x, foot: Y0 + s.cam } : { x: s.mate.x, foot: Y0 - BEHIND + s.cam };
+      const x = Math.round(q.from.x + (to.x - q.from.x) * e), foot = Math.round(q.from.foot + (to.foot - q.from.foot) * e - Math.sin(u * Math.PI) * 16);
+      rect(x - 6, Math.round(q.from.foot + (to.foot - q.from.foot) * e) - 1, 12, 2, SEA ? TOP.seaShade : TOP.shade);
+      K.hero(q.w, x, foot, 'jump', 0, q.w === who ? s.flip : s.mate.flip);
+    }
     // A rider on the slope: the shadow on the snow (water), the skis (board) under the feet, lifted in a jump, and
     // whoever rides along on the back (on longer skis, sitting 10 px up the slope).
     function rider(w, cam) {
@@ -4199,10 +4282,8 @@
       rect(x - 7, foot - 1, 14, 3, SEA ? TOP.seaShade : TOP.shade);
       if (alpha < 1) ctx.globalAlpha = alpha;
       if (SEA) boardTop(x, foot - lift, heading, len); else skisTop(w, x, foot - lift, heading, len);
-      if (passenger) {
-        act(passenger, x, foot - lift - 10, true);
-        if (!s.over) dots(x, foot - lift - 70, (live.ride && live.ride[passenger]) || 0);
-      }
+      if (passenger && !hopping(passenger)) act(passenger, x, foot - lift - 10, true);
+      if (passenger && !s.over) dots(x, foot - lift - 70, (live.ride && live.ride[passenger]) || 0);
       act(w, x, foot - lift, false);
       ctx.globalAlpha = 1;
     }
@@ -4213,12 +4294,15 @@
       if (o.k === 'jump') return rowTop(o.kind, y, t, E0, E1);
       const knock = o.smashed !== undefined ? t - o.smashed : o.knock !== undefined ? t - o.knock : o.mknock !== undefined && t >= o.mknock ? t - o.mknock : undefined;
       if (o.k === 'thing') {
-        const art = C.art && C.art[knock !== undefined && o.kind === 'snowman' ? 'broken' : o.kind];
-        if (o.kind !== 'fin' && art && K.has(art[0], art[1])) { rect(o.x - 8, y - 1, 16, 3, TOP.shade); return K.figure(art[0], o.x, y + 1, art[1], t, false, 0.36); }
-        return slalomThing(o.kind, thingX(o, t), y, t, knock);
+        const art = C.art && C.art[knock !== undefined && o.kind === 'snowman' ? 'broken' : o.kind], x = thingX(o, t);
+        if (o.kind !== 'fin' && art && K.has(art[0], art[1])) { rect(o.x - 8, y - 1, 16, 3, TOP.shade); K.figure(art[0], o.x, y + 1, art[1], t, false, 0.36); }
+        else slalomThing(o.kind, x, y, t, knock, o.move && Math.cos(2 * Math.PI * (t - o.at) / o.move.p) < 0 ? -1 : 1);   // a fin turns the way it swims
+        if (o.smashed !== undefined && t - o.smashed < 0.3 && K.has('things', 'flash')) K.figure('things', Math.round(x), y - 6 - Math.round((t - o.smashed) * 24), 'flash', 0, false, 0.5);   // hit by a snowball or the boomerang
+        return;
       }
       if (o.k === 'duck') {                                                         // a row of birds at head height, their shadow darkening as they come
         const n = o.n || 4, near = clamp(1 - (o.at - t) / 1.5, 0, 1), gone = knock !== undefined ? Math.min(1, knock / 0.7) : 0;
+        if (o.smashed !== undefined && t - o.smashed < 0.3 && K.has('things', 'flash')) K.figure('things', o.hitX || MID, y - 30 - Math.round((t - o.smashed) * 24), 'flash', 0, false, 0.5);
         if (gone >= 1) return;
         rect(E0 + 6, y - 2, E1 - E0 - 12, 4, `rgba(60,80,120,${(0.08 + near * 0.3) * (1 - gone)})`);
         for (let k = 0; k < n; k++) {
@@ -4250,7 +4334,7 @@
       const t = s.t, off = D(t), cam = Math.round(s.cam), sy = (d) => Math.round(Y0 + cam + d - off);
       const shake = t - s.shake < 0.25 ? (Math.floor(t * 30) % 2 ? 2 : -2) : 0;
       ctx.save(); if (shake) ctx.translate(shake, 0);
-      if (SEA) seaTop(off - cam, Y0, E0, E1, t); else pisteTop(off - cam, Y0, E0, E1);
+      if (SEA) { seaTop(off - cam, Y0, E0, E1, t); beachTop(sy(D(T) + 60), t); } else pisteTop(off - cam, Y0, E0, E1);   // at sea the beach comes up at the end
       if (!SEA) {                                                                   // the chairlift's shadow crossing, for looks
         const y = sy(D(0.7 * T));
         if (y > -60 && y < H + 30) { for (let x = -4; x < W + 4; x += 2) rect(x, y + Math.round(x * 0.25), 2, 1, TOP.shade); for (const cx of [62, 138]) rect(cx - 4, y + Math.round(cx * 0.25) + 7, 8, 3, TOP.shade); }
@@ -4259,18 +4343,22 @@
       // through the four gates to learn on; with two, both to their own door at the first pair gate
       const offTrack = Math.abs(s.x - pathX(t)) > 24, firstPair = gates.find((g) => g.k === 'pair'), toPair = two() && firstPair && !firstPair.done && firstPair.at - t < 2.5;
       const showGuide = !out(who) && !s.over && (KEL ? t < 0.4 * T || offTrack : t < (gates[3] ? gates[3].at + 0.3 : 0) || toPair);
-      if (showGuide) for (let y = 22; y < H; y++) {
+      const shore = SEA ? sy(D(T) + 60) - 8 : H;
+      if (showGuide) for (let y = 22; y < Math.min(H, shore); y++) {
         if ((y >> 1) % 2) continue;
         const x = Math.round(pathX(Dinv(y - Y0 - cam + off)));
         if (SEA) rect(x, y, 1, 1, 'rgba(255,255,255,.75)'); else { rect(x - 2, y, 1, 1, TOP.track); rect(x + 2, y, 1, 1, TOP.track); }
       }
       // tracks in the snow (a wake at sea): mine, and the partner's in their colour
+      // (at sea a wake: a V widening behind the board and fading out over about a second)
       const tracks = (pts, col, alpha) => {
         if (alpha < 1) ctx.globalAlpha = alpha;
         for (let k = 1; k < pts.length; k++) {
           const p = pts[k - 1], q = pts[k]; if (p.gap || q.gap) continue;
           const ya = sy(p.d), yb = sy(q.d); if (ya < 20 && yb < 20) continue;
-          const n = Math.max(1, Math.abs(yb - ya)), wide = SEA ? 3 + Math.round((off - q.d) * 0.06) : 3;
+          const age = q.t === undefined ? 0 : t - q.t, fade = SEA ? 1 - age / 1.1 : 1; if (fade <= 0) continue;
+          const n = Math.max(1, Math.abs(yb - ya)), wide = SEA ? 2 + Math.round(age * 22) : 3;
+          if (SEA) ctx.globalAlpha = alpha * fade;
           for (let j = 0; j < n; j++) { const f = j / n, x = Math.round(p.x + (q.x - p.x) * f), y = Math.round(ya + (yb - ya) * f); rect(x - wide, y, 1, 1, col); rect(x + wide, y, 1, 1, col); }
         }
         ctx.globalAlpha = 1;
@@ -4282,8 +4370,9 @@
       for (const o of rows) { const y = sy(o.d); if (y > -50 && y < H + 50) list.push({ y, f: () => drawRow(o, y) }); }
       const hy = sy(D(-2.6) - 24); if (!SEA && !from && hy > -10 && hy < H + 40) list.push({ y: hy, f: () => hutTop(E1 - 18, hy) });   // where they set off from
       const fy = sy(D(T)); if (fy > -10 && fy < H + 40) list.push({ y: fy, f: () => finishTop(fy, t, E0, E1, SEA) });
-      if (!riding() || !mateHere()) list.push({ y: Y0 + cam, me: 1, f: () => rider(who, cam) });
-      if (mateHere() && !seenRiding(mate())) list.push({ y: Y0 - BEHIND + cam, me: 1, f: () => rider(mate(), cam) });
+      if ((!riding() || !mateHere()) && !hopping(who)) list.push({ y: Y0 + cam, me: 1, f: () => rider(who, cam) });
+      if (mateHere() && !seenRiding(mate()) && !hopping(mate())) list.push({ y: Y0 - BEHIND + cam, me: 1, f: () => rider(mate(), cam) });
+      for (const w of [who, mate()]) { const q = hopping(w); if (q) list.push({ y: spotOf(w).foot + 1, me: 1, f: () => hopDraw(q) }); }
       list.sort((a, b) => a.y - b.y || (a.me || 0) - (b.me || 0));
       for (const q of list) q.f();
       const bounce = Math.round(Math.abs(Math.sin(t * 7)) * 3);
@@ -4297,6 +4386,10 @@
       if (t - s.hurt < 0.45 && !out(who)) {                                         // a heart flies off
         const u = (t - s.hurt) / 0.45, hx = Math.round(s.x), hy2 = Math.round(Y0 + cam - s.y * 0.7 - 58 - u * 14);
         rect(hx - 4, hy2, 3, 3, '#CC2233'); rect(hx + 1, hy2, 3, 3, '#CC2233'); rect(hx - 3, hy2 + 2, 6, 3, '#CC2233'); rect(hx - 1, hy2 + 5, 2, 2, '#CC2233');
+      }
+      if (t - s.mate.spark < 0.6 && mateHere() && !seenRiding(mate())) {           // the partner through a gate: a sparkle round them, in their colour
+        const u = t - s.mate.spark, cx = Math.round(s.mate.x), cy = Y0 - BEHIND + cam - 30, col = SKIS[mate()][0];
+        for (let j = 0; j < 6; j++) { const an = j * 1.047 + u * 6, r = 9 + u * 10; if ((Math.floor(u * 16) + j) % 3) rect(cx + Math.round(Math.cos(an) * r), cy + Math.round(Math.sin(an) * r * 0.7), 2, 2, j % 2 ? '#FFFFFF' : col); }
       }
       if (t - s.spolu < 0.8 && mateHere()) {                                        // "Spolu!": a heart flies between the two of them
         const u = (t - s.spolu) / 0.8, ax = s.x, ay = Y0 + cam - 40, bx = s.mate.x, by = Y0 - BEHIND + cam - 40, hx = Math.round(ax + (bx - ax) * u), hy2 = Math.round(ay + (by - ay) * u - Math.sin(u * Math.PI) * 20);
@@ -4312,16 +4405,18 @@
         throws: throwsLeft(), over: s.over, phase: live.phase, win: (o) => o.w / 2 + EXTRA, extra: EXTRA, hero: HERO, vmax: VMAX,
         path: path.filter((p) => p.at > s.t).slice(0, 4).map((p) => ({ at: p.at, x: p.x })),
         rows: rows.filter((o) => !o.done && o.at > s.t - 0.2).slice(0, 8).map((o) => ({ i: o.i, k: o.k, kind: o.kind, x: o.k === 'thing' ? thingX(o, o.at) : o.x, xs: o.xs, door: o.door, w: o.w, at: o.at, hw: o.hw, tall: o.tall, gone: !!(o.ko || o.hit) })),
-        mate: { x: s.mate.x, y: s.mate.j }, ride: live.ride, gok: [...s.gok], gmiss: [...s.gmiss], marks: { ...s.marks }, points: Object.keys(s.points).filter((k) => s.points[k]), tip: view.tip.textContent }),
+        mate: { x: s.mate.x, y: s.mate.j, alpha: s.mate.alpha, samples: s.mate.samples.length, spark: s.mate.spark, riding: seenRiding(mate()) }, ride: live.ride, pairs: (live.pairs || []).length, hopping: s.hops.filter((q) => s.t >= q.at && s.t - q.at < 0.45).map((q) => q.w), gok: [...s.gok], gmiss: [...s.gmiss], marks: { ...s.marks }, points: Object.keys(s.points).filter((k) => s.points[k]), tip: view.tip.textContent }),
       sync(n) {
         const was = { me: out(who), mate: mateHere() && out(mate()), hp: live.hp ? { ...live.hp } : {} };
         live = n;
         for (const i of live.ko || []) { const o = byI[i]; if (o && !o.ko) { o.ko = true; o.koAt = s.t; } }   // knocked out by the partner
-        if (!was.me && out(who)) {
+        if (!was.me && out(who)) {                                                   // out of hearts: a hop onto the back of the partner's skis (board)
+          if (riding()) hopOver(who, { x: s.x, foot: Y0 + s.cam - Math.round(s.y * 0.7) });
           s.outAt = s.t; s.balls = SEA ? 0 : C.balls || 0; s.vx = 0; s.y = 0; s.vy = 0;
           note(riding() ? 'Došla srdíčka. Svezeš se!' : 'Došla srdíčka.', 3);
         }
-        if (was.me && !out(who)) {                                                   // back on my own skis: on the old tracks under me, safe a moment
+        if (was.me && !out(who)) {                                                   // back on my own skis: a hop across, on the old tracks under me, safe a moment
+          hopOver(who, { x: s.mate.x, foot: Y0 - BEHIND + s.cam - 10 - Math.round(s.mate.j * 0.7) });
           s.inv = 1.5; s.y = 0; s.vy = 0; s.vx = 0; s.balls = 0; s.x = s.xPrev = clamp(s.mate.x, E0 + 8, E1 - 8);
           for (const o of rows) if (!o.done && o.at < s.t + 0.3) o.done = true;
           note(SAY.back, 2); beep(523, 784, 1047);
@@ -4329,9 +4424,13 @@
         if (mateHere() && !was.mate && out(mate())) {
           const o = live.outAt && byI[live.outAt[mate()]];                         // what knocked them out has yet to reach them here
           s.mateOutAt = Math.max(s.t, o ? o.at + BEHIND / vAt(o.at) : s.t);
-          if (!out(who)) note(`${heroName(mate())} se veze s tebou!`, 3);
+          if (!out(who)) { note(`${heroName(mate())} se veze s tebou!`, 3); hopOver(mate(), null, s.mateOutAt); }
         }
-        if (mateHere() && was.mate && !out(mate())) { s.mate.back = s.t; note(`${heroName(mate())} je zpátky!`, 2); beep(523, 784); }
+        if (mateHere() && was.mate && !out(mate())) {
+          if (s.t >= s.mateOutAt) hopOver(mate(), { x: s.x, foot: Y0 + s.cam - 10 - Math.round(s.y * 0.7) });
+          s.hops = s.hops.filter((q) => q.w !== mate() || s.t >= q.at);
+          s.mate.back = s.t; s.mate.y = 0; s.mate.vy = 0; note(`${heroName(mate())} je zpátky!`, 2); beep(523, 784);
+        }
         const pairs = (live.pairs || []).length;
         if (pairs > s.pairs) {                                                      // both through a pair gate: a heart each
           s.pairs = pairs; s.spolu = s.t; beep(784, 1047);
@@ -4356,7 +4455,7 @@
         }
         const at = Number.isFinite(+m.at) ? +m.at : s.t, o = byI[m.i | 0];
         if (m.k === 'throw' || m.k === 'ball') { if (o && !o.ko) { o.ko = true; o.koAt = s.t; o.aimed = true; M.throwAt = s.t; if (m.k === 'throw') M.throws = Math.max(0, M.throws - 1); s.mateFly = { o, mine: false, boom: m.k === 'throw', go: s.t + 0.09 }; } return; }
-        if (m.k === 'nope' || m.k === 'jump') return;                              // a jump shows in their positions
+        if (m.k === 'nope' || (m.k === 'jump' && out(mate()))) return;
         s.q.push({ k: m.k, i: m.i | 0, due: at + (out(mate()) ? 0 : BEHIND / vAt(at)) }); s.q.sort((a, b) => a.due - b.due);
       },
       over(won) {
@@ -4382,7 +4481,8 @@
         s.tPrev = s.t; s.xPrev = s.x; s.yPrev = s.y; s.t = t;
         s.next = gates.find((g) => !g.done && g.at > t) || null;
         for (; s.q.length && s.q[0].due <= t; s.q.shift()) {                         // the partner's news, as it comes due
-          const q = s.q[0], o = byI[q.i];
+          const q = s.q[0], o = byI[q.i], late = t - q.due, M = s.mate;
+          if (q.k === 'jump' && late < 0.6 && !seenRiding(mate())) { M.vy = JUMP - G * late; M.y = Math.max(0.01, JUMP * late - G * late * late / 2); M.up = q.due; burst(M.x, D(t) - BEHIND, 0, SPRAY, 3, 30); }
           if (q.k === 'trick') s.mate.trick = q.due;
           if (q.k === 'hop') s.mate.hop = q.due;
           if (q.k === 'hurt' && !(o && o.ko)) { s.mate.hurt = q.due; if (o && o.knock === undefined && o.mknock === undefined) o.mknock = q.due; burst(s.mate.x, D(t) - BEHIND, 22, ['#CC2233', '#FFF8E7'], 5, 40); }
@@ -4404,7 +4504,7 @@
         if (s.fly) { s.fly = flyStep(s.fly, dt); }
         if (s.mateFly) s.mateFly = flyStep(s.mateFly, dt);
         for (const o of rows) if (o.ko && o.smashed === undefined && !o.aimed && t - o.koAt > 0.6 && Math.abs(o.at - t) < 4) smash(o);   // the partner's throw, not seen flying here
-        s.trail.push({ d: D(t), x: s.x, gap: s.y > 0 || out(who) });
+        s.trail.push({ d: D(t), x: s.x, t, gap: s.y > 0 || out(who) });
         while (s.trail.length > 2 && D(t) - s.trail[0].d > Y0 + 40) s.trail.shift();
         s.cam += ((riding() ? BEHIND : 0) - s.cam) * Math.min(1, dt * 4);           // riding: the camera moves to the skis I am on
         if (!s.cheered && finale && t > finale.at - 1.6 && !out(who)) { s.cheered = true; cheer(SAY.last || ''); }

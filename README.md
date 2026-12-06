@@ -24,7 +24,7 @@ be rescued is a surprise: the game never names them before they are free, and le
 | Domov (Praha 5, home) | nobody: someone is missing | shooting off the locks the kids were locked in with, a dash down the street after the trail |
 | Kadeřnictví (Praha 5) | Mamka (Leila) | pexeso with hairdressing things in front of the locked salon (one turns the first card, the other the second; under the last pair is the key), running the salon together (wash, cut, dye, dry, take the money) |
 | Strahov (Praha 6) | Alan | a dash up the hill, the locks on the stadium gate, repeating Alan's rhythms in the rehearsal room, the concert; the drumstick is this saga's item |
-| Australia, where both great-grandfathers lived (Václav, who came on a refugee ship after the war, worked two years in the interior, became an Australian citizen and then lived in Brisbane, and Georges) | Sami and Žofia, who came to see where Václav lived | a short film of Václav's story, the torn message on Bondi, surfing with the boomerang, koalas hidden in the bush, the lifebuoys at the shark reef, building Sami's house in Sydney with the crane |
+| Australia, where both great-grandfathers lived (Václav, who came on a refugee ship after the war, worked two years in the interior, became an Australian citizen and then lived in Brisbane, and Georges) | Sami and Žofia, who came to see where Václav lived | a short film of Václav's story, the torn message on Bondi, surfing with the boomerang (on `/v3/` already a slalom on the surf between buoys), koalas hidden in the bush, the lifebuoys at the shark reef, building Sami's house in Sydney with the crane |
 | Ostrov, Karlovy Vary, Jáchymov | later | opens on Christmas Day at 8:00 Prague time; until then its pin on the map of Czechia is a Christmas tree with presents and falling snow, counting down on the room's clock |
 | Zimní stadion (Praha 7, Sparta) | later | on the map of Prague, locked |
 | Cyprus, Lebanon, Thailand | later | on the planet, locked |
@@ -41,6 +41,10 @@ and whoever gets up holds out a hand to pull the other up. Heavy things (a ladde
 both ends and carried together: to lean against a house, to bridge a stream, to load onto the ute. In Byt the bed, the
 sofa and the bookshelf need both kids too: one takes an end and waits until the other takes the other end. Alone
 (`?solo`), a crate stands by each high wall, and the heavy things can be carried alone, slowly.
+
+The two runs, Klínovec and Na vlně, are slaloms seen from above, with the walk's buttons: ◀ ▶ steer through the gates,
+Skok jumps a trunk or a wave, ▼ ducks under the birds. Na vlně is tried on `/v3/` first; the normal game keeps its old
+side-view surf until then (`mode` in `game/world.js`).
 
 A place can wait for a set moment (`opens` on a region in `game/world.js`, `xmas` for Christmas): the room keeps its
 levels shut until then, on its own clock, and its pin on the map counts down; at that moment the map shows it open on
