@@ -6174,7 +6174,7 @@
     const s = { t: 0, over: false, card: null, cardDish: -1, cards: 0, tipTill: 0, fly: [], bits: [], taps: [], press: { ken: -9, kel: -9 }, joy: -9, said: '', angle: 0, lastA: null, roll: null, soft: 0, softTaps: 0,
       seenNo: sn.no ? sn.no.n : 0, seenGot: sn.got ? sn.got.n : 0, seenRes: sn.res ? sn.res.n : 0, by: { ...sn.by }, combo: sn.combo, key: '', idleAt: 0, shake: { food: null, at: -9 }, dipAt: -9, outAt: -9, early: -9,
       turnsTaught: false, pairTaught: false, helpSaid: '', spoon: 0, pin: 0, okSent: 0, myDip: null, laidAt: [], drag: null, shown: {}, again: [], tickAt: {}, pourQ: {},
-      opt: {}, stroke: null, hop: {}, cells: {}, cellN: 0, ringQ: [], fryPend: {}, pour: null, pourPend: null, carry: null, back: null, jarPend: null, jarShake: -9, squashAt: -9, kneadAt: null, toolAt: null, pipSent: null, restSec: -1, jarSaid: '' };
+      opt: {}, stroke: null, hop: {}, cells: {}, cellN: 0, ringQ: [], fryPend: {}, pour: null, pourPend: null, pourHeld: null, sentAt: 0, carry: null, back: null, jarPend: null, jarShake: -9, squashAt: -9, kneadAt: null, toolAt: null, pipSent: null, restSec: -1, jarSaid: '' };
     const view = stage(`<span class="dots">${cfg.dishes.map(() => '<i></i>').join('')}</span><span class="count"></span>`, '');
     view.tip.classList.add('up', 'klearn');
     // what the grown-up says (or, `by`, whose face says it); a line said for `secs` stays its while
@@ -6200,21 +6200,26 @@
     const frac = (q) => (q && q.need ? clamp(q.n / q.need, 0, 1) : 0);
     const lastPress = () => Math.max(s.press.ken, s.press.kel);
     // ---- doing it: every move names the dish, the phase and the step (p) ----
-    const ev = (e, p, more) => Net.send({ type: 'ev', e, d: live.dish, s: live.step, p, ...more });
+    const ev = (e, p, more) => { s.sentAt = Date.now(); Net.send({ type: 'ev', e, d: live.dish, s: live.step, p, ...more }); };
+    // at work in my own panel with nothing sent for a second (a stroke off the line, a slow tap): the room hears I am busy
+    // (a count of 0 counts nothing), so the other one is not offered my step while I am at it
+    const ping = (p) => { if (Date.now() - s.sentAt > 1000) ev('work', p, { n: 0 }); };
     const touched = () => { s.press[who] = s.t; s.idleAt = s.t; };
     const work = (p, more) => { const k = `${stepKey()}:${p}`, q = stOf(p), o = s.opt[k]; s.opt[k] = { n: Math.max(q ? q.n : 0, o && Date.now() - o.at < 1500 ? o.n : 0) + 1, at: Date.now() }; ev('work', p, { n: 1, ...more }); touched(); };
     // a timed move lost on the way is sent once more after 1.6 s, while it still makes sense (and the room said no to nothing since)
     const again = (still, e, p, more) => s.again.push({ at: s.t + 1.6, key: stepKey(), no: live.no ? live.no.n : 0, still, e, p, more });
     const sendOut = (p, more) => { ev('out', p, more); again(() => { const q = stOf(p), pc = q && more.i !== undefined && q.pcs && q.pcs[more.i]; return q && !q.done && (more.i === undefined || (pc && !pc.out && pc.side === more.side)); }, 'out', p, more); };
-    const sendPour = (p, ms) => { const q = stOf(p), key = `${stepKey()}:${p}`, n = Math.max(s.pourQ[key] || 0, (q && q.q && q.q[who]) || 0) + 1; s.pourQ[key] = n; ev('pour', p, { ms, q: n }); again(() => { const x = stOf(p); return x && !x.done && ((x.q && x.q[who]) || 0) < n; }, 'pour', p, { ms, q: n }); };
+    const sendPour = (p, ms) => { const q = stOf(p), key = `${stepKey()}:${p}`, n = Math.max(s.pourQ[key] || 0, (q && q.q && q.q[who]) || 0) + 1; s.pourQ[key] = n; ev('pour', p, { ms, q: n }); again(() => { const x = stOf(p); return x && !x.done && !(x.qs ? (x.qs[who] || []).includes(n) : ((x.q && x.q[who]) || 0) >= n); }, 'pour', p, { ms, q: n }); };
     const sendJar = (p, food) => { ev('jar', p, { food }); again(() => { const x = stOf(p); return x && !x.done && x.jar === false; }, 'jar', p, { food }); };
     const sendPip = (p) => { ev('pip', p); again(() => { const x = stOf(p); return x && !x.done && x.pip === 1; }, 'pip', p); };
-    // Ven! (or a tap on the pot): my bar step, or the piece of my frying that is furthest along within my band
+    // Ven! (or a tap on the pot): my bar step, or the piece of my frying that is furthest along within my band (one gone
+    // black, which the room takes out by itself a moment later, only when no golden one is left)
     const readyPiece = (p) => {
       const q = stOf(p), at = clock(live); if (!q || !q.pcs) return -1;
-      let best = -1, bf = -1; q.pcs.forEach((pc, i) => { const v = pcView(p, i), f = (at - v.from) / K8.PIECE.len; if (!v.out && f >= K8.PIECE[who] && f > bf) { bf = f; best = i; } });
+      let best = -1, bf = -1; q.pcs.forEach((pc, i) => { const v = pcView(p, i), f = (at - v.from) / K8.PIECE.len, rank = f >= 1 ? -f : f; if (!v.out && f >= K8.PIECE[who] && (best < 0 || rank > bf)) { bf = rank; best = i; } });
       return best;
     };
+    const goldPiece = (p, i) => { const q = stOf(p); if (!q || !q.pcs || i < 0) return false; const v = pcView(p, i); return (clock(live) - v.from) / K8.PIECE.len < 1; };
     const outP = () => { const ph = cur(), m = myP(); return [m, ...ph.map((d, p) => p)].find((p) => p >= 0 && ph[p] && (ph[p].rule === 'bar' || ph[p].rule === 'pieces') && mine(p)) ?? -1; };
     function takeOut(p = outP()) {
       if (s.over || live.paused || p < 0 || !mine(p)) return;
@@ -6267,21 +6272,25 @@
     const pipSpot = (p) => { const o = K8.spots(live.seed, live.dish, live.step, p, 1)[0]; return { x: Math.round(o.x * 0.4), y: 8 }; };
     // peel: the egg's four bits of shell, in the order they come off
     const PATCH = [[-4, -4], [3, -4], [3, 4], [-4, 4]];
-    // knead: which side my next press should be on (with two at a step for both: my own half)
-    const kneadWant = (d, q) => { if (live.two && d.by === 'both' && mateHere()) return who === 'ken' ? 'l' : 'r'; const k = s.kneadAt; const last = k && s.t - k.t < 0.8 ? k.side : q.lastSide; return last === 'l' ? 'r' : 'l'; };
+    // knead: which side my next press should be on (with two at a step for both: my own half; null: either). My own last
+    // press counts until the room has surely had it back to me (a round trip under lag), then the room's last side.
+    const kneadWant = (d, q, p) => { if (live.two && d.by === 'both' && mateHere()) return who === 'ken' ? 'l' : 'r'; const k = s.kneadAt; const last = k && k.key === optKey(p) && (s.t - k.t < 2.5 || !q.lastSide) ? k.side : q.lastSide; return last === 'l' ? 'r' : last === 'r' ? 'l' : null; };
     // slice: the food on its board and the dashed lines across it (straight, slanted on a veka, lengthwise down to a red
     // mark on a gherkin made into a fan), or the egg slicer's one line down; each cut slice tips over to the right
     const SLICEFOOD = { veka: [30, 10], sterilka: [28, 7], okurka: [28, 7], eidam: [28, 9], rajce: [16, 12], vysocina: [30, 8] };
     const sliceGeo = (d, need) => {
       const look = d.look || '';
-      if (look === 'harfa') return { look, top: -11, bot: 4, lines: [{ x1: 0, y1: -11, x2: 0, y2: 4 }] };
+      if (look === 'harfa') return { look, top: -11, bot: 4, lines: Array.from({ length: need }, () => ({ x1: 0, y1: -11, x2: 0, y2: 4 })) };   // one press of the lid an egg
       if (look === 'fan') return { look, top: -10, bot: 5, mark: 5, lines: Array.from({ length: need }, (_, i) => { const x = need === 1 ? 0 : Math.round(-3 + (6 * i) / (need - 1)); return { x1: x, y1: -10, x2: x, y2: 5 }; }) };
       const [w, h] = SLICEFOOD[foodOf(d)] || [26, 9], x1 = 8, x0 = x1 - w, top = 3 - h, bot = 3, sw = Math.max(3, Math.min(5, Math.floor(w / (need + 1)))), sl = look === 'diag' ? 3 : 0;
       return { look, x0, x1, top, bot, h, sw, sl, lines: Array.from({ length: need }, (_, i) => { const x = x1 - (i + 1) * sw; return { x1: x + sl, y1: top - 1, x2: x - sl, y2: bot + 1 }; }) };
     };
     const SLICECOL = { veka: ['#C98A3A', '#E2B26A', '#F6E3B4'], sterilka: ['#556B22', '#6B7A2E', '#A8B860'], okurka: ['#3E8A2E', '#4E9A3A', '#B8DC8A'], eidam: ['#E6B83A', '#FFD45A', '#FFE58A'], rajce: ['#B8302A', '#E0412F', '#F08070'], vysocina: ['#8A2E34', '#B8434A', '#E8A0A0'] };
-    // spread: the cells over the slice's soft middle (kSlice at twice its size)
+    // spread: the cells over the slice's soft middle (kSlice at twice its size), in rows: the finger covers only the row it
+    // goes along (Kellyn's a little wider), so the slice takes strokes back and forth; what is on shows darker, edged
     const cellsOf = (n) => Array.from({ length: n }, (_, i) => { const c = i % 4, r = Math.floor(i / 4); return { x: -12 + c * 6, y: -2 + r * 4, w: 6, h: 4, cx: -9 + c * 6, cy: r * 4 }; });
+    const onCell = (c, lx, ly) => Math.abs(lx - c.cx) <= c.w / 2 + (who === 'kel' ? 2 : 1) && Math.abs(ly - c.cy) < c.h / 2 + (who === 'kel' ? 0.5 : 0);
+    const SPREADCOL = { salat: ['#E3CF7A', '#E0862E', '#4E9A3A'], pomazanka: ['#F2CF4A', '#FFFFFF', '#D9A400'], maslo: ['#FFE07A', '#FFF6C0', '#F2C94A'] };
     // sprinkle: the three jars on the shelf of the panel (shuffled by the seed), the rings round the dish
     const JARX = [-12, 0, 12], JARY = -6;
     const jarsOf = (p) => K8.jarOrder(live.seed, live.dish, live.step, p, cfg.jars || []);
@@ -6290,7 +6299,9 @@
     const SPICE = { sumak: '#7A2E3A', skorice: '#8A5A2B', sul: '#E8E8EE', paprika: '#C8442E', majoneza: '#FFF6D8' };
     const reader = (d) => live.two && mateHere() && d.by !== 'both' && d.by !== who;   // watching the other's jar step: this phone knows which jar
     const jarHidden = (d) => live.two && mateHere() && d.by === 'kel' && who === 'kel';   // Kellyn's own jar with two: she must ask
-    const jarTwinkle = (d, q) => (reader(d) ? true : jarHidden(d) ? q.bad.length > 0 || s.t - q.at >= 8 : s.t - q.at >= 4);
+    // when the right jar twinkles (and only then does the finger point, at it): at once to the one who knows; Kellyn with
+    // two after a wrong one or 8 s (she should ask); alone after 4 s (Kellyn, who cannot read the names, after 2 s)
+    const jarTwinkle = (d, q) => (reader(d) ? true : jarHidden(d) ? q.bad.length > 0 || s.t - q.at >= 8 : s.t - q.at >= (who === 'kel' ? 2 : 4));
     // what the spice goes on: the meat in the pan of the same dish, a fish, or the salad bowl
     const sprinkleOn = (d) => {
       if (d.look === 'mayo') return { k: 'slice' };
@@ -6304,20 +6315,46 @@
     const trayPlaces = (n) => [[-26, -6], [0, -8], [26, -6], [-13, 4], [13, 4], [-39, 2], [39, 2]].slice(0, n).map(([x, y]) => ({ x, y: TRAY.y + y }));
     const trayItems = (n) => Array.from({ length: n }, (_, i) => ({ x: Math.round((i - (n - 1) / 2) * 27), y: 19 }));
     const placed = (p, q, i) => isSet(q, i) || pendSet(p, i);
-    // pour: the gauge with my band (or the pot with two fingers above the rice), the bottle or jug, what it goes into
-    const pourGeo = (d, P) => { const wide = P.w >= 100; return d.look === 'fingers' ? { fingers: true, bottle: { x: 14, y: -6 }, bowl: { x: -4, y: 6 }, y0: 6, y1: -8 } : { gx: wide ? 24 : 16, bottle: { x: wide ? -18 : -14, y: -9 }, bowl: { x: wide ? -2 : -3, y: 7 }, y0: 10, y1: -11 }; };
+    const trayDish = (id, x, y) => { const L = BOOK.dishes[id] && BOOK.dishes[id].learn; if (!L || !L.lay) return kDish(id, x, y); const all = L.top || L.dips; kSlice(all, all.length, x, y - 1); };   // a chlebíček lies as it is, no plate
+    // pour: the gauge with my band (or the pot, a hand laying two fingers flat on the rice), the bottle or jug, what it goes
+    // into. The fingers' pot: empty is its bottom (the water soaks the rice first), and the top finger's upper edge (row 2)
+    // is the middle of both bands (0.74), so water up over the fingers is just right
+    const FINGERTOP = 2;
+    const pourGeo = (d, P) => { const wide = P.w >= 100; return d.look === 'fingers' ? { fingers: true, bottle: { x: 13, y: -11 }, bowl: { x: -4, y: 9 }, y0: 13, y1: 13 - (13 - FINGERTOP) / 0.74 } : { gx: wide ? 24 : 16, bottle: { x: wide ? -18 : -14, y: -9 }, bowl: { x: wide ? -2 : -3, y: 7 }, y0: 10, y1: -11 }; };
+    // the rows a level may stop at to be in a band [lo, hi]: only rows every level drawn there is inside it
+    const bandRows = (G, lo, hi) => { const S = G.y0 - G.y1; return { top: Math.ceil(G.y0 + 0.5 - hi * S), bot: Math.floor(G.y0 - 0.5 - lo * S) }; };
+    // the dressing bowl (a squeeze's white bowl): lemon juice at the bottom, oil floating on it; how far each has got in
+    // this dish so far (a squeeze or a pour of oil into a bowl: done in an earlier phase, or the room's now)
+    const dressBowl = (bx, juice, oil) => {
+      rect(bx - 11, 4, 22, 8, INK); rect(bx - 10, 5, 20, 6, '#FFF8E7'); rect(bx - 10, 5, 20, 1, '#D9CDB4'); rect(bx - 8, 12, 16, 1, INK);
+      const jh = Math.round(clamp(juice, 0, 1) * 3), oh = Math.round(clamp(oil, 0, 1.1) * 2);
+      if (jh) rect(bx - 9, 11 - jh, 18, jh, '#FFE58A');
+      if (oh) { rect(bx - 9, 11 - jh - oh, 18, oh, foodCol('olej')); rect(bx - 7, 11 - jh - oh, 3, 1, '#E8D070'); }
+    };
+    const dressOf = (k) => {
+      let v = 0;
+      phases().forEach((ph, i) => { if (i <= live.step) ph.forEach((x, p) => { if (x.k !== k || (k === 'pour' && (x.look || foodOf(x) !== 'olej'))) return; const q = i === live.step ? stOf(p) : null; v = i < live.step || (q && q.done) ? 1 : !q ? 0 : k === 'pour' ? clamp(q.fill / K8.POUR.kel[0], 0, 1) : frac(q); }); });
+      return v;
+    };
+    // what earlier phases of this dish did with kinds `ks` (each food once): what was fried goes into the salad golden
+    const doneIn = (ks) => { const out = []; phases().forEach((ph, i) => { if (i < live.step) ph.forEach((x) => { if (ks.includes(x.k)) for (const f of [].concat(x.of)) if (f && !out.includes(f)) out.push(f); }); }); return out; };
     const pourLevel = (p) => {
       const q = stOf(p), key = optKey(p); let v = q ? q.fill : 0;
       const pd = s.pourPend; if (pd && pd.key === key && q && q.fill <= pd.fill0 + 1e-9 && Date.now() - pd.at < 2000) v += pd.add;
-      const pr = s.pour; if (pr && pr.key === key) v += (Date.now() - pr.at) / (K8.POUR.len * 1000);
+      const pr = s.pour; if (pr && pr.key === key) v += (Net.now() - pr.at) / (K8.POUR.len * 1000);
+      const h = s.pourHeld; if (h && h.key === key) v += h.ms / (K8.POUR.len * 1000);
       return v;
     };
-    function pourStart(p) { if (s.over || live.paused || p < 0 || !mine(p) || s.pour) return; const q = stOf(p); if (!q || q.rule !== 'fill') return; s.pour = { p, key: optKey(p), at: Date.now(), glug: 0 }; touched(); }
-    function pourEnd() {
+    function pourStart(p) { if (s.over || live.paused || p < 0 || !mine(p) || s.pour) return; const q = stOf(p); if (!q || q.rule !== 'fill') return; s.pour = { p, key: optKey(p), at: Net.now(), glug: 0 }; touched(); }
+    // the press let go (or cut off by a pause: `cut`, the room's moment of it, so the pause itself pours nothing; what
+    // was poured before it is sent once they play on, as the room takes nothing while paused)
+    function pourEnd(cut) {
       const pr = s.pour; if (!pr) return; s.pour = null;
-      const q = stOf(pr.p), ms = Math.min(K8.POUR.max * 1000, Date.now() - pr.at); if (pr.key !== optKey(pr.p) || !q || q.done || ms < 40) return;
-      s.pourPend = { key: pr.key, fill0: q.fill, add: ms / (K8.POUR.len * 1000), at: Date.now() }; sendPour(pr.p, ms); touched();
+      const q = stOf(pr.p), ms = Math.min(K8.POUR.max * 1000, (cut || Net.now()) - pr.at); if (pr.key !== optKey(pr.p) || !q || q.done || ms < 40) return;
+      if (cut) { s.pourHeld = { p: pr.p, key: pr.key, ms }; return; }
+      pourSend(pr.p, ms);
     }
+    function pourSend(p, ms) { const q = stOf(p); s.pourPend = { key: optKey(p), fill0: q.fill, add: ms / (K8.POUR.len * 1000), at: Date.now() }; sendPour(p, ms); touched(); }
     const pourP = () => { const ph = cur(), m = myP(); return [m, ...ph.map((d, p) => p)].find((p) => p >= 0 && ph[p] && ph[p].rule === 'fill' && mine(p)) ?? -1; };
     // fry: the pan from above, the pieces in a row (how a piece looks to this phone: with my turn or out still on its way)
     const fryGeo = (q) => { const n = q.pcs.length, big = n <= 2, gap = big ? 16 : 9, cx = -6; return { cx, cy: 1, rx: 30, ry: 9, big, pcs: q.pcs.map((pc, i) => ({ x: Math.round(cx + (i - (n - 1) / 2) * gap), y: 1 })) }; };
@@ -6327,7 +6364,7 @@
       const q = stOf(p), v = pcView(p, i), at = clock(live), f = (at - v.from) / K8.PIECE.len;
       if (v.out || at < v.from) return;
       if (f < K8.PIECE[who]) { beep(180); s.early = s.t; return say('Ještě ne! Počkej, až zezlátne.', 2.4); }
-      const turn = q.turn && v.side === 0; touched(); beep(turn ? 880 : 784, turn ? 1175 : 988);
+      const turn = q.turn && v.side === 0 && f < 1; touched(); if (f >= 1) beep(220); else beep(turn ? 880 : 784, turn ? 1175 : 988);   // a black one only comes out
       s.fryPend[`${optKey(p)}:${i}:${v.side}`] = { at: Date.now(), out: !turn, atT: at };
       sendOut(p, { i, side: v.side, at });
     }
@@ -6364,7 +6401,7 @@
         peek: (d, q, P, p) => ({ next: Math.min(q.need - 1, Math.floor(optN(p))), lines: Array.from({ length: q.need }, (_, i) => { const x = tearX(i, q.need), h = tearH(x); return { a: scr(p, x, -h + 1), b: scr(p, x, h - 1) }; }) }),
       },
       squeeze: {
-        tip: (d, q) => (q && q.pip === 1 ? 'Pecka! Vylov ji prstem.' : d.tip || 'Vymačkej citron! Klepej na něj.'),
+        tip: (d, q) => (q && q.pip === 1 ? 'Jadérko! Vylov ho prstem.' : d.tip || 'Vymačkej citron! Klepej na něj.'),
         down(lx, ly, p, d, q) {
           const pp = pipSpot(p), key = optKey(p);
           if (q.pip === 1 && Math.hypot(lx - pp.x, ly - pp.y) <= 8) { if (!(s.pipSent && s.pipSent.key === key && Date.now() - s.pipSent.at < 1600)) { s.pipSent = { key, at: Date.now() }; sendPip(p); touched(); beep(1320); } return; }
@@ -6375,8 +6412,7 @@
         },
         draw(d, q, P, may, p) {                                                         // the lemon half over a bowl; the pip drops in, to be fished out
           const f = frac(q), pp = pipSpot(p), sq = s.t - Math.max(lastPress(), s.squashAt) < 0.1, pipOut = q.pip === 2 || (q.pip === 1 && s.pipSent && s.pipSent.key === optKey(p) && Date.now() - s.pipSent.at < 1600);
-          rect(-11, 4, 22, 8, INK); rect(-10, 5, 20, 6, '#FFF8E7'); rect(-10, 5, 20, 1, '#D9CDB4'); rect(-8, 12, 16, 1, INK);
-          const lvl = Math.round(f * 4); if (lvl) rect(-9, 11 - lvl, 18, lvl, '#FFE58A');
+          dressBowl(0, f, dressOf('pour'));                                             // the bowl, the juice rising (on any oil poured in before)
           if (q.pip === 1 && !pipOut) { const by = pp.y - (Math.sin(s.t * 4) > 0 ? 1 : 0); if (may && blink()) dots(pp.x, by, 4, '#FFD43A', 10); rect(pp.x - 2, by - 1, 4, 3, INK); rect(pp.x - 1, by, 2, 1, '#FFFFFF'); }
           if (pipOut) { rect(14, 9, 4, 3, INK); rect(15, 10, 2, 1, '#FFFFFF'); }
           const rx = sq ? 9 : 8, hh = sq ? 5 : 8, base = -2;
@@ -6416,8 +6452,13 @@
       },
       knead: {
         tip: (d) => d.tip || (live.two && d.by === 'both' && mateHere() ? 'Hněťte spolu! Kendrick mačká vlevo, Kellyn vpravo.' : 'Hněť těsto! Mačkej ho střídavě vlevo a vpravo.'),
-        down(lx, ly, p) { const side = lx < 0 ? 'l' : 'r'; s.kneadAt = { side, t: s.t }; work(p, { side }); beep(160); bitsAt(p, side === 'l' ? -9 : 9, 8, '#FFF8E7', 2); },
-        draw(d, q, P, may) {                                                            // the dough on a floured board: squashed where pressed, palm prints, lumpy to smooth
+        down(lx, ly, p, d, q) {
+          const side = lx < 0 ? 'l' : 'r';
+          const want = kneadWant(d, q, p);
+          if (want && side !== want && !(live.two && d.by === 'both' && mateHere())) { beep(300); s.kneadNo = { side: want, t: s.t }; return; }   // the same side again: nothing happens, the other side calls
+          s.kneadAt = { side, t: s.t, key: optKey(p) }; work(p, { side }); beep(160); bitsAt(p, side === 'l' ? -9 : 9, 8, '#FFF8E7', 2);
+        },
+        draw(d, q, P, may, p) {                                                         // the dough on a floured board: squashed where pressed, palm prints, lumpy to smooth
           const f = frac(q), col = foodCol(foodOf(d)), k = s.kneadAt, mate8 = live.two && d.by === 'both' && s.t - s.press[mate()] < 0.12;
           const sqL = (k && k.side === 'l' && s.t - k.t < 0.12) || (mate8 && mate() === 'ken'), sqR = (k && k.side === 'r' && s.t - k.t < 0.12) || (mate8 && mate() === 'kel');
           rect(-21, 6, 42, 6, INK); rect(-20, 7, 40, 4, '#E6C9A0'); for (let x = -18; x < 18; x += 5) rect(x, 7, 2, 1, '#FFF8E7');
@@ -6428,10 +6469,11 @@
           const prints = Math.min(6, Math.floor(q.n)); for (let i = 0; i < prints; i++) { const x = (i % 2 ? 5 : -8) + (i % 3) - 1, y = -1 + ((i >> 1) % 3) * 2; rect(x, y, 3, 2, kTint(col, -0.1)); }
           if (f > 0.6) { rect(-9, -4, 5, 1, '#FFFFFF'); rect(-10, -3, 2, 1, '#FFFFFF'); }   // smooth and shiny
           if (live.two && d.by === 'both' && mateHere()) for (const [x, c] of [[-9, KCOL.ken], [9, KCOL.kel]]) { rect(x - 3, -8, 7, 1, c); rect(x - 3, -8, 1, 5, c); rect(x + 3, -8, 1, 5, c); rect(x - 3, -4, 7, 1, c); }   // a blue hand on the left half, a pink one on the right
-          if (may && blink()) { const x = kneadWant(d, q) === 'l' ? -9 : 9; rect(x - 2, -12, 5, 1, '#FFD43A'); rect(x - 1, -11, 3, 1, '#FFD43A'); rect(x, -10, 1, 1, '#FFD43A'); }
+          const no = s.kneadNo && s.t - s.kneadNo.t < 0.6 ? s.kneadNo : null;              // pressed the same side twice: the other side pulses
+          if (may && (no || blink())) { const x = kneadWant(d, q, p) === 'r' ? 9 : -9, y = no ? -13 - Math.round(Math.abs(Math.sin(s.t * 20)) * 2) : -12; rect(x - 2, y, 5, 1, '#FFD43A'); rect(x - 1, y + 1, 3, 1, '#FFD43A'); rect(x, y + 2, 1, 1, '#FFD43A'); if (no) dots(x, 1, 6, '#FFD43A', 10); }
         },
-        hint: (d, q, at) => { const x = live.two && d.by === 'both' && mateHere() ? (who === 'ken' ? -9 : 9) : Math.floor(s.t * 1.6) % 2 ? 9 : -9; at(x, 1 + Math.round(Math.abs(Math.sin(s.t * 8)) * 2)); },
-        peek: (d, q, P, p) => ({ sides: { l: scr(p, -9, 2), r: scr(p, 9, 2) }, last: q.lastSide, want: kneadWant(d, q) }),
+        hint: (d, q, at, p) => { const x = live.two && d.by === 'both' && mateHere() ? (who === 'ken' ? -9 : 9) : kneadWant(d, q, p) === 'r' ? 9 : -9; at(x, 1 + Math.round(Math.abs(Math.sin(s.t * 8)) * 2)); },
+        peek: (d, q, P, p) => ({ sides: { l: scr(p, -9, 2), r: scr(p, 9, 2) }, last: q.lastSide, want: kneadWant(d, q, p) || 'l' }),
       },
       slice: {
         tip: (d) => d.tip || 'Krájej! Táhni nožem po čárce.',
@@ -6448,11 +6490,12 @@
         draw(d, q, P, may, p) {
           const g = sliceGeo(d, q.need), n = Math.min(q.need, Math.floor(optN(p))), food = foodOf(d), [c0, c1, c2] = SLICECOL[food] || [kTint(foodCol(food), -0.3), foodCol(food), kTint(foodCol(food), 0.4)];
           const k = s.stroke && s.stroke.p === p && s.stroke.key === stepKey() ? s.stroke : null, L = g.lines[Math.min(q.need - 1, n)];
-          if (g.look === 'harfa') {                                                     // the egg slicer: the egg in it, the wire lid hinged at the back, pressed down
-            const done = n >= 1, lidY = done ? -1 : k ? Math.round(clamp(k.y, -12, -1)) : -12 + (may && blink() ? 0 : 1);
+          if (g.look === 'harfa') {                                                     // the egg slicer: the egg in it, the wire lid hinged at the back, pressed down; one egg after another
+            const done = n >= q.need, lidY = done ? -1 : k ? Math.round(clamp(k.y, -12, -1)) : -12 + (may && blink() ? 0 : 1), cut = Math.min(n, q.need - 1);
+            for (let e = 0; e < cut; e++) for (let j = 0; j < 3; j++) { const x = -21 + j * 2, y = 1 - e * 4; rect(x, y, 3, 4, INK); rect(x + 1, y + 1, 1, 2, '#FFFFFF'); rect(x + 1, y + 2, 1, 1, '#FFC52E'); }   // the eggs already cut, set aside in rounds
             rect(-13, 2, 26, 7, INK); rect(-12, 3, 24, 5, '#B8BEC6'); for (let x = -9; x <= 9; x += 3) rect(x, 3, 1, 5, '#8D8C96');
             if (done) for (let j = 0; j < 6; j++) { rect(-9 + j * 3, -1, 3, 5, INK); rect(-8 + j * 3, 0, 2, 3, '#FFFFFF'); rect(-8 + j * 3, 1, 2, 1, '#FFC52E'); }
-            else { oval(0, 1, 7, 5, INK); oval(0, 1, 6, 4, '#FFFFFF'); rect(-3, -1, 2, 1, '#FFF8E7'); }
+            else { const hop = s.cutAt !== undefined && s.t - s.cutAt < 0.25 ? Math.round((1 - (s.t - s.cutAt) / 0.25) * 6) : 0; oval(0, 1 - hop, 7, 5, INK); oval(0, 1 - hop, 6, 4, '#FFFFFF'); rect(-3, -1 - hop, 2, 1, '#FFF8E7'); }   // the next egg drops in
             rect(11, lidY, 3, 5 - lidY, INK); rect(-13, lidY - 1, 26, 3, INK); rect(-12, lidY, 24, 1, '#D0D4DA'); for (let x = -9; x <= 9; x += 3) rect(x, lidY + 2, 1, Math.max(1, Math.min(6, 2 - lidY)), '#8D8C96');   // the hinge, the lid, its wires
             return;
           }
@@ -6485,15 +6528,33 @@
       },
       spread: {
         tip: (d) => d.tip || 'Namaž to! Jezdi nožem, ať je to všude.',
-        down(lx, ly, p, d, q) { this.move(lx, ly, p, d, q); },
-        move(lx, ly, p, d, q) {                                                         // every cell the finger goes over is covered
+        down(lx, ly, p, d, q) { s.toolAt = null; this.move(lx, ly, p, d, q); },
+        move(lx, ly, p, d, q) {                                                         // every cell the finger goes over is covered (along the way since the last move, too)
+          const a = s.toolAt && s.toolAt.key === optKey(p) && s.t - s.toolAt.t < 0.25 ? s.toolAt : { x: lx, y: ly }, k = Math.max(1, Math.ceil(Math.hypot(lx - a.x, ly - a.y)));
           s.toolAt = { x: lx, y: ly, t: s.t, key: optKey(p) };
-          cellsOf(q.need).forEach((c, i) => { if (isSet(q, i) || pendSet(p, i) || Math.hypot(lx - c.cx, ly - c.cy) > tolOf(5)) return; setNow(p, i); s.cellN++; if (s.cellN % 2) beep(660); ev('work', p, { i }); touched(); });
+          const cells = cellsOf(q.need);
+          for (let j = 1; j <= k; j++) {
+            const x = a.x + ((lx - a.x) * j) / k, y = a.y + ((ly - a.y) * j) / k;
+            cells.forEach((c, i) => { if (isSet(q, i) || pendSet(p, i) || !onCell(c, x, y)) return; setNow(p, i); s.cellN++; if (s.cellN % 2) beep(660); ev('work', p, { i }); touched(); });
+          }
         },
         draw(d, q, P, may, p) {                                                         // the slice with what is already on it; the spread where the knife (or spoon) has been
           const L = learn(), top = L.top || L.dips || [], at = Math.max(0, top.indexOf(foodOf(d))), col = foodCol(foodOf(d)), cells = cellsOf(q.need), all = q.n >= q.need;
           kSlice(top, all ? at + 1 : at, 0, 2, 2);
-          if (!all) cells.forEach((c, i) => { if (isSet(q, i) || pendSet(p, i)) { rect(c.x, c.y, c.w, c.h, col); rect(c.x + 1 + (i % 3), c.y + 1, 1, 1, kTint(col, -0.15)); } else if (may && s.t - s.idleAt > 3 && blink()) rect(c.x + 2, c.y + 1, 2, 2, 'rgba(255,212,58,.8)'); });
+          if (!all) {
+            const [c0, c1, c2] = SPREADCOL[foodOf(d)] || [kTint(col, -0.15), kTint(col, 0.4), kTint(col, -0.35)], edge = kTint(c0, -0.4), on = (i) => i >= 0 && i < cells.length && (isSet(q, i) || pendSet(p, i));
+            cells.forEach((c, i) => {
+              if (on(i)) {                                                              // spread on: darker than the bread, bits in it, an edge where it ends
+                rect(c.x, c.y, c.w, c.h, c0); rect(c.x + 1 + (i % 3), c.y + 1, 1, 1, c1); rect(c.x + 4 - (i % 2), c.y + 2, 1, 1, c2);
+                const cl = i % 4;
+                if (cl === 0 || !on(i - 1)) rect(c.x, c.y, 1, c.h, edge); if (cl === 3 || !on(i + 1)) rect(c.x + c.w - 1, c.y, 1, c.h, edge);
+                if (!on(i - 4)) rect(c.x, c.y, c.w, 1, edge); if (!on(i + 4)) rect(c.x, c.y + c.h - 1, c.w, 1, edge);
+              } else {                                                                  // bare bread: its holes
+                rect(c.x + 1 + (i % 2) * 2, c.y + 1, 1, 1, '#E2C48A'); rect(c.x + 4 - (i % 2), c.y + 2 + (i % 2), 1, 1, '#E2C48A');
+                if (may && s.t - s.idleAt > 3 && blink()) rect(c.x + 2, c.y + 1, 2, 2, 'rgba(255,212,58,.8)');
+              }
+            });
+          }
           const tt = s.toolAt && s.toolAt.key === optKey(p) && s.t - s.toolAt.t < 0.8 ? s.toolAt : { x: 17, y: -6 }, x = Math.round(tt.x), y = Math.round(tt.y);
           if (foodOf(d) === 'salat') { rect(x - 2, y - 2, 5, 4, INK); rect(x - 1, y - 1, 3, 2, '#D0D4DA'); rect(x + 2, y - 7, 2, 6, INK); rect(x + 2, y - 6, 1, 5, '#B8BEC6'); }   // a spoon
           else { rect(x - 3, y - 1, 7, 3, INK); rect(x - 2, y, 5, 1, '#D0D4DA'); rect(x + 3, y - 4, 2, 4, INK); rect(x + 3, y - 3, 1, 3, '#6B4423'); }   // a butter knife
@@ -6525,7 +6586,7 @@
           if (on.k === 'slice') { const top = (L.top || L.dips || []).filter((f) => f !== 'majoneza'); kSlice(top, top.length, 0, 3, 2); }
           else if (on.k === 'pan') { oval(0, 5, 16, 7, INK); oval(0, 5, 15, 6, '#3B3A42'); rect(-19, 4, 3, 2, INK); const F = BOOK.food[on.food] || { look: ['#C99A5B', 'round'] }, P8 = KPIECE[F.look[1]] || CHUNK; [[-8, 3], [-1, 6], [6, 3], [-5, 8], [3, 0], [9, 7]].forEach(([x, y]) => kPix(P8, x, y, kFried(F.look[0], 0.6))); }
           else if (on.k === 'fish') { rect(-16, 7, 32, 4, INK); rect(-15, 8, 30, 2, '#C98A4A'); kPix(KFOOD.fish, 0, 4, foodCol(on.food), 2); }
-          else { oval(0, 6, 16, 7, INK); oval(0, 6, 15, 6, '#3E7BD6'); oval(0, 6, 13, 5, '#4E9A3A'); [[-8, 4, '#E0412F'], [-2, 7, '#7CC67C'], [5, 4, '#E0412F'], [9, 8, '#7CC67C'], [-6, 9, '#E0412F'], [2, 3, '#D9B26A'], [-10, 7, '#2E8B4E']].forEach(([x, y, c]) => rect(x, y, 2, 2, c)); }   // the salad in its bowl
+          else { oval(0, 6, 16, 7, INK); oval(0, 6, 15, 6, '#3E7BD6'); oval(0, 6, 13, 5, '#4E9A3A'); [[-8, 4, '#E0412F'], [-2, 7, '#7CC67C'], [5, 4, '#E0412F'], [9, 8, '#7CC67C'], [-6, 9, '#E0412F'], [2, 3, '#7CC67C'], [-10, 7, '#2E8B4E']].forEach(([x, y, c]) => rect(x, y, 2, 2, c)); }   // the salad in its bowl (the bread goes in last)
           if (!inJar) {                                                                  // the three jars, none with a label (this phone may know which: a yellow ring)
             const js = jarsOf(p), tw = jarTwinkle(d, q);
             js.forEach((food, i) => { const sh = s.shake.food === food && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0; if (food === d.of && tw && (reader(d) || blink())) { rect(JARX[i] - 6, JARY - 7, 12, 14, '#FFD43A'); } kJar(food, JARX[i] + sh, JARY, 1); });
@@ -6540,7 +6601,7 @@
           else if (d.jar) { const x = Math.round(tt ? tt.x + 2 : 12) + sh, y = Math.round(tt ? tt.y - 9 : -8); kJar(d.of, x, y, 1); if (tt) for (let k = 0; k < 3; k++) rect(x - 1 + k, y + 6 + ((Math.floor(s.t * 20) + k) % 3), 1, 1, col); }   // the jar over the dish, shaking
         },
         hint: (d, q, at, p) => {
-          if (d.jar && !jarIn(q, p)) { const js = jarsOf(p), i = js.indexOf(d.of); if (jarTwinkle(d, q)) at(JARX[i], JARY + 2); else if (!jarHidden(d)) at(JARX[Math.floor(s.t) % 3], JARY + 2); return; }
+          if (d.jar && !jarIn(q, p)) { const i = jarsOf(p).indexOf(d.of); if (jarTwinkle(d, q) && i >= 0) at(JARX[i], JARY + 2); return; }   // never a finger on a wrong jar
           const r = ringsOf(p, d, q.need).find((x, i) => !isSet(q, i) && !pendSet(p, i)); if (r) at(r.x, r.y + Math.round(Math.abs(Math.sin(s.t * 8)) * 2));
         },
         peek: (d, q, P, p) => ({ chosen: q.jar === true, jars: d.jar ? jarsOf(p).map((food, i) => ({ food, ...scr(p, JARX[i], JARY), right: food === d.of })) : [], spots: ringsOf(p, d, q.need).map((r, i) => ({ i, ...scr(p, r.x, r.y), set: isSet(q, i), pend: pendSet(p, i) })) }),
@@ -6564,21 +6625,21 @@
           oval(0, ty, TRAY.rx + 1, TRAY.ry + 1, INK); oval(0, ty, TRAY.rx, TRAY.ry, '#C9CDD4'); oval(0, ty, TRAY.rx - 3, TRAY.ry - 2, '#E8EAEE');
           oval(0, ty, 31, 11, '#FFFFFF'); for (let k = 0; k < 20; k++) { const a = (k / 20) * Math.PI * 2; rect(Math.round(Math.cos(a) * 32), Math.round(ty + Math.sin(a) * 12), 1, 1, '#D9D2C4'); }
           pl.forEach((o, i) => { if (!placed(p, q, i)) dots(o.x, o.y + 1, 7, '#A8A4A0', 12); });
-          pl.forEach((o, i) => { if (placed(p, q, i)) kDish(ids[i], o.x, o.y); });
+          pl.forEach((o, i) => { if (placed(p, q, i)) trayDish(ids[i], o.x, o.y); });
           const b = s.back && s.back.key === optKey(p) && s.t - s.back.at < 0.3 ? s.back : null;
           it.forEach((o, i) => {
             if (placed(p, q, i) || (s.carry && s.carry.key === optKey(p) && s.carry.i === i)) return;
-            if (b && b.i === i) { const u = (s.t - b.at) / 0.3; return kDish(ids[i], Math.round(b.x + (o.x - b.x) * u), Math.round(b.y + (o.y - b.y) * u)); }
+            if (b && b.i === i) { const u = (s.t - b.at) / 0.3; return trayDish(ids[i], Math.round(b.x + (o.x - b.x) * u), Math.round(b.y + (o.y - b.y) * u)); }
             if (may && s.t - s.idleAt > 2 && i === pl.findIndex((x, j) => !placed(p, q, j)) && blink()) rect(o.x - 11, o.y - 6, 22, 13, 'rgba(255,212,58,.6)');
-            kDish(ids[i], o.x, o.y);
+            trayDish(ids[i], o.x, o.y);
           });
-          if (s.carry && s.carry.key === optKey(p)) kDish(ids[s.carry.i], Math.round(s.carry.x), Math.round(s.carry.y));
+          if (s.carry && s.carry.key === optKey(p)) trayDish(ids[s.carry.i], Math.round(s.carry.x), Math.round(s.carry.y));
         },
         hint: (d, q, at, p) => {                                                        // a faint copy of the next one carried to its place, along a dotted arrow
           const i = trayItems(q.need).findIndex((o, j) => !placed(p, q, j)); if (i < 0) return;
           const c = centre(p), a = trayItems(q.need)[i], b = trayPlaces(q.need)[i], u = (s.t * 0.6) % 1, x = a.x + (b.x - a.x) * u, y = a.y + (b.y - a.y) * u;
           for (let k = 1; k < 8; k++) rect(Math.round(c.x + a.x + ((b.x - a.x) * k) / 8), Math.round(c.y + a.y + ((b.y - a.y) * k) / 8), 1, 1, '#FFD43A');
-          ctx.save(); ctx.globalAlpha = 0.5; kDish(cfg.dishes[i], Math.round(c.x + x), Math.round(c.y + y)); ctx.restore();
+          ctx.save(); ctx.globalAlpha = 0.5; trayDish(cfg.dishes[i], Math.round(c.x + x), Math.round(c.y + y)); ctx.restore();
           at(x / ZOOM, (y + 2) / ZOOM);
         },
         peek: (d, q, P, p) => { const c = centre(p); return { items: trayItems(q.need).map((o, i) => ({ i, x: Math.round(c.x + o.x), y: Math.round(c.y + o.y + 1), placed: placed(p, q, i) })), places: trayPlaces(q.need).map((o, i) => ({ i, x: Math.round(c.x + o.x), y: Math.round(c.y + o.y) })), tray: { x: Math.round(c.x), y: Math.round(c.y + TRAY.y) } }; },
@@ -6589,33 +6650,42 @@
         up() { pourEnd(); },
         draw(d, q, P, may, p) {                                                         // the bottle (or jug) tipped over what it goes into, the level against my band
           const G = pourGeo(d, P), lvl = clamp(pourLevel(p), 0, 1.05), [lo, hi] = K8.POUR[band(d, p)], pressing = !!(s.pour && s.pour.key === optKey(p)), food = foodOf(d), col = foodCol(food), oil = food === 'olej';
-          const yAt = (v) => Math.round(G.y0 - v * (G.y0 - G.y1)), L = learn(), bx = G.bowl.x;
-          if (G.fingers) {                                                              // rice in the pot; the water rises; two fingers on the rice, the band where their tips end
-            rect(-17, -10, 26, 22, INK); rect(-16, -9, 24, 20, '#55545C'); rect(-18, -10, 28, 2, INK); rect(-20, -7, 3, 2, INK); rect(9, -7, 3, 2, INK);
-            rect(-15, 7, 22, 4, '#FFFDF5'); const w = yAt(lvl); if (lvl > 0) rect(-15, Math.max(-8, w), 22, Math.max(0, 7 - Math.max(-8, w)), 'rgba(124,198,242,.75)');
-            rect(-15, yAt(hi), 2, yAt(lo) - yAt(hi), '#7CE07C'); rect(5, yAt(hi), 2, yAt(lo) - yAt(hi), '#7CE07C');
-            for (const y of [3, -1]) { rect(-9, y, 10, 4, INK); rect(-8, y + 1, 8, 2, '#F2C9A0'); rect(-1, y + 1, 1, 2, '#FFE0D0'); }   // two fingers, one on the other
+          const yAt = (v) => Math.round(G.y0 - v * (G.y0 - G.y1)), L = learn(), bx = G.bowl.x, B8 = bandRows(G, lo, hi);
+          if (G.fingers) {                                                              // rice in the pot; a hand lays two fingers flat on it; the water is to come up just over them
+            rect(-17, -7, 26, 22, INK); rect(-16, -6, 24, 20, '#55545C'); rect(-18, -7, 28, 2, INK); rect(-20, -4, 3, 2, INK); rect(9, -4, 3, 2, INK);
+            rect(-15, 9, 22, 5, '#FFFDF5'); for (const [x, y] of [[-12, 10], [-6, 11], [-1, 10], [3, 12], [-9, 12], [5, 10]]) rect(x, y, 2, 1, '#E2D8C0');   // the rice, its grains
+            const skin = '#F2C9A0', fold = '#D9A57A', nail = '#FFE8DC', y = FINGERTOP;   // the hand from the side: the arm down over the rim, a fist with the thumb tucked in, two fingers out
+            rect(-19, -13, 5, 12, INK); rect(-18, -13, 3, 11, skin);
+            rect(-18, y - 3, 8, 10, INK); rect(-17, y - 2, 6, 8, skin); rect(-16, y + 1, 4, 1, fold); rect(-13, y + 2, 1, 2, fold); rect(-17, y - 2, 1, 3, kTint(skin, 0.3));
+            rect(-11, y, 10, 4, INK); rect(-11, y + 1, 9, 2, skin); rect(-5, y + 1, 2, 1, nail); rect(-8, y + 1, 1, 2, fold);   // the upper finger: its nail at the tip, a knuckle line
+            rect(-11, y + 3, 9, 4, INK); rect(-11, y + 4, 8, 2, skin); rect(-6, y + 4, 2, 1, nail); rect(-9, y + 4, 1, 2, fold);   // the lower one, on the rice
+            rect(5, B8.top, 2, B8.bot - B8.top + 1, '#7CE07C'); rect(-1, y, 5, 1, '#7CE07C');   // the green on the pot's wall, and a line from the top finger to it
+            if (lvl > 0) { const w = Math.max(-5, yAt(lvl)); rect(-15, w, 22, 14 - w, 'rgba(124,198,242,.6)'); rect(-15, w, 22, 1, 'rgba(225,245,255,.95)'); }   // the water, over the rice and the fingers
+            if (may && lvl > lo - 0.2 && lvl < hi) { const ay = Math.round((B8.top + B8.bot) / 2); rect(9, ay - 1, 2, 3, '#FFD43A'); rect(8, ay, 1, 1, '#FFD43A'); }   // an arrow at the band as it comes near
           } else if (d.look === 'well') {                                               // the hummus on a plate, a hollow in the middle filling with oil (paprika once it is in)
             oval(bx, 5, 14, 6, INK); oval(bx, 5, 13, 5, '#FFF8E7'); oval(bx, 5, 10, 4, '#E2C27A'); oval(bx, 5, 5, 2, kTint('#E2C27A', -0.2));
             if (lvl > 0) { const k = clamp(lvl / lo, 0.2, 1.2); oval(bx, 5, Math.max(1, Math.round(5 * k)), Math.max(1, Math.round(2 * k)), '#D9C23A'); }
             if (q.done) for (const [x, y] of [[-6, 4], [5, 3], [0, 7], [-3, 2], [7, 6]]) rect(bx + x, y, 1, 1, '#C8442E');
-          } else {                                                                      // a bowl: the flour, or the lemon juice for the dressing
-            const inside = L.with.includes('mouka') ? '#FFF8E7' : (phases()[live.step] || []).some((x) => x.k === 'squeeze') || L.also && L.also.includes('citron') ? '#FFE58A' : foodCol(L.with[0]);
+          } else if (L.with.includes('mouka')) {                                        // the mixing bowl with the flour, the water spreading on it
             rect(bx - 11, 3, 22, 8, INK); rect(bx - 10, 4, 20, 6, '#3E7BD6'); rect(bx - 10, 4, 20, 1, '#7CC6F2'); rect(bx - 8, 11, 16, 1, INK);
-            rect(bx - 8, 5, 16, 2, inside); if (lvl > 0) rect(bx - 7, 5, Math.max(1, Math.round(14 * Math.min(1, lvl))), 1, col);
-          }
+            rect(bx - 8, 5, 16, 2, '#FFF8E7'); if (lvl > 0) rect(bx - 7, 5, Math.max(1, Math.round(14 * Math.min(1, lvl))), 1, col);
+          } else dressBowl(bx, dressOf('squeeze'), lvl);                                // the dressing: the oil on whatever lemon is in it yet
           if (!G.fingers) {                                                             // the gauge beside it, my green band on it
             const gx = G.gx; rect(gx - 4, G.y1 - 1, 8, G.y0 - G.y1 + 2, INK); rect(gx - 3, G.y1, 6, G.y0 - G.y1, '#FFF8E7');
-            rect(gx - 3, yAt(hi), 6, yAt(lo) - yAt(hi), '#7CE07C');
+            rect(gx - 3, B8.top, 6, B8.bot - B8.top + 1, '#7CE07C');
             const top = yAt(Math.min(1, lvl)); if (lvl > 0) rect(gx - 2, top, 4, G.y0 - top, lvl > hi ? '#CC2233' : col);
-            rect(gx - 6, yAt(lo), 2, 1, '#1FA463'); rect(gx - 6, yAt(hi), 2, 1, '#1FA463'); rect(gx + 4, yAt(lo), 2, 1, '#1FA463'); rect(gx + 4, yAt(hi), 2, 1, '#1FA463');
-            if (may && lvl > lo - 0.2 && lvl < hi) { const ay = Math.round((yAt(lo) + yAt(hi)) / 2); rect(gx - 9, ay - 1, 2, 3, '#FFD43A'); rect(gx - 7, ay, 1, 1, '#FFD43A'); }   // an arrow at the band as it comes near
+            rect(gx - 6, B8.bot, 2, 1, '#1FA463'); rect(gx - 6, B8.top, 2, 1, '#1FA463'); rect(gx + 4, B8.bot, 2, 1, '#1FA463'); rect(gx + 4, B8.top, 2, 1, '#1FA463');
+            if (may && lvl > lo - 0.2 && lvl < hi) { const ay = Math.round((B8.top + B8.bot) / 2); rect(gx - 9, ay - 1, 2, 3, '#FFD43A'); rect(gx - 7, ay, 1, 1, '#FFD43A'); }   // an arrow at the band as it comes near
           }
           const B = G.bottle, bcol = oil ? '#6B7A2E' : '#3E7BD6', bx2 = B.x, by2 = B.y;   // the bottle (olive green) or the jug (blue): upright, or tipped and pouring
-          if (pressing) {
+          if (pressing && G.fingers) {                                                  // the jug tipped to the left, over the pot's rim
+            for (let j = 0; j < 7; j++) rect(bx2 - j, by2 + j - 1, 5, 5, INK);
+            for (let j = 0; j < 7; j++) { const w = j > 4 ? 2 : 3; rect(bx2 + 4 - j - w, by2 + j, w, w, j === 2 ? '#FFF8E7' : bcol); }
+            const sx = 5, sy = by2 + 9, ey = Math.max(-5, yAt(lvl)); rect(sx, sy, 1, Math.max(1, ey - sy), col); if (Date.now() % 300 < 150) rect(sx - 1, ey - 1, 3, 1, '#E1F5FF');
+          } else if (pressing) {
             for (let j = 0; j < 7; j++) rect(bx2 + j - 1, by2 + j - 1, 5, 5, INK);
             for (let j = 0; j < 7; j++) rect(bx2 + j, by2 + j, j > 4 ? 2 : 3, j > 4 ? 2 : 3, j === 2 ? (oil ? '#B8A33A' : '#FFF8E7') : bcol);
-            const sx = bx2 + 8, sy = by2 + 8, ey = G.fingers ? 6 : d.look === 'well' ? 4 : 5; rect(sx, sy, 1, Math.max(1, ey - sy), col); if (Date.now() % 300 < 150) rect(sx - 1, ey - 1, 3, 1, col);
+            const sx = bx2 + 8, sy = by2 + 8, ey = d.look === 'well' ? 4 : 5; rect(sx, sy, 1, Math.max(1, ey - sy), col); if (Date.now() % 300 < 150) rect(sx - 1, ey - 1, 3, 1, col);
           } else { rect(bx2 - 1, by2, 6, 10, INK); rect(bx2, by2 + 2, 4, 7, bcol); rect(bx2, by2 + 4, 4, 2, oil ? '#B8A33A' : '#FFF8E7'); rect(bx2 + 1, by2 - 2, 2, 3, INK); rect(bx2 + 1, by2 - 1, 2, 2, bcol); }
         },
         hint: (d, q, at, p) => { const G = pourGeo(d, panelOf(p)), u = (s.t % 1.6) / 1.6; at(G.bottle.x + 2, G.bottle.y + 5); if (u < 0.8) dots(centre(p).x + (G.bottle.x + 2) * ZOOM, centre(p).y + (G.bottle.y + 5) * ZOOM, 3 + u * 6, '#FFD43A', 8); },
@@ -6645,10 +6715,10 @@
           });
         },
         over(d, q, P, may, p) {                                                         // the bouncing arrow over the piece that is ready first (to me)
-          if (!may) return; const i = readyPiece(p); if (i < 0) return;
+          if (!may) return; const i = readyPiece(p); if (!goldPiece(p, i)) return;
           const o = fryGeo(q).pcs[i], c = scr(p, o.x, o.y); bits(KARROW, c.x - 6, c.y - 26 - Math.round(Math.abs(Math.sin(s.t * 10)) * 3), '#7CE07C');
         },
-        hint: (d, q, at, p) => { const i = readyPiece(p); if (i >= 0) { const o = fryGeo(q).pcs[i]; at(o.x, o.y + 1 + Math.round(Math.abs(Math.sin(s.t * 8)) * 2)); } },
+        hint: (d, q, at, p) => { const i = readyPiece(p); if (goldPiece(p, i)) { const o = fryGeo(q).pcs[i]; at(o.x, o.y + 1 + Math.round(Math.abs(Math.sin(s.t * 8)) * 2)); } },
         peek: (d, q, P, p) => { const g = fryGeo(q), b = K8.PIECE[who]; return { turn: !!q.turn, pcs: g.pcs.map((o, i) => { const pc = q.pcs[i], v = pcView(p, i); return { i, ...scr(p, o.x, o.y), side: pc.side, out: pc.out, burnt: pc.burnt, from: pc.from, readyFrom: pc.from + K8.PIECE.len * b, blackAt: pc.from + K8.PIECE.len, pend: v !== pc }; }) }; },
       },
       rest: {
@@ -6713,9 +6783,20 @@
         },
         up(lx, ly, tapped, p) { if (tapped) soft(p, 0.25, 'Rychleji to jde, když kroužíš prstem dokola!'); s.lastA = null; },
         draw(d, q) {                                                                    // the bowl, the spoon going round with the finger (what was fried goes in golden)
-          const f = frac(q);
+          const f = frac(q), fried = doneIn(['fry', 'pan', 'toast']).concat(cookOf('pan') || []), salad = doneIn(['board', 'slice', 'tear']).length > 0;
           rect(-13, -1, 26, 9, INK); rect(-12, 0, 24, 7, '#3E7BD6'); rect(-12, 0, 24, 1, '#7CC6F2'); rect(-10, 8, 20, 1, INK);
-          learn().with.forEach((food, i) => { const col = cookOf('pan') === food ? kFried(foodCol(food), 0.75) : foodCol(food), a = s.spoon + i * 2.1; rect(Math.round(Math.cos(a) * 7 * (1 - f)) - 2, Math.round(Math.sin(a)), 4, 1, f > 0.7 ? dishCol() : col); });
+          if (salad) {                                                                  // a salad: what was cut heaped over the rim, sinking in as it is stirred; then what was fried drops in on top
+            const heap = learn().with.filter((x) => !fried.includes(x)).map(foodCol), mix = f > 0.7 ? dishCol() : null, h = Math.round((1 - Math.min(1, f * 1.3)) * 4) + 1, turn = Math.round(s.spoon * 3);
+            if (!heap.length) heap.push(dishCol());
+            for (let r = 0; r < h; r++) { const w = 11 - Math.round((r * 6) / h); for (let x = -w; x < w; x += 2) { const k = (Math.imul(x + 64 + turn, 40503) ^ Math.imul(r + 7, 2654435)) >>> 9, c = mix && k % 3 ? mix : heap[k % heap.length]; rect(x, -r, 2, 1, (k >> 3) % 5 ? c : kTint(c, -0.25)); } }
+            if (doneIn(['sprinkle']).length) for (const [x, y] of [[-6, 0], [-1, 1], [4, 0], [7, 1]]) rect(x, -h + y + 1, 1, 1, foodCol(doneIn(['sprinkle'])[0]));   // the spice on top
+            const u = s.t - q.at, top = -h;
+            fried.forEach((food) => { for (let k = 0; k < 4; k++) {                    // the fried pieces, one after another into the bowl in the first second
+              const v = clamp((u - k * 0.2) / 0.45, 0, 1), a = s.spoon + k * 1.57, rx = f > 0 ? Math.cos(a) * 8 : -7 + k * 5;
+              const y = f > 0 ? top + Math.round(Math.sin(a) * 1.5) : Math.round(-22 + (top - 1 + (k % 2) + 22) * v * v);
+              if (u > k * 0.2) kPix(KPIECE.flat, Math.round(rx), y, kFried(foodCol(food), 0.6));
+            } });
+          } else learn().with.forEach((food, i) => { const col = fried.includes(food) ? kFried(foodCol(food), 0.75) : foodCol(food), a = s.spoon + i * 2.1; rect(Math.round(Math.cos(a) * 7 * (1 - f)) - 2, Math.round(Math.sin(a)), 4, 1, f > 0.7 ? dishCol() : col); });
           rect(-10, 1, 20, 1, kTint(dishCol(), 0.2));
           const sx = Math.round(Math.cos(s.spoon) * 7), sy = Math.round(Math.sin(s.spoon) * 1.5);
           rect(sx - 1, sy - 11, 3, 11, INK); rect(sx, sy - 10, 1, 9, '#D9A86A');
@@ -6788,7 +6869,7 @@
       if (live.stage === 'done') return [`${dish().name}! Hotovo.`];
       if (!working()) return null;
       const ph = cur(), p = myP();
-      if (counter() && p >= 0) return [learn().lay ? `Oblož chlebíček! Klepej popořadě: ${dips().map((d) => BOOK.food[d.food].name).join(', ')}.` : dips().length > 1 ? `Obal to! Klepni na misky popořadě: ${dips().map((d) => BOOK.food[d.food].name).join(', ')}.` : 'Obal to! Klepni na misku.'];
+      if (counter() && p >= 0) return [learn().lay ? `Oblož chlebíček! Klepej popořadě: ${dips().map((d) => BOOK.food[d.food].short || BOOK.food[d.food].name).join(', ')}.` : dips().length > 1 ? `Obal to! Klepni na misky popořadě: ${dips().map((d) => BOOK.food[d.food].name).join(', ')}.` : 'Obal to! Klepni na misku.'];
       if (p >= 0) return [tipOf(p)];
       const o = ph.findIndex((d, i) => stOf(i) && !stOf(i).done); if (o < 0) return null;
       if (ph[o].rule === 'rest') return [tipOf(o)];
@@ -6932,6 +7013,7 @@
       },
       sync(n) {
         const was = live; live = n;
+        if (n.paused && s.pour) pourEnd(n.paused);                                      // paused mid-pour: the press ends at the pause (update does not run while paused)
         if (n.no && n.no.n !== s.seenNo) {
           s.seenNo = n.no.n;
           const d = n.no.p !== null && n.no.p !== undefined ? cur()[n.no.p] : null;
@@ -6990,10 +7072,12 @@
         const l = local(x, y, p), K = kindOf(d);
         s.drag = { p, key: stepKey() };
         if (K.down) K.down(l.x, l.y, p, d, stOf(p));
+        ping(p);
       },
       move(x, y) {
         const g = s.drag; if (s.over || !g || g.key !== stepKey() || !mine(g.p)) return;
         const K = kindOf(cur()[g.p]), l = local(x, y, g.p); if (K.move) K.move(l.x, l.y, g.p, cur()[g.p], stOf(g.p));
+        ping(g.p);
       },
       up(x, y, tapped) {
         const g = s.drag; s.drag = null;
@@ -7029,18 +7113,20 @@
         keys.show('out', op >= 0);
         let word = 'Ven!';
         let green = false;
-        if (op >= 0 && od.rule === 'pieces') { const i = readyPiece(op); if (oq.turn && i >= 0 && oq.pcs[i].side === 0) word = 'Obrať!'; keys.mark('out', i >= 0); }
+        if (op >= 0 && od.rule === 'pieces') { const i = readyPiece(op); if (oq.turn && i >= 0 && oq.pcs[i].side === 0 && goldPiece(op, i)) word = 'Obrať!'; keys.mark('out', goldPiece(op, i)); }
         else { const f = oq ? (s.t - oq.cookAt) / oq.len : 0, [a, b] = K8.GREEN[who]; green = op >= 0 && od.rule === 'bar' && f >= a && f <= b; keys.mark('out', green); }
         if (green && !s.venTaught) s.venOn = true;                                      // the first pot, pan or oven of mine in the green: a finger on Ven!
         else if (s.venOn && !green) { s.venOn = false; s.venTaught = true; }
         keys.point('out', !!s.venOn);
         if (s.word !== word) { s.word = word; keys.label('out', word); }
-        // Lij, only for a pour of mine; a press ends by itself at the top of the gauge, when paused, or when the step is gone
+        // Lij, only for a pour of mine; a press ends by itself at the top of the gauge or when the step is gone (and when
+        // paused: see sync); what a pause cut off goes now, on again
+        if (s.pourHeld) { const h = s.pourHeld, q = stOf(h.p); s.pourHeld = null; if (h.key === optKey(h.p) && q && !q.done) pourSend(h.p, h.ms); }
         const pp = pourP(); keys.show('pour', pp >= 0);
         if (pp >= 0) { const lv = pourLevel(pp), [lo] = K8.POUR[who]; keys.mark('pour', !s.pour && lv < lo); }
         if (s.pour) {
           const pr = s.pour;
-          if (live.paused || pr.key !== optKey(pr.p) || !mine(pr.p) || pourLevel(pr.p) >= 1) pourEnd();
+          if (pr.key !== optKey(pr.p) || !mine(pr.p) || pourLevel(pr.p) >= 1) pourEnd();
           else if (Date.now() - pr.glug > 250) { pr.glug = Date.now(); beep(330); }
         }
         if (s.ringQ.length) s.ringQ = s.ringQ.filter((r) => { if (r.key !== optKey(r.p)) return false; const q = stOf(r.p); if (!q || q.jar !== true) return true; setNow(r.p, r.i); ev('work', r.p, { i: r.i }); return false; });

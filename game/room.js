@@ -374,8 +374,8 @@
     //   pieces  several things frying, each on its own clock (PIECE: in one after another, `gap` apart; a side is
     //           ready from `len` × one's band and black at `len`; with `turn` each is turned once)
     //   rest    nobody does anything: done after REST seconds
-    // With two, one's own step may be helped by the other HELP.after seconds after it began, or once its owner has done
-    // nothing for HELP.quiet; a moment for one hand (a bar, a pour, choosing the jar) only once the owner is offline or
+    // With two, one's own step may be helped by the other HELP.after seconds after it began, or once its owner has made
+    // a start on it and then done nothing for HELP.quiet; a moment for one hand (a bar, a pour, choosing the jar) only once the owner is offline or
     // has done nothing for IDLE.
     KINDS: {
       board: { rule: 'count', n: [12, 16] }, pound: { rule: 'count', n: [14, 20] }, bowl: { rule: 'count', n: [4, 6] }, roll: { rule: 'count', n: [6, 8] },
@@ -385,6 +385,9 @@
       pour: { rule: 'fill' }, fry: { rule: 'pieces', n: [4, 6] }, rest: { rule: 'rest' },
     },
     HELP: { after: 8, quiet: 3 }, REST: 3,
+    // a timed tap is judged by when it was made (`at`, up to LAG seconds back); so what ends by itself (a bar run out, a
+    // piece gone black) ends only LAG seconds later, and a tap still on its way is not lost to it
+    LAG: 2,
     POUR: { len: 2.5, max: 3, ken: [0.62, 0.86], kel: [0.56, 0.92] },
     PIECE: { len: 6, gap: 0.9, ken: 0.45, kel: 0.4 },
     // A dish's work as phases, each a list of steps with who does it (`by`: 'ken', 'kel' or 'both') and how much it
@@ -432,7 +435,7 @@
       const owner = st.by, quiet = t - Math.max(st.at, (sn.busy && sn.busy[owner]) || 0);
       if (online && !online[owner]) return true;
       if (st.rule === 'bar' || st.rule === 'fill' || st.jar === false) return quiet > KITCHEN.IDLE;   // a moment for one hand (st.jar false: the jar not chosen yet)
-      return t - st.at >= KITCHEN.HELP.after || quiet >= KITCHEN.HELP.quiet;
+      return t - st.at >= KITCHEN.HELP.after || (st.went != null && quiet >= KITCHEN.HELP.quiet);   // quiet counts only once its owner has started on it (st.went)
     },
     // Where a sprinkle's rings lie round the middle of the dish (in the close-up's units), the order its jars stand in,
     // and after which squeeze the lemon's pip drops in: from the seed, so both phones see the same (the room only
@@ -756,8 +759,9 @@
     // runs out (half as fast once some of the food is on the plate: the guest sees it coming). With two, while one of
     // them has done nothing for 20 s, patience runs out slower and each dish served brings the goal one nearer, down to
     // what one alone needs: one who wanders off is never the only reason they lose. Learning: the food in the pot
-    // comes out by itself at the end of its bar (burnt), a piece left in the pan too long goes black, a rest is over
-    // after its while, and after a dish is done the next one's card comes up.
+    // comes out by itself at the end of its bar (burnt), a piece left in the pan too long goes black (both LAG seconds
+    // later, for a tap still on its way), a rest is over after its while, and after a dish is done the next one's card
+    // comes up.
     function kitchenTick() {
       const sn = S.scene; if (!sn || sn.phase !== 'play') return false;
       const sc = place().scenes[sn.index]; if (sc.play !== 'kitchen') return false;
@@ -777,11 +781,11 @@
           const ph = sn.m; let moved = false;
           for (let p = 0; p < ph.length && sn.m === ph; p++) {
             const st = ph[p]; if (st.done) continue;
-            if (st.rule === 'bar' && t >= st.cookAt + st.len) { slip(sn, st); stepDone(sc, sn, p, t, 'late', { auto: true }); moved = true; }
+            if (st.rule === 'bar' && t >= st.cookAt + st.len + K8.LAG) { slip(sn, st); stepDone(sc, sn, p, t, 'late', { auto: true }); moved = true; }
             if (st.rule === 'rest' && t >= st.at + K8.REST) { stepDone(sc, sn, p, t, 'done'); moved = true; }
             if (st.rule === 'pieces') {
               let black = -1;
-              st.pcs.forEach((pc, i) => { if (!pc.out && t - pc.from >= K8.PIECE.len) { pc.burnt = pc.out = true; slip(sn, st); black = i; } });
+              st.pcs.forEach((pc, i) => { if (!pc.out && t - pc.from >= K8.PIECE.len + K8.LAG) { pc.burnt = pc.out = true; slip(sn, st); black = i; } });
               if (black >= 0) { moved = true; if (st.pcs.every((pc) => pc.out)) stepDone(sc, sn, p, t, 'burnt', { i: black, auto: true }); else post(sn, p, 'burnt', { i: black, auto: true }); }
             }
           }
@@ -841,7 +845,7 @@
       sn.stage = 'work';
       sn.m = ph[sn.step].map((s) => ({
         k: s.k, rule: s.rule, by: s.by, need: s.need, n: 0, done: false, slip: false, at: t,
-        cookAt: t + 1, len: s.len || KITCHEN.COOKLEN, dips: 0, bits: 0, jar: !s.jar, bad: [], fill: 0, q: { ken: 0, kel: 0 }, lastSide: null,
+        cookAt: t + 1, len: s.len || KITCHEN.COOKLEN, dips: 0, bits: 0, jar: !s.jar, bad: [], fill: 0, q: { ken: 0, kel: 0 }, qs: { ken: [], kel: [] }, lastSide: null,
         pip: s.k === 'squeeze' && s.pip !== false ? 0 : -1, pipAt: KITCHEN.pipAt(sn.seed, sn.dish, sn.step),
         pcs: s.rule === 'pieces' ? Array.from({ length: s.need }, (_, i) => ({ from: t + 1 + i * KITCHEN.PIECE.gap, side: 0, out: false, burnt: false })) : null,
         turn: !!s.turn,
@@ -1004,15 +1008,16 @@
     // The kitchen, learning. Messages name the dish (`d`), the phase (`s`) and the step of the phase (`p`, 0 when left
     // out) they are meant for, so a late one is dropped; a move on a step is taken only from who may act on it (see
     // KITCHEN.may). 'ok': the card is read (with two, by both). 'put': a food from the shelf into the bowl (one that does
-    // not go in comes back, and counts as wrong). 'work': n taps, turns or strokes on the step (on a step for both with
-    // two, the one working while the other has stopped gets more for each, so it is never harder than alone; taking
-    // turns, ty, já, ty, já, earns a bonus; a knead says the side `side`, and the same side twice running counts only
+    // not go in comes back, and counts as wrong). 'work': n taps, turns or strokes on the step (n 0: only that one is at
+    // it, a stroke that missed the line; on a step for both with two, the one working while the other has stopped gets
+    // more for each, so it is never harder than alone; taking turns, ty, já, ty, já, earns a bonus; a knead says the
+    // side `side`, and the same side twice running counts only
     // once the other has stopped); crumbing, a dip into bowl `i`, counted only if it is the next bowl in order (two
     // tapping at once cannot skip one, and the help for a missing partner goes to the work done, not to which bowl is
     // next); a set step, place `i` (each once). 'jar': the jar `food` taken (a wrong one counts as wrong, once each).
     // 'pip': the lemon's pip fished out. 'out': out of the pot at `at` (seconds into the game, as that phone saw it), or
     // piece `i` of a fry turned or taken out on its side `side`: too soon is only refused, too late is burnt. 'pour':
-    // `ms` of pouring, press number `q` (counted once).
+    // `ms` of pouring, press number `q` (each counted once, in whatever order they come).
     const BUSY = ['ok', 'put', 'work', 'out', 'pour', 'jar', 'pip'];
     function learnAct(sc, sn, who, m) {
       const cfg = sc.kitchen, learn = world.cookbook.dishes[cfg.dishes[sn.dish]].learn, t = (now() - sn.startAt) / 1000, other = who === 'ken' ? 'kel' : 'ken';
@@ -1033,6 +1038,7 @@
       if (sn.stage !== 'work' || m.s !== sn.step || !BUSY.slice(2).includes(m.e)) return;
       const p = m.p | 0, st = sn.m[p], def = (KITCHEN.steps(learn, sn.two, cfg)[sn.step] || [])[p];
       if (!st || !def || st.done || !KITCHEN.may(sn, who, p, t, S.online)) return;
+      if (who === st.by && st.went == null) st.went = Math.max(0, t);                      // its owner has made a start on it (even a stroke that missed)
       const done = (how, more) => stepDone(sc, sn, p, t, how, { who, ...more });
       const did = (n) => { sn.by[who] += n; sn.tugAt[who] = now(); };
       const both2 = sn.two && st.by === 'both';                                            // a step for both, with two
@@ -1082,14 +1088,14 @@
         if (st.n >= st.need) done('done');
       }
       if (m.e === 'out' && st.rule === 'bar') {
-        const at = clamp(Number.isFinite(+m.at) ? +m.at : t, t - 2, t), f = (at - st.cookAt) / st.len, [a, b] = KITCHEN.GREEN[who];
+        const at = clamp(Number.isFinite(+m.at) ? +m.at : t, t - KITCHEN.LAG, t), f = (at - st.cookAt) / st.len, [a, b] = KITCHEN.GREEN[who];
         if (f < a) return no('early', null, p);
         if (f > b) slip(sn, st);
         did(1); done(f > b ? 'late' : 'ok');
       }
       if (m.e === 'out' && st.rule === 'pieces') {
         const i = m.i | 0, pc = st.pcs[i]; if (!pc || pc.out || pc.side !== (m.side | 0)) return;
-        const at = clamp(Number.isFinite(+m.at) ? +m.at : t, t - 2, t), f = (at - pc.from) / KITCHEN.PIECE.len;
+        const at = clamp(Number.isFinite(+m.at) ? +m.at : t, t - KITCHEN.LAG, t), f = (at - pc.from) / KITCHEN.PIECE.len;
         if (f < KITCHEN.PIECE[who]) return no('early', null, p);
         let how = 'ok';
         if (f >= 1) { pc.burnt = pc.out = true; slip(sn, st); how = 'burnt'; }                 // black already (the room had not seen it yet)
@@ -1099,8 +1105,10 @@
         if (st.pcs.every((q) => q.out)) done(how, { i }); else post(sn, p, how, { i, who });
       }
       if (m.e === 'pour' && st.rule === 'fill') {
-        const q = m.q | 0; if (q <= (st.q[who] | 0)) return;
-        st.q[who] = q;
+        const q = m.q | 0, qs = st.qs ? st.qs[who] : null;                                   // each press counts once, whenever it comes
+        if (q < 1 || q > 64 || (qs ? qs.includes(q) : q <= (st.q[who] | 0))) return;
+        if (qs) qs.push(q);
+        st.q[who] = Math.max(st.q[who] | 0, q);
         st.fill = Math.round((st.fill + clamp(+m.ms || 0, 0, KITCHEN.POUR.max * 1000) / (KITCHEN.POUR.len * 1000)) * 1000) / 1000;
         did(1);
         const [lo, hi] = KITCHEN.POUR[who];
