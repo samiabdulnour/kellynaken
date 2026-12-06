@@ -9,8 +9,8 @@
   color-scheme:dark;
 }
 /* The font is Pixelify Sans with C, c and Z drawn again so they cannot be read as O, o and 2 (tools/font.py), under its own name. */
-@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Regular.woff2?v=1dd0b0b95f) format('woff2');font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Bold.woff2?v=1dd0b0b95f) format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Regular.woff2?v=959784bee4) format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Bold.woff2?v=959784bee4) format('woff2');font-weight:700;font-style:normal;font-display:swap}
 *{box-sizing:border-box}
 /* The page never scrolls or bounces, not even on an iPhone: it is pinned to the window, and nothing in it reaches past. */
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
@@ -99,6 +99,8 @@ button{font:inherit;color:inherit}
   font:inherit;font-weight:700;text-transform:uppercase;color:var(--ink);background:var(--paper);border:.25em solid var(--ink);
   box-shadow:0 .375em 0 var(--ink);-webkit-tap-highlight-color:transparent}
 .key.big{min-width:6em;height:4.25em;background:var(--yellow);font-size:1.1em}
+.key canvas.pic{display:block;width:2.6em;height:2.17em;image-rendering:pixelated}      /* a key with a picture (the Pergola's káva or baklava) */
+.key.big canvas.pic{width:3.4em;height:2.83em}
 .key.on{transform:translateY(.25em);box-shadow:0 .125em 0 var(--ink)}
 .key[disabled]{opacity:.4}
 .key[hidden]{display:none}

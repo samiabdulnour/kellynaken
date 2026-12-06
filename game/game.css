@@ -99,6 +99,8 @@ button{font:inherit;color:inherit}
   font:inherit;font-weight:700;text-transform:uppercase;color:var(--ink);background:var(--paper);border:.25em solid var(--ink);
   box-shadow:0 .375em 0 var(--ink);-webkit-tap-highlight-color:transparent}
 .key.big{min-width:6em;height:4.25em;background:var(--yellow);font-size:1.1em}
+.key canvas.pic{display:block;width:2.6em;height:2.17em;image-rendering:pixelated}      /* a key with a picture (the Pergola's káva or baklava) */
+.key.big canvas.pic{width:3.4em;height:2.83em}
 .key.on{transform:translateY(.25em);box-shadow:0 .125em 0 var(--ink)}
 .key[disabled]{opacity:.4}
 .key[hidden]{display:none}
