@@ -1,0 +1,38 @@
+// Written by tools/pixelate.py: the art that exists. Anything not listed is drawn as a stand-in.
+window.ASSETS = {
+  "bg": [
+    "australia-beach",
+    "australia-bush",
+    "australia-map",
+    "australia-outback",
+    "australia-reef",
+    "australia-sea",
+    "australia-sydney",
+    "bondi-walk",
+    "czech-map",
+    "jachymov-hotel",
+    "jachymov-kitchen",
+    "jachymov-restaurant",
+    "klinovec-slope",
+    "manetin-camp",
+    "maruska-flat",
+    "maruska-kitchen",
+    "monika-flat",
+    "ostrov-map",
+    "ostrov-sklep",
+    "praha-door",
+    "praha-home",
+    "praha-map",
+    "praha-salon",
+    "praha-street",
+    "strahov-concert",
+    "strahov-drums",
+    "strahov-field",
+    "strahov-gate",
+    "strahov-hill",
+    "sydney-flat",
+    "sydney-street",
+    "title",
+    "world-map"
+  ]
+};

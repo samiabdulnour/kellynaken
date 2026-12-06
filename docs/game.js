@@ -10,6 +10,8 @@
   const WORLD = window.WORLD, places = WORLD.places, pins = WORLD.planet.pins;
   const knownWhere = (w) => !!w && (!w.region || !!WORLD.regions[w.region]) && (!w.place || places.some((p) => p.id === w.place)) && (!w.gate || places.some((p) => p.id === w.gate.place));   // a place this page has
   const INSPECT = !!window.INSPECT;           // v3: one player, every level open, for trying levels out
+  const OPEN = INSPECT || !!window.OPEN;      // v3, and v2: the two-phone game with every level open
+  const ROOM = window.ROOM || '';             // v2: a room of its own on the server, apart from the real game's
 
   // ---- the line to the room ----
   const Net = (() => {
@@ -50,7 +52,7 @@
     // try comes at once (300 ms), later ones every 1.5 s.
     function listen() {
       const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}), ...(save.paint ? { paint: save.paint } : {}) };
-      es = new EventSource(`${base}/api/stream?who=${who}&id=${save.id}&save=${encodeURIComponent(JSON.stringify(mine))}`);
+      es = new EventSource(`${base}/api/stream?who=${who}&id=${save.id}${ROOM ? `&room=${ROOM}` : ''}&save=${encodeURIComponent(JSON.stringify(mine))}`);
       heardAt = Date.now();
       es.onmessage = (e) => { heardAt = Date.now(); tries = 0; let m = null; try { m = JSON.parse(e.data); } catch (err) {} if (m) take(m); };
       es.addEventListener('ping', () => { heardAt = Date.now(); tries = 0; });
@@ -65,7 +67,7 @@
       leave(); who = w;
       const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}), ...(save.paint ? { paint: save.paint } : {}) };
       if (solo) {
-        const r = Room.create({ world: WORLD, solo: true, open: INSPECT, now: () => Date.now(), emit: (to, m) => { if (to === 'all' || to === who) { const copy = JSON.parse(JSON.stringify(m)); setTimeout(() => { if (room === r) take(copy); }, 0); } } });
+        const r = Room.create({ world: WORLD, solo: true, open: OPEN, now: () => Date.now(), emit: (to, m) => { if (to === 'all' || to === who) { const copy = JSON.parse(JSON.stringify(m)); setTimeout(() => { if (room === r) take(copy); }, 0); } } });
         room = r; clearInterval(ticker); ticker = setInterval(() => { if (room === r) r.tick(); }, 250);
         return r.join(who, mine);
       }
@@ -88,7 +90,7 @@
       if (!who) return;
       if (m.type === 'fx') m = { ...m, n: ++seq, ...(off !== null ? { w: Math.round(Date.now() + off) } : {}) };
       // `key` is this device; a message may carry an `id` of its own. The answer (or null) comes once it has got there.
-      return fetch(`${base}/api/act`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...m, who, key: save.id }) }).then((r) => r.json()).catch(() => null);
+      return fetch(`${base}/api/act`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...m, who, key: save.id, ...(ROOM ? { room: ROOM } : {}) }) }).then((r) => r.json()).catch(() => null);
     }
     return { hear, join, leave, send, solo, now: () => Date.now() + (off || 0), get who() { return who; }, get state() { return state; } };
   })();
@@ -98,13 +100,13 @@
   const heroName = (w = me()) => WORLD.heroes[w].name;
   const clock = (sn) => (Net.now() - sn.startAt) / 1000;                 // seconds into a game, the same on both devices
 
-  // Who may play what. In the version for trying levels out (v3, window.INSPECT) everything is open.
+  // Who may play what. In the versions for trying levels out (v3, window.INSPECT; v2, window.OPEN) everything is open.
   const progress = (p) => (st() && st().save.places[p.id]) || { scene: 0, done: false };
   // Every level in the order they are played, and what each is now (the room's rule, Room.status): 'done' (won before:
   // played again whenever they like), 'todo' (the one new level), 'gate' (the new level, locked until the thing found
   // in the level before it is used on it), 'locked' (later).
   const LEVELS = Room.chain(WORLD);
-  const states = () => Room.status(WORLD, st() && st().save, INSPECT, Net.now());
+  const states = () => Room.status(WORLD, st() && st().save, OPEN, Net.now());
   const levelOf = (p, i) => LEVELS.find((l) => l.p === p && l.i === i);
   const levelState = (p, i) => states()[levelOf(p, i).g];
   const fullName = (p) => (p.area ? `${p.name} · ${p.area}` : p.name);
@@ -381,7 +383,7 @@
         if (o && o.key === `${place.id}:${index}` && opened < 0 && Net.now() - o.at < 5000) {      // it opened (here, or on the other phone)
           opened = t; held = null; fillStrip(); say(`Odemčeno! ${l.sc.name}, jdeme na to!`); beep(784, 988, 1175); cheer('Odemčeno!');
         }
-        if (opened < 0 && Room.status(WORLD, s.save, INSPECT, Net.now())[l.g] !== 'gate') { opened = t; say('Odemčeno!'); }
+        if (opened < 0 && Room.status(WORLD, s.save, OPEN, Net.now())[l.g] !== 'gate') { opened = t; say('Odemčeno!'); }
       },
       tap(x, y) { if (Math.hypot(x - LX, y - LY) < 30) useOn(); else if (held) { beep(180); say('Klepni přímo na zámek.'); } },
       update(dt) {
@@ -552,6 +554,7 @@
       this.hop = null;
       add(`<div class="logo">${esc(WORLD.title).replace(' a ', '<br>a ')}<small>${esc(WORLD.subtitle)}</small>${(WORLD.credits || []).length ? `<small class="credits">${WORLD.credits.map(esc).join('<br>')}</small>` : ''}</div>`);
       if (INSPECT) add('<p class="tip up">Zkušební verze: hraješ sám a všechno je odemčené.</p>');
+      else if (OPEN) add('<p class="tip up">Verze v2: hrajete spolu a všechno je odemčené.</p>');
       const pick = add(`<div class="pick"><p>${esc(this.note || (INSPECT ? 'Za koho hraješ?' : 'Kdo hraje?'))}</p><div>
         <button class="btn red" data-who="ken">${face('ken', 3)}${esc(WORLD.heroes.ken.name)}</button>
         <button class="btn pink" data-who="kel">${face('kel', 3)}${esc(WORLD.heroes.kel.name)}</button></div></div>`);
@@ -691,7 +694,7 @@
     // that moment, and one that opens at Christmas (`xmas`) is a Christmas tree till Tři králové. In the version for
     // trying levels out, a region is open already.
     const timed = (pin) => { const o = pin.region ? WORLD.regions[pin.region] : laterOf(pin); return o && o.opens ? o : null; };
-    const counting = (pin) => { const o = timed(pin); return !!o && untilOpen(o) > 0 && !(pin.region && INSPECT); };
+    const counting = (pin) => { const o = timed(pin); return !!o && untilOpen(o) > 0 && !(pin.region && OPEN); };
     const festive = (pin) => { const o = timed(pin); return !!o && !!o.xmas && untilOpen(o) > -XMAS_AFTER; };
     const opened = () => M.pins.map((pin) => `${counting(pin) ? 0 : 1}${festive(pin) ? 1 : 0}`).join(',');   // redrawn when either changes
     let t = 0, wait = null, waitText = '', was = '';                              // wait: the place whose countdown the tip is showing
@@ -776,7 +779,7 @@
         bar.querySelector('[data-back]').addEventListener('click', () => { beep(440); Net.send({ type: 'back' }); });
         bagButton();
         const done = inRegion(id).every((p) => progress(p).done);
-        tip = add(`<p class="tip map">${INSPECT ? 'Zkušební verze: všechno je odemčené.' : done ? 'Tady je hotovo! Zahrát si můžete cokoli znovu.' : 'Klepni na místo, které svítí červeně.'}</p>`);
+        tip = add(`<p class="tip map">${INSPECT ? 'Zkušební verze: všechno je odemčené.' : OPEN ? 'Verze v2: všechno je odemčené.' : done ? 'Tady je hotovo! Zahrát si můžete cokoli znovu.' : 'Klepni na místo, které svítí červeně.'}</p>`);
         labels();
         draft(R.bg);
       },
@@ -10956,7 +10959,7 @@
         Net.send({ type: 'load', places: progressFor(ns) });
         // the first story with something still to play that is open now (Ostrov before Christmas is not, but is said)
         const left = (j) => ns[j] < storyScenes(STORIES[j]).length;
-        const shut = (b) => !INSPECT && storyPlaces(b).every((p) => { const at = Room.opensOf(WORLD, p); return at && !(Net.now() >= at); });
+        const shut = (b) => !OPEN && storyPlaces(b).every((p) => { const at = Room.opensOf(WORLD, p); return at && !(Net.now() >= at); });
         const k = STORIES.findIndex((b, j) => left(j) && !shut(b)), wait = STORIES.find((b, j) => left(j) && shut(b));
         const o = wait && ((p) => (p.opens ? p : WORLD.regions[p.region]))(storyPlaces(wait)[0]);   // a place on its own day, or its region
         note.textContent = `Načteno! ${k >= 0 ? `Pokračujete: ${storyScenes(STORIES[k])[ns[k]].name}.` : `Všechno je hotové.${o ? ` ${o.name} se otevře ${o.xmas ? 'na Boží hod ráno' : 'už brzy'}.` : ''}`}`;

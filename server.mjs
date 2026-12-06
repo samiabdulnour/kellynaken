@@ -5,7 +5,9 @@
 //   /api/stream   the room's state, as it changes (one seat per hero; the same device can take its seat again)
 //   /api/act      a move from one hero
 //   /api/ping     a knock that keeps the free server awake; says which build it serves (a page played alone asks)
-// The game used to live at /v2/: that address, and the room's old paths there, still work for phones that kept it.
+// A second room, `?room=v2` on the stream (and `room: 'v2'` in a move), is the /v2/ page's: the same two-phone game
+// with every level open, for trying levels out together. It never touches the real game's room, nor it the other's.
+// (The game itself lived at /v2/ long ago: the room's old paths there, /v2/api/..., still lead to the real game's room.)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,28 +25,36 @@ await import('./game/world.js');
 await import('./game/room.js');
 // The build the site serves, sent with the room's state: a page left open from before an update then loads the new one.
 const BUILD = (() => { try { return (fs.readFileSync(path.join(SITE, 'index.html'), 'utf8').match(/window\.BUILD = '(\w+)'/) || [])[1] || ''; } catch (e) { return ''; } })();
-const seats = { ken: null, kel: null };              // who is connected: { res, id }
-const leaving = {}, last = {};                       // a seat just left (its timer), and the device that last held each seat
 // CLOCK_SHIFT: only for trying things out locally, never set on the live server: moves the room's clock (and with it
 // both phones') by this many milliseconds or to this moment (e.g. CLOCK_SHIFT=2026-12-25T06:59:30Z), to see a place open.
 const SHIFT = (() => { const v = process.env.CLOCK_SHIFT || ''; return !v ? 0 : /^-?\d+$/.test(v) ? +v : (Date.parse(v) || Date.now()) - Date.now(); })();
-const game = globalThis.Room.create({
-  world: globalThis.WORLD, solo: false, now: () => Date.now() + SHIFT,
-  emit: (to, msg) => { const line = `data: ${JSON.stringify(msg.type === 'state' && BUILD ? { ...msg, build: BUILD } : msg)}\n\n`; for (const w of WHO) if ((to === 'all' || to === w) && seats[w]) seats[w].res.write(line); },
-});
+// A room: who is connected in it (`seats`: { res, id }), a seat just left (its timer), and the device that last held each seat.
+// `open`: every level may be played (the /v2/ room).
+function makeRoom(open) {
+  const seats = { ken: null, kel: null }, leaving = {}, last = {};
+  const game = globalThis.Room.create({
+    world: globalThis.WORLD, solo: false, open, now: () => Date.now() + SHIFT,
+    emit: (to, msg) => { const line = `data: ${JSON.stringify(msg.type === 'state' && BUILD ? { ...msg, build: BUILD } : msg)}\n\n`; for (const w of WHO) if ((to === 'all' || to === w) && seats[w]) seats[w].res.write(line); },
+  });
+  return { seats, leaving, last, game };
+}
+const ROOMS = { '': makeRoom(false), v2: makeRoom(true) };   // the real game's, and /v2/'s
+// The room a request names; the old paths under /v2/api/ are always the real game's.
+const roomOf = (url, name) => { const n = url.pathname.startsWith('/v2/') ? '' : name || ''; return typeof n === 'string' && Object.hasOwn(ROOMS, n) ? ROOMS[n] : null; };
 // Something on every stream at least every 10 s: a phone whose stream has gone quiet for 20 s opens it afresh. A named
 // event, so a page from before this ignores it.
-setInterval(() => { for (const w of WHO) if (seats[w]) seats[w].res.write('event: ping\ndata: 1\n\n'); }, 10000);
-setInterval(() => game.tick(), 250);                 // games that run on their own between messages (the salon)
+setInterval(() => { for (const r of Object.values(ROOMS)) for (const w of WHO) if (r.seats[w]) r.seats[w].res.write('event: ping\ndata: 1\n\n'); }, 10000);
+setInterval(() => { for (const r of Object.values(ROOMS)) r.game.tick(); }, 250);   // games that run on their own between messages (the salon)
 // In a walk (or the flat) a phone that drops out for a moment, in a tunnel or a lift, keeps its seat for 15 s: the
 // other waits for it (the walk says so) rather than the walk ending for both. Only while it is being played: at its
 // story or its end card, and everywhere else, 4 s, as always.
-function inWalk() {
+function inWalk(game) {
   const sn = game.state.scene, w = game.state.where; if (!sn || sn.phase !== 'play' || !w || w.screen !== 'scene') return false;
   const p = globalThis.WORLD.places.find((q) => q.id === w.place), sc = p && p.scenes[sn.index];
   return !!sc && (sc.play === 'platform' || sc.play === 'flat');
 }
-function sit(req, res, who, id, save) {
+function sit(room, req, res, who, id, save) {
+  const { seats, leaving, last, game } = room;
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', ...CORS });
   res.write('retry: 1500\n\n');
   if (seats[who] && seats[who].id !== id) { res.write(`data: ${JSON.stringify({ type: 'taken' })}\n\n`); return res.end(); }   // another device already plays this hero
@@ -55,7 +65,7 @@ function sit(req, res, who, id, save) {
   req.on('close', () => {
     if (!seats[who] || seats[who].res !== res) return;
     seats[who] = null;
-    leaving[who] = setTimeout(() => { leaving[who] = null; if (!seats[who]) game.leave(who); }, inWalk() ? 15000 : 4000);   // a short blip in the connection is forgiven
+    leaving[who] = setTimeout(() => { leaving[who] = null; if (!seats[who]) game.leave(who); }, inWalk(game) ? 15000 : 4000);   // a short blip in the connection is forgiven
   });
 }
 
@@ -89,25 +99,22 @@ http.createServer((req, res) => {
   const api = API[url.pathname];
   if (api === 'ping') return json(res, 200, { ok: true, build: BUILD });
   if (api === 'stream' && req.method === 'GET') {
-    const who = url.searchParams.get('who'), id = url.searchParams.get('id') || '';
+    const who = url.searchParams.get('who'), id = url.searchParams.get('id') || '', room = roomOf(url, url.searchParams.get('room'));
     if (!WHO.includes(who) || !id) return json(res, 400, { error: 'who must be ken or kel, with an id' });
+    if (!room) return json(res, 400, { error: 'no such room' });
     let save = null; try { save = JSON.parse(url.searchParams.get('save') || 'null'); } catch (e) {}
-    return sit(req, res, who, id, save);
+    return sit(room, req, res, who, id, save);
   }
   if (api === 'act' && req.method === 'POST') {
     // From the device in the seat, or the one that held it a moment ago and may still come back. Who sent it and from
     // which device stay here: the move goes on without them (the other phone never learns this one's key).
     return readBody(req, (b) => {
-      const { who, key, ...m } = b, ok = WHO.includes(who) && (seats[who] ? seats[who].id === key : !!leaving[who] && last[who] === key);
-      if (ok) game.act(who, m); json(res, 200, { ok });
+      const { who, key, room: name, ...m } = b, room = roomOf(url, name);
+      const ok = !!room && WHO.includes(who) && (room.seats[who] ? room.seats[who].id === key : !!room.leaving[who] && room.last[who] === key);
+      if (ok) room.game.act(who, m); json(res, 200, { ok });
     });
   }
   if (api || /^\/(api|v2\/api|coop)\//.test(url.pathname)) return json(res, 404, { error: 'unknown' });
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
-  // the game's old address: /v2/ is now the front page, and /v2/assets/x is /assets/x
-  if (url.pathname === '/v2' || url.pathname.startsWith('/v2/')) {
-    res.writeHead(301, { Location: url.pathname.slice(3).replace(/^$/, '/') + url.search, 'Cache-Control': 'no-cache' });
-    return res.end();
-  }
   serveFile(res, url.pathname, url.search);
 }).listen(PORT, () => console.log(`Kellyn a Ken on http://localhost:${PORT}`));

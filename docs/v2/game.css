@@ -1,0 +1,380 @@
+/* Colours: the darkest is a deep warm brown, never black, to sit with the characters' coloured outlines.
+   The pixel game's screen is 192 x 288 pixels, scaled up by --s (set by the engine so every pixel stays square).
+   Everything in the UI layer is sized in em, where 1em is 8 screen pixels, so text and boxes sit on the same grid. */
+:root{
+  --s:2;
+  --ink:#2B1F1A; --ink-soft:#7A6F6A; --paper:#FFF8E7;
+  --yellow:#FFD43A; --red:#CC2233; --blue:#1F55D6; --pink:#F0448F; --green:#1FA463;
+  --dim:rgba(43,31,26,.74);
+  color-scheme:dark;
+}
+/* The font is Pixelify Sans with C, c and Z drawn again so they cannot be read as O, o and 2 (tools/font.py), under its own name. */
+@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Regular.woff2?v=925388c757) format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Bold.woff2?v=925388c757) format('woff2');font-weight:700;font-style:normal;font-display:swap}
+*{box-sizing:border-box}
+/* The page never scrolls or bounces, not even on an iPhone: it is pinned to the window, and nothing in it reaches past. */
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+html{background:var(--ink);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{position:fixed;inset:0;background:var(--ink);color:var(--paper);
+  font-family:'Kellyn Pixel','Courier New',monospace;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+/* The safe area: the window less the notch, the rounded corners and the home bar (with viewport-fit=cover, also the
+   status bar of the game opened from the home screen). The engine measures it on #safe and fits the screen inside it
+   (--x, --y: where the screen's top left corner goes; --below: the room left under it). */
+:root{--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px);--x:0px;--y:0px;--below:0px}
+#safe{position:fixed;inset:0;padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);visibility:hidden;pointer-events:none}
+#stage{position:absolute;left:var(--x);top:var(--y);width:calc(192px * var(--s));height:calc(288px * var(--s))}
+#screen{position:absolute;inset:0;display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none}
+#ui{position:absolute;inset:0;pointer-events:none;font-size:calc(8px * var(--s));line-height:1.25}
+#ui > *{pointer-events:auto}
+#wait{position:absolute;inset:auto .75em 3.25em;pointer-events:none;font-size:calc(8px * var(--s));line-height:1.25;text-align:center;font-weight:700;
+  background:var(--ink);color:var(--yellow);border:.25em solid var(--yellow);padding:.5em .75em}
+#wait[hidden]{display:none}
+button{font:inherit;color:inherit}
+:focus-visible{outline:.25em solid var(--blue);outline-offset:.125em}
+
+.bar{position:absolute;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:.5em;
+  padding:.5em .75em;background:var(--ink);border-bottom:.25em solid var(--yellow);font-weight:700;text-transform:uppercase}
+.bar button{background:none;border:0;padding:.25em;cursor:pointer;color:var(--yellow);font-weight:700;text-transform:uppercase}
+.lives{display:flex;gap:.25em}
+.lives i{width:1em;height:1em;background:var(--ink-soft)}
+.lives i.on{background:var(--red)}
+.meter{flex:1;height:.75em;background:var(--ink-soft);max-width:8em}
+.meter i{display:block;height:100%;background:var(--yellow)}
+
+.btn{font-weight:700;text-transform:uppercase;color:var(--ink);background:var(--yellow);border:.25em solid var(--ink);
+  box-shadow:0 0 0 .125em var(--paper),0 .5em 0 var(--ink);padding:.6em 1em;cursor:pointer}
+.btn:active{transform:translateY(.25em);box-shadow:0 0 0 .125em var(--paper),0 .25em 0 var(--ink)}
+.btn.pink{background:var(--pink);color:var(--paper)}
+.btn.red{background:var(--red);color:var(--paper)}
+
+.logo{position:absolute;inset:3.5em 0 auto;text-align:center;font-size:2.6em;font-weight:700;line-height:.92;text-transform:uppercase;
+  color:var(--yellow);text-shadow:.07em .07em 0 var(--red),.14em .14em 0 var(--blue)}
+.logo small{display:block;margin-top:.9em;font-size:.36em;letter-spacing:.12em;color:var(--paper);text-shadow:.12em .12em 0 var(--ink)}
+.logo small.credits{width:max-content;margin:1.3em auto 0;padding:.45em .8em;font-size:.26em;letter-spacing:.08em;line-height:1.55;text-transform:none;background:rgba(20,16,32,.72);text-shadow:none}   /* who made it */
+.pick{position:absolute;inset:auto 1em .75em;display:grid;gap:.5em;justify-items:center;text-align:center}
+.pick p{margin:0;font-weight:700;text-shadow:.125em .125em 0 var(--ink)}
+.pick div{display:flex;gap:1em}
+
+.say{position:absolute;inset:auto .75em .75em;min-height:6.5em;background:var(--paper);color:var(--ink);
+  border:.25em solid var(--ink);box-shadow:0 0 0 .125em var(--paper);padding:.75em 1em 1.25em;cursor:pointer}
+.say b{display:block;margin-bottom:.25em;color:var(--red);text-transform:uppercase}
+.say p{margin:0}
+.say i{position:absolute;right:.75em;bottom:.4em;font-style:normal;font-weight:700;animation:blink 1s steps(2,jump-none) infinite}
+@keyframes blink{50%{opacity:0}}
+
+
+.card{position:absolute;inset:28% 1em auto;display:grid;gap:.75em;justify-items:center;text-align:center;
+  background:var(--paper);color:var(--ink);border:.25em solid var(--ink);box-shadow:0 0 0 .125em var(--paper);padding:1em}
+.card h2{margin:0;font-size:1.5em;text-transform:uppercase;color:var(--red)}
+.card p{margin:0}
+
+.tip{position:absolute;inset:auto 0 1em;margin:0 auto;width:fit-content;max-width:calc(100% - 1.5em);text-align:center;font-weight:700;
+  text-shadow:.125em .125em 0 var(--ink);background:var(--dim);padding:.2em .6em}
+#ui > .tip{pointer-events:none}
+.tip:empty{display:none}
+.tip.up{inset:4em 0 auto}
+.tip.seek{max-width:calc(100% - 9em)}
+.count{min-width:4em}
+/* Buš: the tip sits low, over the bushes, never over the trees the koalas hide in. The count has a koala in front of
+   it (the 'happy' frame of the koala sheet) and jumps when it goes up; the clock blinks red in the last seconds.
+   A "+1" (the partner's in their colour) is outlined all round to read over the leaves. */
+#ui > .tip.bush{inset:auto 0 9.5em}
+#ui:has(.tip.bush) .plus{font-size:1.3em;text-shadow:.07em .07em 0 var(--ink),-.07em -.07em 0 var(--ink),.07em -.07em 0 var(--ink),-.07em .07em 0 var(--ink)}
+.count .koala{display:inline-block;width:1.08em;height:1.5em;margin:-.3em .3em -.3em 0;vertical-align:middle;background-repeat:no-repeat;
+  background-size:6.47em 1.5em;background-position:-4.31em 0;image-rendering:pixelated;image-rendering:crisp-edges}
+.count.bump{animation:pop .35s ease-out;transform-origin:25% 50%}
+.meter.time.late i{background:var(--red);animation:blink .5s steps(2,jump-none) infinite}
+.clock{min-width:3em;text-align:center;color:var(--paper)}
+.turn{display:flex;align-items:center;gap:.4em;color:var(--paper);text-transform:none}
+.shout{position:absolute;right:.25em;top:25em;margin:0;background:var(--paper);color:var(--red);border:.25em solid var(--ink);padding:.2em .5em;font-weight:700;pointer-events:none}
+.shout[hidden]{display:none}
+.card.top{inset:1.5em 1em auto}
+.card.low{inset:auto 1em 1.5em}                                   /* the concert: under the stage, so the band is seen celebrating */
+/* The buttons along the bottom of a game: arrows on the left, the main button on the right, in every game alike. */
+/* Over the picture's bottom edge; when there is a band under the picture, as low in it as fits (still above its own
+   shadow), so it covers only as much as the band is too low for it. In a roomy band it goes under the picture (below). */
+#ui > .pad{position:absolute;inset:auto .6em calc(max(.5em, .9em - var(--below)) - var(--below));display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
+.pad > div{display:flex;gap:.5em}
+.key{pointer-events:auto;position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;min-width:3.75em;height:3.75em;padding:0 .9em;display:grid;place-items:center;touch-action:none;cursor:pointer;
+  font:inherit;font-weight:700;text-transform:uppercase;color:var(--ink);background:var(--paper);border:.25em solid var(--ink);
+  box-shadow:0 .375em 0 var(--ink);-webkit-tap-highlight-color:transparent}
+.key.big{min-width:6em;height:4.25em;background:var(--yellow);font-size:1.1em}
+.key.on{transform:translateY(.25em);box-shadow:0 .125em 0 var(--ink)}
+.key[disabled]{opacity:.4}
+.key[hidden]{display:none}
+.key b{position:absolute;top:-.6em;right:-.6em;min-width:1.5em;height:1.5em;display:grid;place-items:center;background:var(--red);color:var(--paper);border:.17em solid var(--ink);font-size:.8em}
+.key .arrow{width:1.25em;height:1.5em;background:var(--ink)}
+.pad.walk .key:is([data-k="left"],[data-k="right"]){min-width:4em;height:5.25em;padding:0}
+.pad.walk .key[data-k="duck"]{min-width:3.4em;height:5.25em;padding:0}
+.pad.walk .key.big{min-width:5.2em}
+.pad.walk .arrow{width:1.9em;height:2.3em}
+.pad.walk .arrow.duck{width:2.1em;height:1.75em}
+.key .arrow.left{clip-path:polygon(100% 0,100% 100%,0 50%)}
+.key .arrow.right{clip-path:polygon(0 0,0 100%,100% 50%)}
+.key .arrow.duck{clip-path:polygon(0 0,100% 0,50% 100%)}
+:root:not(.roomy) #ui:has(.pad) .tip:not(.up){inset:4em 0 auto}
+.roomy #ui > .pad{top:calc(100% + .75em);bottom:auto}
+.album{position:absolute;inset:4.5em .75em auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5em}
+.album div{background:var(--paper);color:var(--ink);border:.25em solid var(--ink);padding:.5em .25em;text-align:center;font-weight:700}
+.album div[data-got="0"]{background:var(--ink-soft);color:var(--paper)}
+.album span:not(.face){display:block;width:3em;height:3em;margin:0 auto .4em;background:var(--yellow);border:.25em solid var(--ink);line-height:2.5em;font-size:1em}
+.album div[data-got="0"] span{background:var(--ink)}
+.face{display:inline-block;flex:none;background-repeat:no-repeat;image-rendering:pixelated;image-rendering:crisp-edges}
+.btn .face{display:block;margin:0 auto .35em}
+.say .face{float:left;margin:0 .75em .25em 0}
+.tip .face{vertical-align:-.3em;margin-right:.2em}
+.card .line{display:flex;align-items:center;gap:.6em;text-align:left}
+.album .face{display:block;margin:.2em auto .5em}
+.power{color:var(--yellow)}
+.album img{display:block;margin:.4em auto 0;image-rendering:pixelated;image-rendering:crisp-edges}
+.card .saved{color:var(--green);font-weight:700}
+.saves{position:absolute;inset:3.2em 1em auto;display:grid;gap:.6em;justify-items:center;text-align:center}
+.saves p{margin:0}
+.saves .code{font-size:1.6em;font-weight:700;letter-spacing:.06em;background:var(--paper);color:var(--ink);border:.25em solid var(--ink);padding:.3em .6em;-webkit-user-select:all;user-select:all}
+.saves .small{font-size:.85em;opacity:.85}
+.saves form{display:flex;gap:.4em;width:100%;margin-top:.4em}
+.saves input{flex:1;min-width:0;font:inherit;font-size:max(16px,1em);font-weight:700;text-transform:uppercase;padding:.35em .5em;border:.25em solid var(--ink);background:var(--paper);color:var(--ink);border-radius:0}
+.saves .note{min-height:2.6em;color:var(--yellow);font-weight:700}
+.saves [data-new]{margin-top:.4em}
+.draft{position:absolute;right:.5em;top:3.2em;background:var(--dim);padding:.2em .5em;font-size:.8em}
+
+@media (prefers-reduced-motion:reduce){*{animation-duration:.001ms!important}}
+.bar [data-up]{margin:0 .4em}
+.bar [data-up].go{animation:beckon 1s steps(2,jump-none) infinite}
+@keyframes beckon{50%{color:var(--paper)}}
+@keyframes nudge{50%{background:var(--paper)}}
+.tip.map{inset:2.9em 0 auto;margin:0 auto;width:fit-content;max-width:calc(100% - 1.5em);background:var(--dim);padding:.15em .6em}
+.pin{position:absolute;animation:arrive .4s steps(2,jump-none) both;font-size:.75em;font-weight:700;line-height:1.1;white-space:nowrap;padding:.1em .35em;cursor:pointer;
+  background:var(--paper);color:var(--ink);border:.17em solid var(--ink)}
+.pin.below{transform:translate(-50%,.35em)}
+.pin.right{transform:translate(.9em,-155%)}
+.pin.left{transform:translate(calc(-100% - .9em),-155%)}
+.pin.todo,.pin.gate{background:var(--yellow)}
+.pin.done{background:var(--green);color:var(--paper)}
+.pin.locked,.pin.soon{background:#D8CFC4;color:var(--ink-soft);border-color:var(--ink-soft)}
+/* The place that opens at Christmas: snow lies on its name till Tři králové; until it opens the name is red with a green edge,
+   and its countdown is yellow under it. */
+.pin.xmas{text-align:center}
+.pin.xmas.soon{background:var(--red);color:var(--paper);border-color:#1C6B3A}
+.pin.xmas::before{content:'';position:absolute;left:-.17em;right:-.17em;top:-.3em;height:.6em;background:#FFFFFF;
+  clip-path:polygon(0 0,100% 0,100% 50%,92% 50%,92% 100%,85% 100%,85% 50%,62% 50%,62% 80%,55% 80%,55% 50%,28% 50%,28% 100%,21% 100%,21% 50%,0 50%)}
+.pin.xmas .st{margin-top:.15em}
+.pin.xmas.soon .st{color:var(--yellow)}
+@keyframes arrive{from{opacity:0}}
+.bar.hud{padding-left:2.75em}
+.quit{position:absolute;top:0;left:0;width:2.75em;height:2.75em;display:flex;align-items:center;justify-content:center;gap:.3em;padding:0;cursor:pointer;background:none;border:0}
+.quit i{display:block;width:.35em;height:1.1em;background:var(--yellow)}
+.card.pause{z-index:2}
+.card.pause .btn.red{font-size:.8em}                                /* Zpět na mapu: small, under Hrát dál */
+.card .two{display:flex;gap:.75em}
+.key.ready{background:#7CE07C;animation:nudge2 .5s steps(2,jump-none) infinite}
+@keyframes nudge2{50%{background:var(--yellow)}}
+/* The slalom: the gates ridden through, by a little red flag (Kendrick: and his gold ones, by a gold flag). A pixel hand
+   bobs over the key to press the first time it is needed (the walk's HAND, pointing down at it). */
+.count.flag b::before{content:'';display:inline-block;width:.75em;height:1em;margin-right:.3em;vertical-align:-.1em;
+  background:linear-gradient(var(--red),var(--red)) 0 0/.75em .5em no-repeat,linear-gradient(var(--paper),var(--paper)) 0 0/.125em 1em no-repeat}
+.count .gold{display:inline-block;width:.75em;height:.5em;margin:0 .3em 0 .6em;background:var(--yellow)}
+.bar.hud .mate .face{margin:-.3em 0}                                /* 14 px tall, but takes no more height than a line of text */
+.key.point::before{content:'';position:absolute;left:50%;top:-2.6em;width:1.5em;height:1.375em;margin-left:-.75em;pointer-events:none;
+  background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 11' shape-rendering='crispEdges'><path fill='%23FFF8E7' d='M3 1h7v1h-7zM2 2h8v1h-8zM1 3h9v1h-9zM1 4h1v1h-1zM3 4h8v1h-8zM3 5h6v1h-6zM10 5h1v1h-1zM3 6h2v1h-2zM6 6h2v1h-2zM3 7h2v1h-2zM3 8h2v1h-2zM3 9h2v1h-2z'/><path fill='%232B1F1A' d='M3 0h7v1h-7zM2 1h1v1h-1zM10 1h1v1h-1zM1 2h1v1h-1zM10 2h1v1h-1zM0 3h1v1h-1zM10 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM11 4h1v1h-1zM0 5h3v1h-3zM9 5h1v1h-1zM11 5h1v1h-1zM2 6h1v1h-1zM5 6h1v1h-1zM8 6h4v1h-4zM2 7h1v1h-1zM5 7h4v1h-4zM2 8h1v1h-1zM5 8h1v1h-1zM2 9h1v1h-1zM5 9h1v1h-1zM3 10h2v1h-2z'/></svg>") center/contain no-repeat;
+  image-rendering:pixelated;animation:point .5s steps(2,jump-none) infinite}
+@keyframes point{50%{transform:translateY(.375em)}}
+/* Lives as hearts; a bar that counts time down gets a little clock in front of it. */
+.lives i{width:1em;height:.9em;background:var(--ink-soft);clip-path:polygon(0 25%,12% 0,38% 0,50% 18%,62% 0,88% 0,100% 25%,100% 50%,50% 100%,0 50%)}
+.lives i.on{background:var(--red)}
+.lives i.gone{animation:gone .8s steps(4) both}
+@keyframes gone{0%{background:var(--paper);transform:scale(1.5)}40%{background:var(--red);transform:scale(1.3)}}
+.meter.time{position:relative;margin-left:1.4em}
+.meter.time::before{content:'';position:absolute;left:-1.3em;top:-.2em;width:1em;height:1em;border:.17em solid var(--paper);border-radius:50%;box-sizing:border-box;
+  background:linear-gradient(var(--paper),var(--paper)) 50% 25%/.14em .4em no-repeat,linear-gradient(var(--paper),var(--paper)) 70% 50%/.3em .14em no-repeat}
+.say.read i{animation:none;font-weight:400;font-size:.85em;color:var(--ink-soft)}
+.go{position:absolute;inset:34% 0 auto;text-align:center;font-size:4.5em;font-weight:700;color:var(--yellow);pointer-events:none;
+  text-shadow:.06em .06em 0 var(--red),.12em .12em 0 var(--ink)}
+.go:empty{display:none}
+.praise{position:absolute;inset:30% 0 auto;margin:0;text-align:center;font-size:1.8em;font-weight:700;color:var(--yellow);pointer-events:none;
+  text-shadow:.08em .08em 0 var(--red),.16em .16em 0 var(--ink);animation:rise .9s steps(6) forwards}
+@keyframes rise{to{transform:translateY(-1.5em);opacity:0}}
+.plus{position:absolute;margin:0;transform:translate(-50%,-100%);font-size:1.1em;font-weight:700;color:var(--yellow);pointer-events:none;
+  text-shadow:.08em .08em 0 var(--ink);animation:rise .8s steps(5) forwards}
+/* Pop-up texts let taps through to the game under them (#ui > * above would catch them). Only the countdown p.go: the
+   "Svět" button also nudges with the class go, and must stay tappable. */
+#ui > .plus, #ui > .praise, #ui > p.go{pointer-events:none}
+.card .stars{font-size:2em;line-height:1;color:var(--yellow);letter-spacing:.1em;text-shadow:.06em .06em 0 var(--ink);margin:-.2em 0 -.1em}
+.pin .st{display:block;font-size:.85em;line-height:1;color:#B8862A;letter-spacing:.05em}
+/* Nábytek: the list of furniture under the bar, grey until found, then in colour with a tick. The door asks for what is
+   missing by making it blink; a piece found flies up into its place, which pops; a full list gives a little wave. */
+.list{position:absolute;inset:2.75em 0 auto;margin:0 auto;width:fit-content;display:flex;gap:.2em;padding:.2em .3em;background:var(--paper);border:.17em solid var(--ink);pointer-events:none}
+.list i{position:relative;width:2.2em;height:1.8em;display:grid;place-items:end center}
+.list canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;filter:grayscale(1) brightness(1.2) opacity(.4)}
+.list i.got canvas{filter:none}
+.list i.got::after{content:'✓';position:absolute;right:-.25em;bottom:-.3em;width:1.15em;height:1.15em;display:grid;place-items:center;font-size:.7em;font-weight:700;line-height:1;
+  color:var(--paper);background:var(--green);border:.15em solid var(--ink)}
+.list i.miss{animation:want .5s steps(2,jump-none) infinite}
+.list i.miss canvas{filter:grayscale(1) brightness(.6) opacity(.8)}
+@keyframes want{50%{background:var(--yellow);transform:translateY(-.2em)}}
+.list i.pop{animation:pop .35s ease-out}
+@keyframes pop{from{transform:scale(1.7)}}
+.list.all i{animation:hop .45s steps(3) both;animation-delay:calc(var(--n) * .07s)}
+@keyframes hop{50%{transform:translateY(-.5em)}}
+.flying{position:absolute;margin:0;pointer-events:none;transform-origin:0 0;z-index:3}
+.flying canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+:root:not(.roomy) #ui:has(.list) .tip:not(.up){inset:5.75em 0 auto}
+#ui:has(.list) .plus,#ui:has(.note) .plus{font-size:1.3em;text-shadow:.07em .07em 0 var(--ink),-.07em -.07em 0 var(--ink),.07em -.07em 0 var(--ink),-.07em .07em 0 var(--ink)}
+.lives.hit{animation:shake .45s steps(4)}
+@keyframes shake{25%{transform:translateX(-.3em)}75%{transform:translateX(.3em)}}
+/* Moving in (Byt): a square for every piece, green once it stands in its place; and the evening as a strip of sky from
+   day to night with the sun on it, which turns into the moon and blinks when night is close. */
+.dots{display:flex;gap:.2em}
+.dots i{width:.7em;height:.7em;background:var(--ink-soft)}
+.dots i.on{background:var(--green);box-shadow:0 0 0 .1em var(--paper)}
+.sky{position:relative;flex:1;max-width:9em;height:.75em;margin:0 .6em;border:.17em solid var(--paper);
+  background:linear-gradient(90deg,#8FD3F4 0 38%,#F6A55B 58%,#7A4B8F 78%,#141A3C 95%)}
+.sky i{position:absolute;top:50%;width:1.25em;height:1.25em;margin:-.625em 0 0 -.625em;background:var(--yellow);
+  clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
+.sky i.moon{background:var(--paper)}
+.sky.late i{animation:blink .5s steps(2,jump-none) infinite}
+/* Sklep: the vánočka baking upstairs instead of the sun going down (dough, golden, brown, burnt); the marker a little
+   loaf that turns dark brown when it is nearly burnt. */
+.sky.oven{background:linear-gradient(90deg,#F3E6C8 0 30%,#F2C46D 50%,#C9772F 75%,#4A2A16 95%)}
+.sky.oven i{background:#E9A94B;clip-path:polygon(10% 35%,30% 10%,70% 10%,90% 35%,100% 70%,90% 90%,10% 90%,0 70%)}
+.sky.oven i.moon{background:#5A2E14}
+/* Pexeso: the pairs found, and the wrong guesses as boxes filling with red crosses (the empty ones are what is left,
+   blinking when only two are). A partner's "Tady!" over a card. Praise floats over the cards without catching taps. */
+.dvojice{position:relative;display:inline-block;width:.6em;height:.8em;margin:0 .6em 0 .1em;vertical-align:-.05em;background:var(--paper);border:.125em solid var(--green)}
+.dvojice::after{content:'';position:absolute;left:.2em;top:-.35em;width:.6em;height:.8em;background:var(--paper);border:.125em solid var(--green)}
+.chyby{display:flex;align-items:center;gap:.125em;color:var(--paper)}
+.chyby span{margin-right:.35em}
+.chyby i{display:block;width:.75em;height:.75em;border:.125em solid var(--ink-soft)}
+.chyby i.x{border:0;background:#FF5A5F;clip-path:polygon(0 18%,18% 0,50% 32%,82% 0,100% 18%,68% 50%,100% 82%,82% 100%,50% 68%,18% 100%,0 82%,32% 50%)}
+.chyby i.new{animation:chyba .4s steps(4)}
+@keyframes chyba{from{transform:scale(2.4)}}
+.chyby.warn i:not(.x){animation:chyby .5s steps(2,jump-none) infinite}
+@keyframes chyby{50%{border-color:var(--yellow)}}
+.tip .face{vertical-align:middle;margin:-.3em .35em -.1em 0}
+#ui > .tady{position:absolute;margin:0;transform:translate(-50%,-100%);pointer-events:none;font-size:.9em;font-weight:700;line-height:1.15;padding:0 .3em;
+  color:var(--ink);background:var(--yellow);border:.17em solid var(--ink);animation:tady .45s steps(2,jump-none) infinite alternate}
+@keyframes tady{to{margin-top:-.3em}}
+/* The pexeso: the two of them stand at the bench under the cards, so the tip fits in between them (two lines if need
+   be); alone, the hero stands in the middle and the tip to the left of them. */
+#ui > .tip.mem{max-width:12.5em}
+#ui > .tip.mem.alone{inset:auto auto 1em .5em;margin:0;max-width:9.5em}
+/* The concert: four dots filling up with the clicks of the count-in (numbers would follow "2, 1, Start!" with another
+   1); on each drum, with two, the face of whose drum it is; the tip just under the bar, clear of the board on the stage
+   roof; three stars by the meter that light up as they are earned. */
+.go.beat{font-size:4em;line-height:1;animation:beat .5s steps(4) forwards}
+.go.beat i{display:inline-block;width:.25em;height:.25em;margin:0 .0625em;background:var(--ink-soft);box-shadow:.0625em .0625em 0 var(--ink)}
+.go.beat i.on{background:var(--yellow);box-shadow:.0625em .0625em 0 var(--red),.125em .125em 0 var(--ink)}
+@keyframes beat{from{transform:scale(1.6)}to{transform:scale(1);opacity:.3}}
+#ui > .owner{position:absolute;pointer-events:none;line-height:0}
+.tip.up.roof{inset:2.625em 0 auto}
+.starbar{display:flex;gap:.25em}
+.starbar i{width:1.25em;height:1.25em;background:var(--ink-soft);clip-path:polygon(50% 0,63% 36%,100% 38%,71% 61%,81% 100%,50% 77%,19% 100%,29% 61%,0 38%,37% 36%)}
+.starbar i.on{background:var(--yellow);animation:starpop .5s steps(3)}
+@keyframes starpop{from{transform:scale(2.2)}}
+/* Pláž Bondi: the torn note under the bar, an empty line for every letter, filled in as the pieces are found (a piece
+   flies up into its place, and its letters pop in); the ones still missing blink once the bottle has said so. The
+   shells found are counted in the bar, by a little shell that pops as one comes. */
+.note{position:absolute;top:calc(100% + .45em);left:50%;transform:translateX(-50%);pointer-events:none;filter:drop-shadow(.125em .125em 0 var(--ink))}
+.note > div{display:grid;gap:.1em;justify-items:center;padding:.4em .55em .45em;background:#F2E4BE;color:var(--ink);
+  clip-path:polygon(0 .2em,6% 0,11% .18em,17% .04em,23% .22em,29% 0,35% .14em,41% .02em,47% .2em,53% 0,59% .16em,65% .03em,71% .22em,77% 0,83% .15em,89% .02em,95% .2em,100% 0,
+    100% calc(100% - .18em),94% 100%,88% calc(100% - .2em),82% calc(100% - .03em),76% calc(100% - .22em),70% 100%,64% calc(100% - .15em),58% calc(100% - .02em),52% calc(100% - .2em),46% 100%,40% calc(100% - .17em),34% calc(100% - .03em),28% calc(100% - .22em),22% 100%,16% calc(100% - .14em),10% calc(100% - .02em),4% calc(100% - .2em),0 100%)}
+.note p{margin:0;display:flex;gap:.12em}
+.note b{width:.85em;height:1.15em;display:grid;place-items:center;line-height:1;color:transparent;box-shadow:inset 0 -.15em 0 rgba(43,31,26,.3)}
+.note i{width:.45em}
+.note b.on{color:var(--ink);box-shadow:none;animation:notepop .4s steps(4) both}
+@keyframes notepop{0%{transform:scale(0)}50%{transform:scale(1.6);color:var(--red)}100%{transform:none}}
+.note.full > div{animation:noteshine .25s steps(2,jump-none) 6}
+@keyframes noteshine{50%{background:var(--yellow)}}
+:root:not(.roomy) #ui:has(.note) .tip:not(.up){inset:7em 0 auto}
+.note b.miss{animation:want .5s steps(2,jump-none) infinite}
+.note b.miss:not(.on){box-shadow:inset 0 -.15em 0 var(--red)}
+/* On the beach a cheer ("Všechny kousky!", "Hej rup!") is outlined in ink, or it melts into the orange cliffs behind it. */
+#ui:has(.note) .praise{text-shadow:.06em 0 0 var(--ink),-.06em 0 0 var(--ink),0 .06em 0 var(--ink),0 -.06em 0 var(--ink),.06em .06em 0 var(--ink),-.06em -.06em 0 var(--ink),.06em -.06em 0 var(--ink),-.06em .06em 0 var(--ink),.1em .12em 0 var(--red),.14em .18em 0 var(--ink)}
+.count.shells{display:flex;align-items:center;gap:.3em;min-width:3.5em;color:var(--paper)}
+.count.shells canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+/* Žraločí útes: the lives are lifebuoys, red and white rings; one lost sinks away, one handed back pops in. A press that
+   has to wait shakes the button and says "Počkej!" by the meter; the button is plain green while it is the moment to throw. */
+.lives.buoys{gap:.2em}
+.lives.buoys i{width:1.25em;height:1.25em;clip-path:none;border-radius:50%;opacity:.3;filter:grayscale(1);
+  background:radial-gradient(circle,transparent 0 .2em,var(--ink) .2em .26em,transparent .26em .5em,var(--ink) .5em),
+    repeating-conic-gradient(from -22.5deg,var(--red) 0 12.5%,var(--paper) 0 25%);
+  -webkit-mask:radial-gradient(circle,transparent 0 .2em,#000 .21em);mask:radial-gradient(circle,transparent 0 .2em,#000 .21em)}
+.lives.buoys i.on{opacity:1;filter:none}
+.lives.buoys i.gone{animation:buoysink .7s steps(5) both}
+@keyframes buoysink{from{opacity:1;filter:none}60%{opacity:1;filter:none;transform:translateY(.35em)}}
+.lives.buoys i.new{animation:pop .35s ease-out}
+.reef-wait{position:absolute;margin:0;font-weight:700;color:var(--paper);background:var(--red);border:.17em solid var(--ink);padding:0 .3em;pointer-events:none;display:none}
+.reef-wait.on{display:block;animation:shake .3s steps(3)}
+.pad.reef .key.no{animation:shake .3s steps(3)}
+.pad.reef .key.ready{animation:none;background:#7CE07C}
+/* V salonu: the coins in the till, in the bar (a little coin that pops as money comes in), and "Pomoz!" over the partner
+   working alone at a job that two hands would do sooner: a yellow speech bubble that bobs, to tap. */
+.cash{display:flex;align-items:center;gap:.25em;min-width:3.6em;color:var(--yellow)}
+.cash i{position:relative;flex:none;width:.9em;height:.9em;background:#B8862A;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
+.cash i::after{content:'';position:absolute;inset:.15em;background:var(--yellow);clip-path:inherit}
+.cash.pop{animation:pop .35s ease-out}
+.pomoz{position:absolute;margin:0;transform:translate(-50%,-100%);padding:.1em .45em;font-size:1em;font-weight:700;white-space:nowrap;cursor:pointer;
+  color:var(--ink);background:var(--yellow);border:.17em solid var(--ink);animation:pomoz .6s steps(2,jump-none) infinite}
+.pomoz::after{content:'';position:absolute;left:50%;bottom:-.75em;margin-left:-.35em;border:.35em solid transparent;border-top-color:var(--ink)}
+.pomoz[hidden]{display:none}
+@keyframes pomoz{50%{margin-top:-.25em}}
+/* The tower: the tip sits low, clear of the crane at the top; the hook's button shakes when it cannot do that now;
+   the hearts pop when a perfect landing gives one back; the meter shows the flags (red once reached). */
+.tip.low{inset:auto 0 1em}
+:root:not(.roomy) #ui:has(.pad) .tip.low{inset:auto 0 7.5em}
+.key.no{animation:shake .35s steps(4)}
+.pad.tower .key.ready:not(.no){animation:lit .5s steps(2,jump-none) infinite}      /* "pusť na zelenou": it stays green, only pulsing lighter */
+@keyframes lit{50%{background:#B4F2B4}}
+.lives.gain{animation:pop .35s ease-out}
+.meter.flags{position:relative}
+.meter.flags b{position:absolute;top:-.25em;width:.25em;height:1.25em;margin-left:-.125em;background:var(--paper)}
+.meter.flags b.on{background:var(--red)}
+/* The bag (Batoh): a little backpack in the corner of the maps, the story screen and the lock, with how many things
+   are in it; it pops when a thing lands in it. Opened, a card: the things in it with their names, and below, small
+   and grey, the ones already used (the collection). */
+.bagbtn{position:absolute;right:.5em;bottom:.6em;width:3.25em;height:3.25em;padding:.3em;background:var(--paper);border:.25em solid var(--ink);
+  box-shadow:.25em .25em 0 var(--dim);cursor:pointer;z-index:2}
+.bagbtn.up{top:3.6em;bottom:auto}
+.bagbtn canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+.bagbtn b{position:absolute;left:-.55em;top:-.55em;min-width:1.4em;padding:0 .2em;font-size:.9em;line-height:1.4em;text-align:center;color:var(--paper);background:var(--red);border:.15em solid var(--ink)}
+.bagbtn b:empty{display:none}
+.bagbtn.pop{animation:pop .35s ease-out}
+.card.bag .loot{display:flex;flex-wrap:wrap;justify-content:center;gap:.6em}
+.card.bag .loot i{display:grid;justify-items:center;gap:.2em;font-style:normal;font-size:.85em;max-width:6em}
+.card.bag .loot canvas{image-rendering:pixelated;image-rendering:crisp-edges}
+.card.bag .loot.used canvas{filter:grayscale(1) opacity(.55)}
+.card.bag .small{font-size:.85em;color:var(--ink-soft)}
+.flying.thing{transform-origin:50% 50%;transform:translate(-50%,-50%);z-index:4}
+.flying.thing canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+/* The lock of the new level: what is shut and what it waits for, the things in the bag to choose from (the one chosen
+   lifted, yellow), and, when it is not in the bag, the way to the place where it was left behind (its picture on the button).
+   Not the pin of a level waiting at its lock on the region map: that pin's class says 'gate' too, and stays a pin. */
+.gate:not(.pin){position:absolute;inset:auto 4.4em 4.4em .75em;display:grid;gap:.5em;justify-items:center;text-align:center;padding:.6em .75em;
+  color:var(--ink);background:var(--paper);border:.25em solid var(--ink);box-shadow:.25em .25em 0 var(--dim);font-weight:700}
+.gate p{margin:0}
+.gate .strip{display:flex;flex-wrap:wrap;justify-content:center;gap:.4em}
+.gate .strip[hidden],.gate [hidden]{display:none}
+.gate .slot{padding:.25em;background:#F2E4BE;border:.2em solid var(--ink);cursor:pointer}
+.gate .slot canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+.gate .slot.held{background:var(--yellow);transform:translateY(-.4em);box-shadow:0 .4em 0 var(--dim)}
+.gate .slot.want{animation:want .5s steps(2,jump-none) infinite}   /* just fetched from the old level's place: choose me */
+.gate [data-find] canvas{display:inline-block;vertical-align:middle;margin:-.25em .45em -.15em 0;image-rendering:pixelated;image-rendering:crisp-edges}
+/* The card after a level won without its thing: a quiet word that it can be fetched. */
+.card p.left{font-size:.85em;color:var(--ink-soft)}
+/* The kitchen: the recipe card (the dish, and what goes in), and its tips along the bottom, by the table at the front
+   (learning: the grown-up's face and words on the left, clear of Ven!) or between Pustit and Pracuj (serving). */
+.card .kdish{line-height:0}
+.card .kdish canvas,.card .kfoods canvas{image-rendering:pixelated;image-rendering:crisp-edges}
+.card .kfoods{display:flex;gap:.9em;justify-content:center;flex-wrap:wrap}
+.card .kfoods span{display:grid;justify-items:center;gap:.2em;font-size:.85em}
+.tip.up.klearn{inset:auto auto .6em .6em;margin:0;max-width:64%;text-align:left}
+.tip.up.kserve{inset:auto 0 .6em;max-width:calc(100% - 15em)}
+.roomy .tip.up.kserve{max-width:calc(100% - 1.5em)}
+/* Malování: the layers done (gold for a clean one) and the one being painted, its name, how far it is (green once
+   Hotovo may be pressed). The line with the job and Babi Monika's words sits under the easel, clear of the canvas. */
+.dots i.gold{background:var(--yellow);box-shadow:0 0 0 .1em var(--paper)}
+.dots i.now{background:var(--paper)}
+.pname{flex:none;max-width:7em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.75em}
+.meter.ok i{background:var(--green)}
+#ui > .tip.paint{inset:auto 0 1em}
+:root:not(.roomy) #ui:has(.pad) .tip.paint:not(.up){inset:auto 0 5.75em}
