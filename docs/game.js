@@ -7664,20 +7664,26 @@
     // The pergola (`parts`): every piece has a slot of its own [piece, x, where its feet stand]; with `officers`, Kendrick
     // works the crane and the hook (as one alone does) and Kellyn keeps the officials busy with káva and baklava (`serves`).
     const P = cfg.parts || null, CREW = !!cfg.officers, HOOK = CREW ? 'ken' : 'kel';
-    const TERR = 206, STEPS = [[198, 236], [188, 236], [176, 206]], SEATS = [118, 150, 134], KELX = 100;   // the terrace floor, the way up it (in sight from the first step), the café's seats, Kellyn's spot
+    const TERR = 206, STEPS = [[190, 236], [188, 236], [176, 206]], SEATS = [118, 150, 134], KELX = 100;   // the terrace floor, the way up it (half in sight at the first step), the café's seats, Kellyn's spot
     const castX = (i) => (CREW ? 162 + i * 22 : 150 + i * 24);                     // where the grown-ups watch from (at the pergola, clear of the café)
     // whose numbers the officials go by (room.js course.cop: alone as Kendrick or as Kellyn, or two), and how long Kellyn
     // may serve nobody before Kendrick may (with two)
     const modeOf = () => live.mode || (live.two ? 'two' : 'ken'), idle = (CREW && Room.course.copVal(cfg.officers.idle, sn.mode || (sn.two ? 'two' : 'ken'))) || 15;
-    // with two at the pergola, Kendrick's own key opens once Kellyn has served nobody for `idle` s (`fallback`); he is
-    // `helping` while someone then wants something
+    // with two at the pergola, Kendrick may serve once Kellyn has served nobody for `idle` s (`fallback`); he is
+    // `helping` while someone then wants something (his own key opens at that moment: see update)
     const fallback = () => CREW && two() && who === 'ken' && s.endT === null && s.t - (live.kelAt || 0) >= idle;
     const helping = () => fallback() && s.copsNow.some((c) => c.want);
     const two = () => mateHere(), steers = () => !two() || who === 'ken', drops = () => !two() || who === HOOK, serves = () => CREW && (!two() || who === 'kel' || fallback());
-    // the official who most needs serving: of those on their round (wanting káva) the nearest to taking a piece, else of
-    // those at the table (wanting baklava) the one whose cup runs out first
-    const mostUrgent = (list) => list.filter((c) => c.want === 'kava').sort((a, b) => a.left - b.left)[0] || list.filter((c) => c.want === 'baklava').sort((a, b) => a.left - b.left)[0] || null;
-    const urgent = () => mostUrgent((s.copsNow || []).filter((c) => c.want));
+    // the officials who want something, the most urgent first: of those on their round (wanting káva) the nearest to
+    // taking a piece, then those at the table (wanting baklava), whose cup runs out first
+    const byUrgency = (list) => [...list.filter((c) => c.want === 'kava').sort((a, b) => a.left - b.left), ...list.filter((c) => c.want === 'baklava').sort((a, b) => a.left - b.left)];
+    const mostUrgent = (list) => byUrgency(list)[0] || null;
+    // this phone's own serve to him is still on its way to the room (it answers, or 2 s later it flies back)
+    const pending = (c) => !!(s.pours && s.pours[c.id] && s.t - s.pours[c.id].at < 2);
+    // the official who most needs serving now (the key, the hand, a tap anywhere): never one whose serve is on its way
+    const urgent = () => mostUrgent((s.copsNow || []).filter((c) => c.want && !pending(c)));
+    // a piece was taken a moment ago: the next one waits at least `gap` s (room.js copsTick), and the hook meanwhile not
+    const gapOn = () => !!(live.took && s.t < live.took.t + (Room.course.copVal(cfg.officers.gap, modeOf()) || 0.9));
     const POSES = ['floor', 'plants', 'lights'];
     const STACK = cfg.stack || 24, LIFT = 1, LEAD = 0.15, LATE = 0.5, CALM = 0.4, G = 900, EVERY = cfg.check || 5;   // LEAD: how far ahead the green button looks; LATE: how long after it a press still counts (a young finger is slow)
     // The pile stands on a platform always this high on the screen: on the ground at first; once the camera rises with
@@ -7748,7 +7754,7 @@
       hurry: 'Rychle, dej mu kávu!', took: 'Úředník sundal díl. Postav ho znovu.', tookServe: 'Příště mu dej kávu dřív.',
       home: { solo: 'Úředníci odešli domů. Dostav to v klidu.', build: 'Úředníci odešli domů. Dostavte to v klidu.', serve: 'Úředníci odešli domů.' },
       help: () => `${mateName()} nehraje? Klepni na úředníka sám.`,
-      nobody: 'Teď tu žádný úředník není.', wait: 'Počkej, úředník sundává díl.' };
+      nobody: 'Teď tu žádný úředník není.', none: 'Teď nikdo nic nechce.', wait: 'Počkej, úředník sundává díl.' };
     const TIPS = P ? { solo: T.solo } : {
       solo: { fetch: 'Jeď pro další patro.', pick: 'Zvedni patro!', bring: 'Vez patro nad dům.', aim: 'Když tlačítko svítí zeleně, pusť!' },
       drive: { fetch: 'Jeď pro další patro.', pick: () => `${mateName()} zvedá patro.`, bring: 'Vez patro nad dům.', aim: 'Zastav, ať se to nehoupe.' },
@@ -7784,7 +7790,7 @@
     }
     function pickIt() {
       if (!overStack()) return no(steers() ? 'Nejdřív jeď nad hromádku.' : `Počkej, až ${mateName()} dojede nad hromádku.`, true);
-      if (CREW && s.copsNow.some((c) => c.coming && c.left <= 0)) return no(T.wait);    // an official is taking a piece: the hook waits for him
+      if (CREW && s.copsNow.some((c) => c.coming && c.left <= 0) && !gapOn()) return no(T.wait);    // an official is taking a piece: the hook waits for him
       beep(440, 520); s.liftAt = s.t; s.grabbed = false; s.pend = { k: 'pick', at: s.t }; s.litLast = -9;   // down it goes, right away
       s.pressAt = s.t;                                                              // and the button is slammed
       Net.send({ type: 'ev', e: 'pick', x: crane() });
@@ -8002,14 +8008,21 @@
           s.bangs[key] = n; screws = screws ? Math.min(screws, n) : n;
         }
       }
-      // standing close together, each later one's bubble goes higher (`lift`), so all are seen and tapped
-      const up = list.filter((c) => c.want && !c.seated);
-      for (const c of up) c.lift = 12 * up.filter((o) => o.id < c.id && Math.abs(o.x - c.x) < 14).length;
-      s.copsNow = list; s.screws = screws;
+      // the bubbles (`tipX`, `tipY`: the tip of the tail): over the hat of one standing, lower over one seated (over the
+      // table for the one behind it); the most urgent placed first (one whose serve is on its way after the rest), each
+      // next one raised till it clears those placed, so every picture is seen whole; drawn the other way round
+      // (`bubbles`), so the most urgent is on top
+      const order = [...byUrgency(list.filter((c) => c.want && !pending(c))), ...byUrgency(list.filter((c) => c.want && pending(c)))], placed = [];
+      for (const c of order) {
+        c.tipX = clamp(Math.round(c.x), 10, 182); c.tipY = Math.round(c.y - (c.seated && c.id !== 2 ? 50 : 62));
+        while (placed.some((o) => Math.abs(o.tipX - c.tipX) < 18 && Math.abs(o.tipY - c.tipY) < 23)) c.tipY -= 12;
+        placed.push(c);
+      }
+      s.copsNow = list; s.bubbles = order.reverse(); s.screws = screws;
     }
     // A screw out of the piece being unscrewed (the newest), popping off: also the last one, as the piece is taken.
     function popScrew(i = live.floors.length - 1) {
-      if (!P || i < 1) return;
+      if (!P || i < 1 || screwsBehind(i)) return;
       const j = clamp(i, 1, P.length), x = part(j)[1], y = footY(j) - tall(j) / 2, side = s.bits.length % 2 ? 1 : -1;
       s.bits.push({ x, y, vx: side * 20, vy: -40, c: '#B8C0CC', at: s.t, life: 0.5 });
     }
@@ -8023,8 +8036,11 @@
         if (!p) { s.knocks[c.id] = true; continue; }                                 // (the knock comes once he sets off: see copsUpdate)
         const kava = c.ph === 'sit' && (p.ph !== 'sit' || p.at !== c.at), bakl = c.ph === 'sit' && c.ate && (!p.ate || kava);
         for (const what of [...(kava ? ['kava'] : []), ...(bakl ? ['baklava'] : [])]) {
-          const mine = s.pours[c.id] && s.pours[c.id].what === what;
-          if (mine) delete s.pours[c.id]; else { s.cups.push({ id: c.id, at: s.t, what, by: c.by }); if (c.by === 'ken' && two()) s.helpAt = s.t; else s.pourAt = s.t; }
+          // this phone's own serve, whatever he got for it (a baklava tap that reached the room just after he got up is
+          // his káva: never wasted): its flight is already in the air, showing what he really got
+          const mine = !!s.pours[c.id] && (!two() || c.by === who);
+          if (mine) { delete s.pours[c.id]; for (const q of s.cups) if (q.mine && q.id === c.id) q.what = what; }
+          else { s.cups.push({ id: c.id, at: s.t, what, by: c.by }); if (c.by === 'ken' && two()) s.helpAt = s.t; else s.pourAt = s.t; }
           s.sitAt = s.t;                                                                  // Kladis is glad, Kellyn cheers
           if (what === 'kava') { beep(660, 990); if (mem) plus('Mňam!', mem.x, mem.y - 64); }
           else { beep(660, 880, 1100); if (mem) plus('Mňam!', mem.x, mem.y - 52); if (!s.ateSaid) { s.ateSaid = true; if (serves()) say(T.ate, 3); } }
@@ -8046,20 +8062,27 @@
       s.cops = (n.cops || []).map((c) => ({ ...c }));
       if (n.endAt && s.endT === null) s.endT = s.t;
     }
-    // Whom a tap at (x, y) lands on: of those who want something, the ones whose box (his bubble too) holds the finger,
-    // standing on his round or seated at the table; of those, the most urgent (two standing a few pixels apart: never
-    // just the first).
-    const copHit = (x, y) => mostUrgent((s.copsNow || []).filter((c) => c.want && (c.seated
-      ? Math.abs(x - c.x) <= 12 && y >= c.y - 84 && y <= c.y + 4
-      : Math.abs(x - Math.min(184, c.x)) <= 14 && y >= c.y - 86 - (c.lift || 0) && y <= c.y + 6)));
+    // Whom a tap at (x, y) lands on: of those who want something, the one whose bubble holds the finger, else those
+    // whose box (from his bubble down to his feet) holds it, standing on his round or seated at the table; of those, the
+    // most urgent (two standing a few pixels apart: never just the first), and one whose serve is still on its way
+    // only when it is nobody else (a second tap on him then does nothing).
+    const inBubble = (c, x, y) => c.tipY !== undefined && Math.abs(x - c.tipX) <= 10 && y >= c.tipY - 24 && y <= c.tipY;
+    const inBox = (c, x, y) => (c.seated
+      ? Math.abs(x - c.x) <= 12 && y >= Math.min(c.y - 84, c.tipY - 24) && y <= c.y + 4
+      : Math.abs(x - Math.min(184, c.x)) <= 14 && y >= Math.min(c.y - 86, c.tipY - 24) && y <= c.y + 6);
+    const copHit = (x, y) => {
+      const l = (s.copsNow || []).filter((c) => c.want), bub = l.filter((c) => inBubble(c, x, y)), box = l.filter((c) => inBox(c, x, y)), free = (h) => h.filter((c) => !pending(c));
+      return mostUrgent(free(bub)) || mostUrgent(free(box)) || mostUrgent(bub) || mostUrgent(box);
+    };
     // Káva or baklava for an official: the one tapped, or the most urgent. It answers at once: the cup (or the baklava)
     // flies to him now, and the room confirms it (or, 2 s later, it flies back: he had just taken a piece or got up).
     // With nobody there, only a soft blip and a shrug (a small child tapping away is never scolded).
     function coffee(id) {
       if (s.over || s.t < 0 || !serves()) return;
       const c = id !== undefined ? (s.copsNow || []).find((q) => q.id === id && q.want) : urgent();
-      if (!c) { if (s.t - s.nobodyAt > 0.6) { s.nobodyAt = s.t; s.shrugAt = s.t; beep(587); say(T.nobody, 2); } return; }
-      if (s.pours[c.id] && s.t - s.pours[c.id].at < 2) return;                          // one serve to him in the air at a time (a double tap)
+      if (!c && id === undefined && (s.copsNow || []).some((q) => q.want)) return;     // all who want something have theirs on its way
+      if (!c) { if (s.t - s.nobodyAt > 0.6) { s.nobodyAt = s.t; s.shrugAt = s.t; beep(587); say((s.copsNow || []).length ? T.none : T.nobody, 2); } return; }   // (they sit eating, or walk off)
+      if (pending(c)) return;                                                           // one serve to him in the air at a time (a double tap)
       beep(520, 780); if (two() && who === 'ken') s.helpAt = s.t; else s.pourAt = s.t; if (steers()) { s.pointAt = s.t; s.pointX = c.x; }
       s.cups.push({ id: c.id, at: s.t, what: c.want, by: who, mine: true }); s.pours[c.id] = { what: c.want, at: s.t };
       Net.send({ type: 'ev', e: 'coffee', id: c.id });
@@ -8113,21 +8136,28 @@
         }
       }
     }
-    // Over everything: a bubble over each official who wants something (what, and how long he still waits; blinking red
-    // while he unscrews), and on the phone that serves, a hand pointing at the most urgent one (for Kellyn always; for
-    // Kendrick once it gets close: he reaches up, unscrews or waits, or the cup at the table is half gone).
-    function drawWants() {
+    // The screws still in the piece being unscrewed (the newest), one fewer at each bang: in front of whoever stands
+    // there, so they are seen, unless one of the grown-ups stands in front of that piece (`screwsBehind`: then they are
+    // drawn with the pieces, hidden behind him as the piece is, and none pop off over his head).
+    const screwsBehind = (i = live.floors.length - 1) => {
+      if (!P || i < 1) return false;
+      const j = Math.min(i, P.length), x = part(j)[1], y = footY(j) - tall(j) / 2;
+      return y > GY - 60 && (sc.cast || []).some((id, k) => Math.abs(castX(k) - x) <= 8);
+    };
+    function drawScrews() {
       const i = live.floors.length - 1;
-      if (s.screws && P && i >= 1) {                                                              // the screws still in the piece being unscrewed, one fewer at each bang
-        const j = Math.min(i, P.length), [w, h] = PIECE[part(j)[0]], flat = w >= h, d = flat && w < 12 ? 3 : 4;   // (in front of whoever stands there, so they are always seen)
-        const x0 = part(j)[1] - 1 + (Math.floor(s.t * 20) % 2 ? 1 : -1), y0 = footY(j) - Math.floor(h / 2) - 1;
-        for (let k = 0; k < s.screws; k++) { const x = flat ? x0 + (k - 1) * d : x0, y = flat ? y0 : y0 + (k - 1) * d; rect(x, y, 2, 2, '#B8C0CC'); rect(x + 1, y + 1, 1, 1, '#5B6270'); }   // a screw head with its slot
-      }
-      for (const c of s.copsNow) {
-        if (!c.want) continue;
-        if (c.seated) wantBubble(c.x, c.y - (c.id === 2 ? 62 : 50), c.want, c.frac, false, s.t);
-        else wantBubble(c.x, c.y - 62 - (c.lift || 0), c.want, c.frac, c.sub === 'take', s.t);
-      }
+      if (!s.screws || !P || i < 1) return;
+      const j = Math.min(i, P.length), [w, h] = PIECE[part(j)[0]], flat = w >= h, d = flat && w < 12 ? 3 : 4;
+      const x0 = part(j)[1] - 1 + (Math.floor(s.t * 20) % 2 ? 1 : -1), y0 = footY(j) - Math.floor(h / 2) - 1;
+      for (let k = 0; k < s.screws; k++) { const x = flat ? x0 + (k - 1) * d : x0, y = flat ? y0 : y0 + (k - 1) * d; rect(x, y, 2, 2, '#B8C0CC'); rect(x + 1, y + 1, 1, 1, '#5B6270'); }   // a screw head with its slot
+    }
+    // Over everything: the screws (see above), a bubble over each official who wants something (what, and how long he
+    // still waits; blinking red while he unscrews; placed in copsUpdate), and on the phone that serves, a hand pointing at
+    // the most urgent one (for Kellyn always; for Kendrick once it gets close: he reaches up, unscrews or waits, or the
+    // cup at the table is half gone).
+    function drawWants() {
+      if (!screwsBehind()) drawScrews();
+      for (const c of s.bubbles || []) wantBubble(c.tipX, c.tipY, c.want, c.frac, !c.seated && c.sub === 'take', s.t);   // (the most urgent last, on top)
       const u = !s.over && serves() ? urgent() : null;
       if (!u) return;
       const kel = (two() && who === 'kel') || (!two() && modeOf() === 'kel');
@@ -8176,7 +8206,10 @@
       down(x, y) {
         if (s.over || y < 22) return;
         const hit = serves() && copHit(x, y); if (hit) return coffee(hit.id);        // at the pergola: a tap on an official gives him káva or baklava
-        if (CREW && !two() && x >= 172 && urgent()) return coffee(urgent().id);      // alone, right of where the crane can go: the most urgent one (one on the steps)
+        if (CREW && !two() && x >= 172) {                                            // alone, right of where the crane can go: the most urgent one standing there (on the steps)
+          const near = (s.copsNow || []).filter((c) => c.want && !c.seated && c.x >= 160), r = mostUrgent(near.filter((c) => !pending(c))) || mostUrgent(near);
+          if (r) return coffee(r.id);
+        }
         if (serves() && !steers()) return coffee();                                  // Kellyn there: a tap anywhere serves the most urgent one
         if (drops() && !steers()) return hookIt();                                   // Kellyn: a tap anywhere works the hook
         if (steers()) { s.target = x; s.pointAt = s.t; s.pointX = x; }               // Kendrick: the crane heads for the finger (he points at it)
@@ -8226,9 +8259,11 @@
           if (s.saidIn && s.saidIn !== state && s.t - s.saidAt > 1.2) s.saidUntil = 0;     // sorted out: gone, but not before it can be read
           let tip = '';
           if (CREW) {
-            // the káva key: green while someone wants something, with the picture of what the most urgent one wants;
-            // with two, Kendrick's opens once Kellyn has served nobody for a while (he is told so once)
-            const u = urgent(), on = serves(), pic = u && u.want === 'baklava' ? 'baklava' : 'kava';
+            // the káva key: green while someone wants something who has no serve on its way, with the picture of what the
+            // most urgent one wants; with two, Kendrick's opens the moment Kellyn has served nobody for a while and somebody
+            // wants something (he is told so once), and stays open till she serves again; never once all have gone home
+            if (two() && who === 'ken') s.helpOpen = fallback() && !(live.cops || []).every((c) => c.ph === 'done') && (s.helpOpen || helping());
+            const u = urgent(), on = two() && who === 'ken' ? !!s.helpOpen : serves(), pic = u && u.want === 'baklava' ? 'baklava' : 'kava';
             if (on !== s.keyOn) { s.keyOn = on; keys.show('coffee', on); if (on && two() && who === 'ken' && !s.helpSaid) { s.helpSaid = true; say(T.help(), 3.5); } }
             keys.mark('coffee', on && !!u);
             if (pic !== s.keyPic) { s.keyPic = pic; keys.pic('coffee', picCanvas(pic === 'baklava' ? BAKL : KAVA)); }
@@ -8285,6 +8320,7 @@
           if (K.has('storeys', pose(i, n))) K.figure('storeys', x, sy(GY - i * SH) + dip + settle, pose(i, n), 0, false);
           else { rect(x - SW / 2, sy(GY - (i + 1) * SH), SW, SH, INK); rect(x - SW / 2 + 1, sy(GY - (i + 1) * SH) + 1, SW - 2, SH - 2, '#E6CFA0'); }
         });
+        if (CREW && screwsBehind()) drawScrews();                                  // (behind Fadi, with its piece)
         // a white flash round a storey that landed perfectly
         if (f && f.ok && f.perfect && f.landed && s.t - f.landAt < 0.18) {
           const w = wide(f.i), h = tall(f.i), x = Math.round(spot(f.i, f.x)) - Math.floor(w / 2), y = sy(footY(f.i) - h);

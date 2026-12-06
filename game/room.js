@@ -749,9 +749,12 @@
       return false;
     }
     // An official at the end of his round, about to take the newest piece: the hook waits for him (no pick-up till he has it).
+    // Not while the gap since the last piece taken still holds him back: a pick goes first then, and he waits for its
+    // piece to land (see copsTick), so the hook never waits longer than a take that can happen now.
     function copWaits(sc, sn) {
-      const t = (now() - sn.startAt) / 1000;
-      return sn.cops.some((c) => c.ph === 'go' && t >= course.cop(sc.tower.officers, c, t, sn.mode).due);
+      const cfg = sc.tower.officers, t = (now() - sn.startAt) / 1000;
+      if (sn.took && t < sn.took.t + (course.copVal(cfg.gap, sn.mode) || 0.9)) return false;
+      return sn.cops.some((c) => c.ph === 'go' && t >= course.cop(cfg, c, t, sn.mode).due);
     }
     // Pergola: the officials come and go by the clock. Official i sets off up the steps `at[i]` seconds into the game.
     // With nothing built yet he waits by the terrace with his clipboard (`hold`) till a piece lands, and then reaches
