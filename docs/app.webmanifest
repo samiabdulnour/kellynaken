@@ -15,17 +15,17 @@
   "theme_color": "#2B1F1A",
   "icons": [
     {
-      "src": "assets/icons/icon-192.png?v=0997710545",
+      "src": "assets/icons/icon-192.png?v=3a0a84fdca",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "assets/icons/icon-512.png?v=0997710545",
+      "src": "assets/icons/icon-512.png?v=3a0a84fdca",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "assets/icons/icon-512-maskable.png?v=0997710545",
+      "src": "assets/icons/icon-512-maskable.png?v=3a0a84fdca",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

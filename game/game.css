@@ -351,12 +351,18 @@ button{font:inherit;color:inherit}
 .gate [data-find] canvas{display:inline-block;vertical-align:middle;margin:-.25em .45em -.15em 0;image-rendering:pixelated;image-rendering:crisp-edges}
 /* The card after a level won without its thing: a quiet word that it can be fetched. */
 .card p.left{font-size:.85em;color:var(--ink-soft)}
-/* The kitchen: the recipe card (the dish, and what goes in), and its tips along the bottom, by the table at the front
+/* The kitchen: the recipe card (the dish, what goes in, what else the steps use, the steps, each underlined in its owner's
+   colour with two), the Pomoz! over the other one's close-up (taps go through to it), and its tips along the bottom, by the table at the front
    (learning: the grown-up's face and words on the left, clear of Ven!) or between Pustit and Pracuj (serving). */
 .card .kdish{line-height:0}
 .card .kdish canvas,.card .kfoods canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 .card .kfoods{display:flex;gap:.9em;justify-content:center;flex-wrap:wrap}
 .card .kfoods span{display:grid;justify-items:center;gap:.2em;font-size:.85em}
+.card .kalso,.card .ksteps{display:flex;gap:.5em;justify-content:center;flex-wrap:wrap;margin:.3em 0 0}
+.card .kalso canvas,.card .ksteps canvas{image-rendering:pixelated;image-rendering:crisp-edges}
+.card .ksteps canvas{padding-bottom:.15em}
+.card .ksteps .kpair{display:flex;gap:.15em}
+#ui > .pomoz.kpomoz{pointer-events:none}
 .tip.up.klearn{inset:auto auto .6em .6em;margin:0;max-width:64%;text-align:left}
 .tip.up.kserve{inset:auto 0 .6em;max-width:calc(100% - 15em)}
 .roomy .tip.up.kserve{max-width:calc(100% - 1.5em)}

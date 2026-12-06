@@ -5952,7 +5952,7 @@
     rizeksalat: { m: [['#D99A3A', 8, 3, -4], ['#F0E2A0', 7, 4, 4]], dots: [['#E0862E', 1]] },
   };
   // A chlebíček (a dish with `lay`): an oval slice of veka seen from above at an angle, about 18 x 8 with its middle at
-  // (x, y), and on it the first n of its toppings (`dips`), each lying where it always lies, later ones on top. `lift`
+  // (x, y), and on it the first n of its layers (`top`, or `dips`), each lying where it always lies, later ones on top. `lift`
   // raises the last one (it is just being laid on). Toppings it does not know are left out.
   function kSlice(foods, n, x, y, k = 1, put = rect, lift = 0) {
     let off = 0;
@@ -5973,6 +5973,8 @@
       else if (f === 'eidam') { if (foods.includes('sunka')) piece(-1, -6, 7, 4, '#F2B62A', '#FFDF6A'); else piece(-7, -5, 11, 5, '#F2B62A', '#FFDF6A'); }   // a slice of cheese, a big one with no ham beside it
       else if (f === 'vejce') { piece(2, -5, 5, 4, '#FFFFFF'); r(4, -4, 1, 2, '#FFC52E'); }                                             // a round of egg
       else if (f === 'okurka') for (const dx of [-8, 3]) { piece(dx, -2, 5, 3, '#4E9A3A'); r(dx + 2, -1, 1, 1, '#A8D46A'); }           // two bits of gherkin
+      else if (f === 'sterilka') for (const dx of [-8, 3]) { piece(dx, -2, 5, 3, '#556B22'); r(dx + 2, -1, 1, 1, '#8FA14A'); }         // a kyselá okurka from the jar, darker
+      else if (f === 'majoneza') for (const [dx, dy] of [[-5, -4], [0, -5], [4, -4]]) { r(dx, dy, 2, 2, '#FFF6D8'); r(dx, dy + 2, 2, 1, INK); }   // three kopečky of majonéza
       else if (f === 'rajce') { piece(1, -6, 5, 4, '#E0412F'); r(3, -5, 1, 1, '#F6D0A0'); }                                            // a round of tomato, on the cheese's corner
       else if (f === 'pazitka') for (const [dx, dy] of [[-5, -2], [-2, -3], [1, -2], [4, -1], [-3, 0], [2, 0]]) r(dx, dy, 1, 1, '#2E8B4E');   // chives sprinkled
     });
@@ -5981,7 +5983,7 @@
     const L = KDISH[id] || { m: [[(BOOK.parts[id] || {}).look || '#E6B873', 11, 3, 0]] }, D = BOOK.dishes[id];
     const r = (dx, dy, w, h, c) => put(Math.round(x + dx * k), Math.round(y + dy * k), w * k, h * k, c);
     r(-7, -1, 14, 6, INK); r(-9, 0, 18, 4, INK); r(-7, 0, 14, 4, '#FFF8E7'); r(-8, 1, 16, 2, '#FFF8E7'); r(-6, 3, 12, 1, '#D9CDB4');   // the plate
-    if (D && D.learn && D.learn.lay) return kSlice(D.learn.dips, D.learn.dips.length, x, y - 2 * k, k, put);   // a chlebíček, all its toppings on
+    if (D && D.learn && D.learn.lay) { const all = D.learn.top || D.learn.dips; return kSlice(all, all.length, x, y - 2 * k, k, put); }   // a chlebíček, all its layers on
     L.m.forEach(([c, w, h, dx], n) => {
       const x0 = Math.round(dx - w / 2), top = 1 - h;
       r(x0 + 1, top - 1, w - 2, 1, INK); r(x0, top, w, h, INK); r(x0 + 1, top, w - 2, h, c);
@@ -5999,10 +6001,10 @@
     c.style.width = `${(w / h) * em}em`; c.style.height = `${em}em`; c.style.imageRendering = 'pixelated';
     return c;
   }
-  // A tiny picture of a station, about 8 x 6, for the orders.
-  function kTool(k, x, y) {
+  // A tiny picture of a station or a kind of step, about 8 x 6, for the orders, the recipe card and its strip.
+  function kTool(k, x, y, put = rect) {
     x = Math.round(x) - 4; y = Math.round(y) - 3;
-    const r = (a, b, w, h, c) => rect(x + a, y + b, w, h, c);
+    const r = (a, b, w, h, c) => put(x + a, y + b, w, h, c);
     if (k === 'pound') { r(1, 2, 6, 4, INK); r(2, 3, 4, 2, '#A8A4A0'); r(5, 0, 2, 3, '#6B4423'); }
     else if (k === 'board') { r(0, 3, 8, 3, INK); r(1, 4, 6, 1, '#C98A4A'); r(2, 0, 1, 3, '#B8BEC6'); r(3, 2, 3, 1, '#B8BEC6'); }
     else if (k === 'bowl') { r(0, 2, 8, 4, INK); r(1, 3, 6, 2, '#3E7BD6'); r(1, 2, 6, 1, '#7CC6F2'); r(5, 0, 1, 3, '#C98A4A'); }
@@ -6011,6 +6013,46 @@
     else if (k === 'pot') { r(0, 1, 8, 5, INK); r(1, 2, 6, 3, '#55545C'); r(3, 0, 2, 1, INK); }
     else if (k === 'pan') { r(0, 3, 6, 3, INK); r(1, 4, 4, 1, '#55545C'); r(6, 3, 2, 1, INK); }
     else if (k === 'oven') { r(0, 0, 8, 6, INK); r(1, 1, 6, 4, '#B8BEC6'); r(2, 2, 4, 2, '#E0862E'); }
+    else if (k === 'tear') { r(0, 1, 5, 5, INK); r(1, 2, 3, 3, '#E6B873'); r(4, 3, 1, 1, '#E6B873'); r(6, 2, 2, 3, INK); r(6, 3, 1, 1, '#E6B873'); }   // a placka, a piece torn off
+    else if (k === 'squeeze') { r(2, 2, 4, 1, INK); r(0, 3, 8, 3, INK); r(1, 3, 6, 2, '#FFD43A'); r(2, 4, 4, 1, '#FFF1A8'); r(3, 0, 1, 1, '#FFE58A'); r(5, 1, 1, 1, '#FFE58A'); }   // a lemon half, drops
+    else if (k === 'peel') { r(2, 0, 4, 6, INK); r(1, 1, 6, 4, INK); r(2, 1, 4, 4, '#F2E2C4'); r(3, 2, 1, 1, INK); r(4, 3, 1, 1, INK); }   // an egg with a crack
+    else if (k === 'knead') { r(0, 2, 8, 4, INK); r(1, 3, 6, 2, '#F2DDB0'); r(3, 0, 2, 3, '#E8B58A'); }   // a dough ball, a palm on it
+    else if (k === 'slice') { r(0, 4, 8, 2, INK); r(1, 4, 6, 1, '#F2B62A'); r(3, 0, 2, 4, INK); r(3, 1, 1, 3, '#B8BEC6'); }   // a knife going down through a slice
+    else if (k === 'spread') { r(0, 3, 8, 3, INK); r(1, 4, 6, 1, '#F6E3B4'); r(1, 3, 4, 1, '#F0E2A0'); r(4, 1, 4, 1, INK); r(5, 0, 3, 1, '#B8BEC6'); }   // a knife spreading on a slice
+    else if (k === 'sprinkle') { r(2, 0, 4, 4, INK); r(3, 1, 2, 2, '#8A5A2B'); r(1, 5, 1, 1, '#8A5A2B'); r(4, 5, 1, 1, '#8A5A2B'); r(6, 5, 1, 1, '#8A5A2B'); }   // a jar, sprinkled below
+    else if (k === 'move') { r(0, 5, 8, 1, INK); r(1, 4, 6, 1, '#D9D2C4'); r(3, 0, 2, 2, '#3E7BD6'); r(2, 2, 4, 1, '#3E7BD6'); r(3, 3, 2, 1, '#3E7BD6'); }   // onto the tray
+    else if (k === 'pour') { r(0, 1, 4, 3, INK); r(1, 2, 2, 1, '#6B7A2E'); r(4, 2, 2, 1, INK); r(6, 3, 1, 3, '#E6C200'); }   // a bottle, tilted, pouring
+    else if (k === 'fry') { r(0, 1, 6, 5, INK); r(1, 2, 4, 3, '#55545C'); r(1, 2, 1, 1, '#D99A3A'); r(3, 3, 1, 1, '#D99A3A'); r(6, 3, 2, 1, INK); }   // a pan from above, two pieces in it
+    else if (k === 'rest') { r(1, 0, 6, 6, INK); r(2, 1, 4, 4, '#FFF8E7'); r(4, 1, 1, 2, INK); r(4, 3, 2, 1, INK); }   // a little clock
+  }
+  // A spice jar, about 8 x 10 with its middle at (x, y), in the colour of what is in it, a heap of it on the lid: no label.
+  const KJAR = ['...##...', '..#oo#..', '.######.', '.#pppp#.', '########', '#+oooo-#', '#+oooo-#', '#+oooo-#', '#oooo--#', '.######.'];
+  const kJar = (food, x, y, k = 1, put = rect) => kPix(KJAR, x, y, (BOOK.food[food] || { look: ['#C99A5B'] }).look[0], k, put);
+  // The close-up (learning): what is drawn in a panel is drawn round (0, 0), k game pixels a unit; rect rounds before the
+  // transform, so the pixels stay whole.
+  function zoomed(cx, cy, k, draw) { ctx.save(); ctx.translate(Math.round(cx), Math.round(cy)); ctx.scale(k, k); draw(); ctx.restore(); }
+  // A hero's face (smiling), px across, its top left at (x, y): their own sheet's; until it has come, a little face.
+  const kHeads = {};
+  function kHead(w, x, y, px) {
+    const c = K.sprites[w] && K.sprites[w].faces, img = c && (kHeads[w] || (kHeads[w] = Object.assign(new Image(), { src: K.asset(`assets/sprites/${c.file}`) })));
+    if (!img || !img.complete || !img.naturalWidth) { rect(x, y, px, px, INK); rect(x + 1, y + 1, px - 2, px - 2, '#F2C9A0'); rect(x + 2, y + 2, 1, 1, INK); rect(x + px - 3, y + 2, 1, 1, INK); return; }
+    ctx.drawImage(img, 3 * c.w, 0, c.w, c.h, x, y, px, Math.round((px * c.h) / c.w));
+  }
+  // A close-up panel in the wall above the counter: an ink frame round a cream worktop, a band along its top in the colour
+  // of whose step it is with their face on its end (a step for both: half blue, half pink, both faces; whatever is drawn
+  // along the top keeps 14 px clear of either end), a tail down to that child
+  // (half panels: `tail` is their x), and while it waits for this phone's finger a yellow frame blinking.
+  const KCOL = { ken: '#3E7BD6', kel: '#F0448F' };
+  function kPanel(P, owner, tail, pulse) {
+    const { x, y, w, h } = P, top = '#F3E9D6';
+    rect(x, y, w, h, INK); rect(x + 1, y + 1, w - 2, h - 2, top);
+    const badge = (who, bx) => { rect(bx, y, 11, 11, INK); rect(bx + 1, y + 1, 9, 9, KCOL[who]); kHead(who, bx + 1, y + 1, 9); };   // their face, on the band's end
+    if (owner === 'both') { const hw = Math.floor((w - 2) / 2); rect(x + 1, y + 1, hw, 7, KCOL.ken); rect(x + 1 + hw, y + 1, w - 2 - hw, 7, KCOL.kel); }
+    else rect(x + 1, y + 1, w - 2, 7, KCOL[owner]);
+    rect(x + 1, y + 8, w - 2, 1, INK);
+    if (owner === 'both') { badge('ken', x + 2); badge('kel', x + w - 13); } else badge(owner, x + 2);
+    if (tail !== undefined) for (let i = 0; i < 4; i++) { rect(tail - 3 + i, y + h - 1 + i, 7 - 2 * i, 1, INK); if (i < 3) rect(tail - 2 + i, y + h - 1 + i, 5 - 2 * i, 1, top); }
+    if (pulse) { const c = '#FFD43A'; rect(x - 1, y - 1, w + 2, 2, c); rect(x - 1, y + h - 1, w + 2, 2, c); rect(x - 1, y + 1, 2, h - 2, c); rect(x + w - 1, y + 1, 2, h - 2, c); }
   }
   // What something being cooked looks like (serve): the food from the crate, then by what was done to it last (chopped,
   // pounded or stirred in a bowl, rolled out flat, crumbed, boiled), ready on its plate, or burnt.
@@ -6092,67 +6134,245 @@
   function Kitchen(sc, place, sn) { return sc.kitchen.mode === 'serve' ? KitchenServe(sc, place, sn) : KitchenLearn(sc, place, sn); }
 
   // Learning (mode 'learn'), one dish of the recipes after another, never lost. Its card first (the dish, what goes in,
-  // one true thing about it; Dál, with two from both); then the shelf: tap what goes in (with two each sees only their
-  // half, the other half under a cloth, so they tell each other); then the work, done with the finger on the tool in
-  // the middle of the counter: tapping on the board (chopping) and in the mortar (pounding), circling in the bowl
-  // (stirring), back and forth on the pastry board (rolling), tapping the bowls in order (crumbing); and into the
-  // pot, pan or oven: out with a tap (or Ven!) while the bar is green. Each dish made goes onto the table at the front.
-  // The grown-up of the place stands behind the counter with the recipes and says what to do.
+  // what else the steps use, the steps; Dál, with two from both); then the shelf: tap what goes in (with two each sees
+  // only their half, the other half under a cloth, so they tell each other); then the work, step by step as the recipe
+  // goes (Room.kitchen.steps), seen close up: each step in a panel in the empty wall above the counter, its tool twice as
+  // big. With two a step is for both (one wide panel, the shared tool: take turns, ty, já) or one child's own, and in a
+  // pair each has their own at the same time, Kendrick's panel on the left and Kellyn's on the right on both phones;
+  // whoever is done may help in the other's (a "Pomoz!" over it) once the room lets them (Room.kitchen.may). Chopping
+  // (taps on the board), pounding (in the mortar), stirring (circles in the bowl), rolling (strokes on the pastry
+  // board); into the pot, pan or oven: out with a tap (or Ven!) while the bar is green. A chlebíček's toppings and the
+  // crumbing bowls stay at the counter, tapped in order. Each dish made goes onto the table at the front. The grown-up
+  // of the place stands behind the counter with the recipes and says what to do; the recipe on the wall shows the steps.
   function KitchenLearn(sc, place, sn) {
     const cfg = sc.kitchen, who = me(), teacher = (sc.cast || [])[0];
-    const TOP = 198, SHELF = 66, TX = 84, TY = TOP, FEET = 226;          // the counter's top edge, the shelf's, the tool in the middle, where they stand behind the counter
-    // The room keeps a dish's work as phases of steps (`m`, and how the last came out, `res`); this screen still shows
-    // one step at a time: the step being worked as stage 'step' or 'cook', with its count, dips and cook bar, and how
-    // the cooking came out (`cooked`).
-    const flat = (n) => {
-      const st = n.stage === 'work' && n.m && n.m[0], r = n.res, bar = r && (r.how === 'ok' || r.how === 'late') && r.i === undefined;
-      return { ...n, stage: st ? (st.rule === 'bar' ? 'cook' : 'step') : n.stage, n: st ? st.n : 0, need: st ? st.need : 0, dips: st ? st.dips : 0, cookAt: st ? st.cookAt : 0,
-        cooked: bar ? { ok: r.how === 'ok', late: !!r.auto, who: r.auto ? undefined : r.who, n: r.n } : null };
-    };
-    let live = flat(sn);
-    const dish = () => BOOK.dishes[cfg.dishes[live.dish]], learn = () => dish().learn, kind = () => learn().do[live.step];
-    const s = { t: 0, over: false, card: null, cardDish: -1, tipTill: 0, fly: [], bits: [], taps: [], press: { ken: -9, kel: -9 }, joy: -9, said: '', angle: 0, lastA: null, roll: null, soft: 0, softTaps: 0,
-      seenNo: sn.no ? sn.no.n : 0, seenGot: sn.got ? sn.got.n : 0, seenCooked: live.cooked ? live.cooked.n : 0, by: { ...sn.by }, combo: sn.combo, key: '', idleAt: 0, shake: { food: null, at: -9 }, dipAt: -9, outAt: -9, early: -9, turnsTaught: false, spoon: 0, pin: 0, okSent: 0, myDip: null, laidAt: [] };
+    const TOP = 198, SHELF = 66, TX = 84, TY = TOP, FEET = 226;          // the counter's top edge, the shelf's, the middle of the counter, where they stand behind it
+    // the close-up panels: one wide (a step for both, a lone step of one, every step alone), or Kendrick's half on the
+    // left and Kellyn's on the right (a pair); the tool's middle at CY, drawn ZOOM times as big
+    const PANEL = { wide: { x: 20, y: 96, w: 152, h: 64 }, ken: { x: 4, y: 96, w: 88, h: 64 }, kel: { x: 100, y: 96, w: 88, h: 64 } }, COL = KCOL, ZOOM = 2, CY = 130;
+    let live = sn;
+    const dish = () => BOOK.dishes[cfg.dishes[live.dish]], learn = () => dish().learn;
+    // The dish's work as the room has it (the same on both phones): its phases, the one being worked, its steps' state.
+    let memo = null;
+    const phases = () => { const key = `${live.dish}:${!!live.two}`; if (!memo || memo.key !== key) memo = { key, ph: K8.steps(learn(), !!live.two, cfg) }; return memo.ph; };
+    const working = () => live.stage === 'work' && !!(live.m && live.m.length);
+    const cur = () => (working() ? phases()[live.step] || [] : []);
+    const stOf = (p) => (working() && live.m[p]) || null;
+    const stepKey = () => `${live.dish}:${live.stage}:${live.step}`;
+    const counter = () => cur().some((d) => d.rule === 'order');          // crumbing, a chlebíček's toppings: at the counter, as always (no panel)
+    const panelAt = (step, p) => { const ph = phases()[step] || []; return ph.length === 2 && ph[p] ? PANEL[ph[p].by] : PANEL.wide; };
+    const panelOf = (p) => panelAt(live.step, p);
+    const centre = (p) => { const P = panelOf(p); return { x: P.x + P.w / 2, y: CY }; };
+    const local = (x, y, p) => { const c = centre(p); return { x: (x - c.x) / ZOOM, y: (y - c.y) / ZOOM }; };
+    const mine = (p) => { const q = stOf(p); return !!q && !q.done && K8.may(live, who, p, clock(live), st() && st().online); };
+    const own = (d) => !live.two || d.by === 'both' || d.by === who;
+    const ownerOf = (d) => (live.two ? d.by : who);                     // whose colour and face the panel shows (alone: the player's)
+    const band = (d, p) => (live.two && d.by !== 'both' && !mine(p) ? d.by : who);   // whose green part a bar shows: the one who may take it out
+    // My step: alone the one there is; with two my own open one (or one for both), else one of the other's I may help.
+    const myP = () => { const ph = cur(); let i = ph.findIndex((d, p) => own(d) && mine(p)); if (i < 0) i = ph.findIndex((d, p) => mine(p)); return i; };
+    const s = { t: 0, over: false, card: null, cardDish: -1, cards: 0, tipTill: 0, fly: [], bits: [], taps: [], press: { ken: -9, kel: -9 }, joy: -9, said: '', angle: 0, lastA: null, roll: null, soft: 0, softTaps: 0,
+      seenNo: sn.no ? sn.no.n : 0, seenGot: sn.got ? sn.got.n : 0, seenRes: sn.res ? sn.res.n : 0, by: { ...sn.by }, combo: sn.combo, key: '', idleAt: 0, shake: { food: null, at: -9 }, dipAt: -9, outAt: -9, early: -9,
+      turnsTaught: false, pairTaught: false, helpSaid: '', spoon: 0, pin: 0, okSent: 0, myDip: null, laidAt: [], drag: null, shown: {}, again: [], tickAt: {}, pourQ: {} };
     const view = stage(`<span class="dots">${cfg.dishes.map(() => '<i></i>').join('')}</span><span class="count"></span>`, '');
     view.tip.classList.add('up', 'klearn');
-    const say = (text, secs) => { if (s.said === text && !secs) return; s.said = text; view.tip.innerHTML = (teacher && K.sprites[teacher] ? face(teacher, 3, 1.5) : '') + esc(text); s.tipTill = secs ? s.t + secs : 0; };
+    // what the grown-up says (or, `by`, whose face says it); a line said for `secs` stays its while
+    const say = (text, secs, by) => { if (s.said === text && !secs) return; s.said = text; const f = by || teacher; view.tip.innerHTML = (f && K.sprites[f] ? face(f, 3, 1.5) : '') + esc(text); s.tipTill = secs ? s.t + secs : 0; };
     const keys = pad([{ id: 'out', label: 'Ven!', big: true, hidden: true, press: () => takeOut() }]);
+    const help = add('<p class="pomoz kpomoz" hidden>Pomoz!</p>');                         // over the other one's panel, when I may help there
     const spot = (w) => (w === 'kel' && live.two ? 136 : 32);                          // where each stands behind the counter (Kendrick on the left)
     const shelf = () => K8.shelf(live.seed, live.dish, learn(), live.two).map((q, i) => ({ ...q, i, x: 24 + i * 28, y: SHELF - 9, mine: !q.who || q.who === who || !mateHere() || !!live.open }));   // open: the other one went quiet, the whole shelf is for both
     const dips = () => (learn().dips || ['mouka']).map((f, i, all) => ({ food: f, x: Math.round(TX - (all.length - 1) * 15 + i * 30), y: learn().lay ? TY - 44 : TY - 8 }));   // a chlebíček's saucers stand higher, above the two of them
-    const dipsDone = () => { const n = live.dips || 0, m = s.myDip; return m && m.step === live.step && m.dish === live.dish && m.n > n && Date.now() - m.at < 800 ? m.n : n; };   // the room's count, or my dip still on its way
+    const dipP = () => cur().findIndex((d) => d.rule === 'order');
+    const dipsIn = (n) => { const q = n.stage === 'work' && n.m && n.m.find((x) => x.rule === 'order'); return q ? q.dips : 0; };
+    const dipsDone = () => { const n = dipsIn(live), m = s.myDip; return m && m.step === live.step && m.dish === live.dish && m.n > n && Date.now() - m.at < 800 ? m.n : n; };   // the room's count, or my dip still on its way
     const nextDip = () => dipsDone() % dips().length;
     const paint = () => {
       view.hud.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < live.made.length));
       const txt = live.phase === 'won' ? '' : dish().name; const c = view.hud.querySelector('.count'); if (c.textContent !== txt) c.textContent = txt;
     };
     paint();
-    // ---- what the grown-up says, for each part of each dish ----
-    const STEP = { board: 'Krájej! Klepej rychle na prkénko.', pound: 'Tluč v hmoždíři! Klepej, ťuk, ťuk.', bowl: 'Míchej! Kruž prstem po míse dokola.', roll: 'Válej! Táhni prstem sem a tam.' };
-    const COOKS = { pot: 'Do hrnce!', pan: 'Na pánev!', oven: 'Do trouby!' };
+    const foodCol = (f) => (BOOK.food[f] || { look: ['#C99A5B'] }).look[0];
+    const cookOf = (k) => (learn().cook && learn().cook[k]) || null;                   // a dish written the old way: what goes into its pot, pan or oven
+    const foodOf = (d) => cookOf(d.k) || [].concat(d.of)[0];                            // what a step works on (its first, if a list)
+    const dishCol = () => (learn().lay ? foodCol(learn().dips[0]) : (KDISH[cfg.dishes[live.dish]] || { m: [['#E6B873']] }).m[0][0]);   // a chlebíček: its first topping
+    const frac = (q) => (q && q.need ? clamp(q.n / q.need, 0, 1) : 0);
+    const lastPress = () => Math.max(s.press.ken, s.press.kel);
+    // ---- doing it: every move names the dish, the phase and the step (p) ----
+    const ev = (e, p, more) => Net.send({ type: 'ev', e, d: live.dish, s: live.step, p, ...more });
+    const touched = () => { s.press[who] = s.t; s.idleAt = s.t; };
+    const work = (p, more) => { ev('work', p, { n: 1, ...more }); touched(); };
+    // a timed move lost on the way is sent once more after 1.6 s, while it still makes sense (and the room said no to nothing since)
+    const again = (still, e, p, more) => s.again.push({ at: s.t + 1.6, key: stepKey(), no: live.no ? live.no.n : 0, still, e, p, more });
+    const sendOut = (p, more) => { ev('out', p, more); again(() => { const q = stOf(p), pc = q && more.i !== undefined && q.pcs && q.pcs[more.i]; return q && !q.done && (more.i === undefined || (pc && !pc.out && pc.side === more.side)); }, 'out', p, more); };
+    const sendPour = (p, ms) => { const q = stOf(p), key = `${stepKey()}:${p}`, n = Math.max(s.pourQ[key] || 0, (q && q.q && q.q[who]) || 0) + 1; s.pourQ[key] = n; ev('pour', p, { ms, q: n }); again(() => { const x = stOf(p); return x && !x.done && ((x.q && x.q[who]) || 0) < n; }, 'pour', p, { ms, q: n }); };
+    const sendJar = (p, food) => { ev('jar', p, { food }); again(() => { const x = stOf(p); return x && !x.done && x.jar === false; }, 'jar', p, { food }); };
+    const sendPip = (p) => { ev('pip', p); again(() => { const x = stOf(p); return x && !x.done && x.pip === 1; }, 'pip', p); };
+    // Ven! (or a tap on the pot): my bar step, or the piece of my frying that is furthest along within my band
+    const readyPiece = (p) => {
+      const q = stOf(p), at = clock(live); if (!q || !q.pcs) return -1;
+      let best = -1, bf = -1; q.pcs.forEach((pc, i) => { const f = (at - pc.from) / K8.PIECE.len; if (!pc.out && f >= K8.PIECE[who] && f > bf) { bf = f; best = i; } });
+      return best;
+    };
+    const outP = () => { const ph = cur(), m = myP(); return [m, ...ph.map((d, p) => p)].find((p) => p >= 0 && ph[p] && (ph[p].rule === 'bar' || ph[p].rule === 'pieces') && mine(p)) ?? -1; };
+    function takeOut(p = outP()) {
+      if (s.over || live.paused || p < 0 || !mine(p)) return;
+      const q = stOf(p), at = clock(live);
+      if (q.rule === 'bar') { if (at < q.cookAt) return; s.outAt = s.t; touched(); beep(660); sendOut(p, { at }); return; }
+      const i = readyPiece(p); if (i < 0) { beep(180); s.early = s.t; return say('Ještě ne! Počkej, až zezlátne.', 2.4); }
+      touched(); beep(q.turn && q.pcs[i].side === 0 ? 880 : 784, q.turn && q.pcs[i].side === 0 ? 1175 : 988); sendOut(p, { i, side: q.pcs[i].side, at });
+    }
+    const burst = (x, y, cols, n = 8) => { for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; s.bits.push({ x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 24 - 10, g: 60, life: 0.5, w: 2, col: cols[k % cols.length], at: s.t }); } };
+    const crumbs = (x, y, col, n) => { for (let k = 0; k < n; k++) s.bits.push({ x: x + (Math.random() - 0.5) * 16, y, vx: (Math.random() - 0.5) * 30, vy: -14 - Math.random() * 14, g: 120, life: 0.5, w: 1 + (k % 2), col, at: s.t }); };
+    const smoke = (x, y) => { for (let k = 0; k < 8; k++) s.bits.push({ x: x + (Math.random() - 0.5) * 20, y, vx: (Math.random() - 0.5) * 10, vy: -16 - Math.random() * 10, g: 0, life: 1.1, w: 3, col: '#5B524E', at: s.t }); };
+    // a tap where the gesture is wanted: a little goes, slowly (and the grown-up shows how it is done)
+    const soft = (p, much, line) => { s.soft += much; s.softTaps++; touched(); beep(440); if (s.soft >= 1) { s.soft -= 1; work(p); } if (s.softTaps === 4) say(line, 3); };
+    const finger = (x, y) => bits(HAND, Math.round(x) - 3, Math.round(y), '#FFF8E7');   // the pointing finger, its tip at (x, y)
+    // ---- the kinds of step: what each says, draws (round (0, 0), in the close-up's units), does with the finger
+    // (local units), shows as the finger's hint and tells the bots (peek). A kind not drawn yet is a big icon, tapped. ----
+    const COOKTIP = { pot: 'Do hrnce!', pan: 'Na pánev!', oven: 'Do trouby!' };
+    const hob = (inside) => { rect(-13, 9, 26, 3, INK); rect(-12, 10, 24, 2, '#3B3A42'); if (inside) for (let i = 0; i < 6; i++) rect(-10 + i * 4, 8 - (Math.floor(s.t * 10 + i) % 2), 2, 1, i % 2 ? '#7CC6F2' : '#E0862E'); };
+    const steam = (x, y) => { for (let i = 0; i < 3; i++) { const v = (s.t * 0.8 + i / 3) % 1; rect(x - 4 + i * 4 + Math.round(Math.sin(s.t * 3 + i)), Math.round(y - v * 8), 1, 1, `rgba(255,248,231,${(0.8 * (1 - v)).toFixed(2)})`); } };
+    const CHUNK = ['.###.', '#+oo#', '#oo-#', '.###.'];                                 // a bit of something in the pan, when it has no piece of its own
+    const BAR = {                                                                       // the pot, pan or oven, its bar under the band (see draw)
+      tip: (d) => d.tip || `${COOKTIP[d.k]} Vytáhni to, až bude ručička v zeleném.`,
+      down: (lx, ly, p) => takeOut(p),
+      arrow: (d) => (d.k === 'oven' ? { x: 26, y: 120 } : { x: -6, y: d.k === 'pot' ? 115 : 120 }),   // where the green arrow bounces (game px from the middle, and y)
+    };
+    const KIND = {
+      board: {
+        tip: (d) => d.tip || 'Krájej! Klepej rychle na prkénko.',
+        down(lx, ly, p, d) { work(p); beep(1175); const c = centre(p); crumbs(c.x, c.y + 6, foodCol([].concat(d.of)[0]), 3); },
+        draw(d, q) {                                                                    // the board: a whole thing at first, finer and finer (a list: one after the other)
+          const f = frac(q), foods = [].concat(d.of), n = foods.length, j = Math.min(n - 1, Math.floor(f * n)), u = clamp(f * n - j, 0, 1);
+          rect(-19, 4, 38, 7, INK); rect(-18, 5, 36, 5, '#C98A4A'); rect(-18, 5, 36, 1, '#E0A868'); rect(14, 6, 2, 2, INK);
+          foods.forEach((food, i) => { const g = i < j ? 1 : i === j ? u : 0, col = foodCol(food), m = Math.round(g * 22); for (let k = 0; k < m; k++) rect(-16 + ((k * 13 + i * 7) % 28), 1 + ((k * 7 + i) % 3), g > 0.6 ? 1 : 2, 1 + (g <= 0.6 ? 1 : 0), k % 3 ? col : kTint(col, -0.3)); });
+          if (u < 0.3) kFood(foods[j], -4, -2, 1);
+          const ky = -7 + (s.t - lastPress() < 0.08 ? 4 : 0);                            // the knife, down at each tap
+          rect(9, ky - 5, 4, 14, INK); rect(10, ky, 2, 8, '#B8BEC6'); rect(10, ky, 1, 8, '#FFF8E7'); rect(10, ky - 4, 2, 4, '#6B4423');
+        },
+        hint: (d, q, at) => at(-2, 2 - Math.round(Math.abs(Math.sin(s.t * 8)) * 3)),
+      },
+      pound: {
+        tip: (d) => d.tip || 'Tluč v hmoždíři! Klepej, ťuk, ťuk.',
+        down(lx, ly, p) { work(p); beep(196); const c = centre(p); crumbs(c.x, c.y + 4, '#FFF8E7', 3); },
+        draw(d, q) {                                                                    // the mortar, the pestle coming down, what is in it turning smooth
+          const f = frac(q), col = foodCol(foodOf(d));
+          rect(-9, 0, 18, 10, INK); rect(-8, 1, 16, 8, '#A8A4A0'); rect(-8, 1, 16, 1, '#D0CCC6'); rect(-6, 10, 12, 1, INK);
+          rect(-7, 2, 14, 2, f > 0.5 ? dishCol() : col); if (f <= 0.5) for (let i = 0; i < 4; i++) rect(-6 + i * 4, 1, 2, 1, kTint(col, -0.3));
+          const py = -12 + (s.t - lastPress() < 0.08 ? 7 : 0);
+          rect(1, py, 4, 13, INK); rect(2, py + 1, 2, 11, '#6B4423'); rect(2, py + 9, 2, 3, '#8A5A34');
+        },
+        hint: (d, q, at) => at(6, -4 - Math.round(Math.abs(Math.sin(s.t * 8)) * 3)),
+      },
+      bowl: {
+        tip: (d) => d.tip || 'Míchej! Kruž prstem po míse dokola.',
+        down(lx, ly) { s.lastA = Math.hypot(lx, ly - 3) >= 6 ? Math.atan2(ly - 3, lx) : null; },
+        move(lx, ly, p) {                                                               // round and round the middle: a whole turn is one
+          if (Math.hypot(lx, ly - 3) < 6) { s.lastA = null; return; }
+          const a = Math.atan2(ly - 3, lx); if (s.lastA === null) { s.lastA = a; return; }
+          let d = a - s.lastA; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
+          s.lastA = a; s.angle += d; s.spoon = a;
+          if (Math.abs(s.angle) >= Math.PI * 2) { s.angle -= Math.sign(s.angle) * Math.PI * 2; work(p); beep(880, 988); const c = centre(p); crumbs(c.x, c.y, dishCol(), 2); }
+        },
+        up(lx, ly, tapped, p) { if (tapped) soft(p, 0.25, 'Rychleji to jde, když kroužíš prstem dokola!'); s.lastA = null; },
+        draw(d, q) {                                                                    // the bowl, the spoon going round with the finger (what was fried goes in golden)
+          const f = frac(q);
+          rect(-13, -1, 26, 9, INK); rect(-12, 0, 24, 7, '#3E7BD6'); rect(-12, 0, 24, 1, '#7CC6F2'); rect(-10, 8, 20, 1, INK);
+          learn().with.forEach((food, i) => { const col = cookOf('pan') === food ? kFried(foodCol(food), 0.75) : foodCol(food), a = s.spoon + i * 2.1; rect(Math.round(Math.cos(a) * 7 * (1 - f)) - 2, Math.round(Math.sin(a)), 4, 1, f > 0.7 ? dishCol() : col); });
+          rect(-10, 1, 20, 1, kTint(dishCol(), 0.2));
+          const sx = Math.round(Math.cos(s.spoon) * 7), sy = Math.round(Math.sin(s.spoon) * 1.5);
+          rect(sx - 1, sy - 11, 3, 11, INK); rect(sx, sy - 10, 1, 9, '#D9A86A');
+        },
+        hint: (d, q, at) => { const h = s.t * 3; at(Math.cos(h) * 10, 3 + Math.sin(h) * 4); },
+      },
+      roll: {
+        tip: (d) => d.tip || 'Válej! Táhni prstem sem a tam.',
+        down(lx) { s.roll = { x: lx, dir: 0, run: 0 }; },
+        move(lx, ly, p) {                                                               // a stroke there and back: each long enough is one
+          const r = s.roll; if (!r) return;
+          const dx = lx - r.x; r.x = lx; s.pin = clamp(lx, -11, 11);
+          const dir = Math.sign(dx); if (!dir) return;
+          if (dir === r.dir || !r.dir) { r.run += Math.abs(dx); r.dir = dir; }
+          else { if (r.run >= 9) { work(p); beep(660, 523); const c = centre(p); crumbs(c.x, c.y + 8, '#FFF8E7', 2); } r.dir = dir; r.run = Math.abs(dx); }
+        },
+        up(lx, ly, tapped, p) { if (s.roll && s.roll.run >= 9) { work(p); beep(660, 523); } else if (tapped) soft(p, 0.5, 'Rychleji to jde, když táhneš prstem sem a tam!'); s.roll = null; },
+        draw(d, q) {                                                                    // the pastry board, the dough spreading under the pin
+          const f = frac(q), col = foodCol(foodOf(d)), dw = Math.round(8 + f * 20);
+          rect(-17, 5, 34, 5, INK); rect(-16, 6, 32, 3, '#E6C9A0');
+          rect(-Math.round(dw / 2) - 1, 2, dw + 2, 4, INK); rect(-Math.round(dw / 2), 3, dw, 2, kTint(col, 0.3));
+          const px = Math.round(s.pin); rect(px - 9, -1, 18, 3, INK); rect(px - 8, 0, 16, 1, '#B98850'); rect(px - 5, -3, 10, 5, INK); rect(px - 4, -2, 8, 3, '#D9A86A');
+        },
+        hint: (d, q, at) => at(Math.sin(s.t * 4) * 11, 0),
+      },
+      pot: { ...BAR,
+        draw(d, q) {                                                                    // the pot on the hob: water, and in it the step's food (never the finished dish)
+          const inside = s.t >= q.cookAt, col = foodCol(foodOf(d));
+          hob(inside);
+          rect(-9, -1, 18, 10, INK); rect(-8, 0, 16, 8, '#55545C'); rect(-10, -1, 20, 2, INK); rect(-11, 1, 2, 2, INK); rect(9, 1, 2, 2, INK);
+          rect(-8, 1, 16, 1, '#7CC6F2');
+          if (inside) { for (let i = 0; i < 4; i++) rect(-6 + i * 4, 1 - (Math.floor(s.t * 6 + i * 2) % 3 === 0 ? 1 : 0), 2, 1, col); steam(0, -3); }
+          else kFood(foodOf(d), 0, -6 - Math.round(clamp(q.cookAt - s.t, 0, 1) * 8), 1);   // going in
+        },
+      },
+      pan: { ...BAR,
+        draw(d, q) {                                                                    // the pan from the side: the step's food in pieces, browning as the needle runs
+          const inside = s.t >= q.cookAt, F = BOOK.food[foodOf(d)] || { look: ['#C99A5B', 'round'] }, P = KPIECE[F.look[1]] || CHUNK;
+          hob(inside);
+          rect(-10, 4, 20, 4, INK); rect(-9, 5, 18, 2, '#3B3A42'); rect(10, 5, 8, 2, INK);
+          const u = clamp((s.t - q.cookAt) / q.len, 0, 1), col = kFried(F.look[0], Math.round(u * 10) / 10), y0 = inside ? 3 : 3 - Math.round(clamp(q.cookAt - s.t, 0, 1) * 12);
+          [-6, 0, 6].forEach((dx, i) => kPix(P, dx, y0 - (inside && Math.floor(s.t * 6 + i * 2) % 5 === 0 ? 1 : 0), inside ? col : F.look[0]));
+          if (inside) steam(0, -1);
+        },
+      },
+      oven: { ...BAR,
+        draw(d, q) {                                                                    // the oven, glowing: in it the step's food
+          const inside = s.t >= q.cookAt;
+          rect(-11, -7, 22, 18, INK); rect(-10, -6, 20, 16, '#E8E4DC'); rect(-10, -6, 20, 2, '#55545C');
+          rect(-8, -3, 16, 11, INK); rect(-7, -2, 14, 9, inside ? (Math.sin(s.t * 6) > 0 ? '#E0862E' : '#D07020') : '#3B3A42');
+          kFood(foodOf(d), 0, 2, 1);                                                    // in the dark oven, then baking
+        },
+      },
+      rest: { tip: (d) => d.tip || 'Chvilku počkáme.' },
+    };
+    const RULE = {                                                                     // a kind not drawn yet: its icon, big; a count is tapped
+      count: { tip: (d) => d.tip || '', down(lx, ly, p, d, q) { if (q.pip === 1) { sendPip(p); touched(); return beep(1320); } work(p, d.k === 'knead' ? { side: lx < 0 ? 'l' : 'r' } : {}); beep(880); } },
+    };
+    const kindOf = (d) => KIND[d.k] || (K8.COOK.includes(d.k) ? BAR : RULE[d.rule]) || { tip: (x) => x.tip || '' };
+    const tipOf = (p) => { const d = cur()[p]; return d ? kindOf(d).tip(d, stOf(p)) : ''; };
+    // ---- what the grown-up says, at each moment of each dish ----
+    function wanted() {
+      if (live.stage === 'pick') return [live.two && mateHere() && !live.open ? 'Co do toho patří? Každý vidí půlku poličky, tak si to řekněte!' : 'Co do toho patří? Klepni na to na poličce.'];
+      if (live.stage === 'done') return [`${dish().name}! Hotovo.`];
+      if (!working()) return null;
+      const ph = cur(), p = myP();
+      if (counter() && p >= 0) return [learn().lay ? `Oblož chlebíček! Klepej popořadě: ${dips().map((d) => BOOK.food[d.food].name).join(', ')}.` : dips().length > 1 ? `Obal to! Klepni na misky popořadě: ${dips().map((d) => BOOK.food[d.food].name).join(', ')}.` : 'Obal to! Klepni na misku.'];
+      if (p >= 0) return [tipOf(p)];
+      const o = ph.findIndex((d, i) => stOf(i) && !stOf(i).done); if (o < 0) return null;
+      if (ph[o].rule === 'rest') return [tipOf(o)];
+      const them = ph[o].by === 'both' ? mate() : ph[o].by;
+      return [`Teď ${heroName(them)}! Dívej se.`, them];
+    }
     function advise() {
-      if (learn().burnt && s.said === learn().burnt && s.t < s.tipTill) return;   // a dish's own overcooked words stay their while before the next step's
-      const k = kind(), key = `${live.dish}:${live.stage}:${live.step}`; if (key === s.key) return; s.key = key; s.idleAt = s.t;
-      if (live.stage === 'pick') say(live.two && mateHere() && !live.open ? 'Co do toho patří? Každý vidí půlku poličky, tak si to řekněte!' : 'Co do toho patří? Klepni na to na poličce.');
-      else if (live.stage === 'step' && k === 'board' && cfg.dishes[live.dish] === 'tabule') say('Petrželku krájej hodně najemno! Klepej rychle na prkénko.');
-      else if ((live.stage === 'step' || live.stage === 'cook') && learn().tip && learn().tip[k]) say(learn().tip[k]);
-      else if (live.stage === 'step' && k === 'crumb' && learn().lay) say(`Oblož chlebíček! Klepej popořadě: ${dips().map((d) => BOOK.food[d.food].name).join(', ')}.`);
-      else if (live.stage === 'step' && k === 'crumb') say(dips().length > 1 ? `Obal to! Klepni na misky popořadě: ${dips().map((d) => BOOK.food[d.food].name).join(', ')}.` : 'Obal to! Klepni na misku.');
-      else if (live.stage === 'step') say(STEP[k]);
-      else if (live.stage === 'cook') say(`${COOKS[k]} Vytáhni to, až bude ručička v zeleném.`);
-      else if (live.stage === 'done') say(`${dish().name}! Hotovo.`);
+      if (s.tipTill && s.t < s.tipTill) return;                                         // a refusal, a slip, a word to both stays its while
+      const w = wanted(); if (w && w[0]) say(w[0], 0, w[1]);
     }
     // ---- the recipe card ----
     function showCard() {
       if (s.card) s.card.remove();
       const d = dish(), L = d.learn; s.cardDish = live.dish;
-      const card = add(`<div class="card kcard"><h2>${esc(d.name)}</h2><p class="kdish"></p><p class="kfoods">${L.with.map((f) => `<span><i></i>${esc(BOOK.food[f].name)}</span>`).join('')}</p><p>${esc(L.fact)}</p><button class="btn">Dál</button></div>`);
+      const ph = K8.steps(L, !!live.two, cfg), under = (by) => (!live.two ? '' : by === 'both' ? `border-bottom:.25em solid;border-image:linear-gradient(90deg,${COL.ken} 50%,${COL.kel} 50%) 1` : `border-bottom:.25em solid ${COL[by]}`);
+      const strip = ph.map((steps) => (steps.length > 1 ? `<span class="kpair">${steps.map((x) => `<i style="${under(x.by)}"></i>`).join('')}</span>` : `<i style="${under(steps[0].by)}"></i>`)).join('');
+      const card = add(`<div class="card kcard"><h2>${esc(d.name)}</h2><p class="kdish"></p><p class="kfoods">${L.with.map((f) => `<span><i></i>${esc(BOOK.food[f].name)}</span>`).join('')}</p>${L.also && L.also.length ? `<p class="kalso">${L.also.map(() => '<i></i>').join('')}</p>` : ''}<p class="ksteps">${strip}</p><p>${esc(L.fact)}</p><button class="btn">Dál</button></div>`);
       card.querySelector('.kdish').appendChild(kCanvas(24, 14, (put) => kDish(cfg.dishes[live.dish], 12, 8, 1, put), 3.2));
       card.querySelectorAll('.kfoods i').forEach((el, i) => el.replaceWith(kCanvas(12, 12, (put) => kFood(L.with[i], 6, 6, 1, put), 2.4)));
+      card.querySelectorAll('.kalso i').forEach((el, i) => el.replaceWith(kCanvas(12, 12, (put) => kFood(L.also[i], 6, 6, 1, put), 1.6)));
+      const flat = ph.flat();
+      card.querySelectorAll('.ksteps i').forEach((el, i) => { const c = kCanvas(10, 8, (put) => kTool(flat[i].k, 5, 4, put), 1.4); c.style.cssText += ';' + el.getAttribute('style'); el.replaceWith(c); });
       const btn = card.querySelector('button');
       btn.addEventListener('click', () => { if (btn.disabled || live.paused || s.over) return; beep(520, 660); s.okSent = Date.now(); Net.send({ type: 'ev', e: 'ok', d: live.dish }); cardState(); });
       s.card = card; s.okSent = 0; cardState(); beep(660, 880);
-      say(live.dish ? `Další recept ${cfg.book.from}.` : `Otevřeme ${cfg.book.acc}!`);
+      say(live.resumed && !s.cards ? 'Pokračujeme tam, kde jsme skončili!' : live.dish ? `Další recept ${cfg.book.from}.` : `Otevřeme ${cfg.book.acc}!`);
+      s.cards++;
     }
     // Waiting for the other one only while the room says this one's Dál is in (or it has only just been sent): a tap
     // the room never got (a pause, a blink of the network) leaves the button ready to be tapped again. Paused, the card
@@ -6163,50 +6383,144 @@
       const btn = s.card.querySelector('button'), wait = !!(live.two && mateHere() && ((live.ok && live.ok[who]) || Date.now() - s.okSent < 1500));
       if (btn.disabled !== wait) { btn.disabled = wait; btn.textContent = wait ? `Čeká se na ${heroName(mate())}…` : 'Dál'; }
     }
-    // ---- doing it ----
-    const work = (more) => { Net.send({ type: 'ev', e: 'work', n: 1, d: live.dish, s: live.step, ...more }); s.press[who] = s.t; s.idleAt = s.t; };
-    function takeOut() {
-      if (s.over || live.stage !== 'cook') return;
-      const at = clock(live); if (at < live.cookAt) return;
-      s.outAt = s.t; s.press[who] = s.t; beep(660);
-      Net.send({ type: 'ev', e: 'out', at, d: live.dish, s: live.step });
+    // ---- the recipe on the wall: during the work, a row for each phase, the one now in yellow, those done ticked; under
+    // a step of one child's own, their colour; a jar step shows the right jar (Kellyn, with two, has to ask: "?") ----
+    function strip(rx, ry) {
+      const ph = phases(), rh = Math.min(12, Math.floor(58 / Math.max(1, ph.length)));
+      ph.forEach((steps, i) => {
+        const y = ry + 3 + i * rh, cy = y + Math.floor(rh / 2), done = i < live.step || live.stage === 'done';
+        if (i === live.step && working()) rect(rx + 1, y, 30, rh - 1, '#FFD43A');
+        steps.forEach((d, p) => {
+          const x = rx + (steps.length > 1 ? 8 + p * 11 : 12);
+          if (d.jar && live.two && who === 'kel') { rect(x - 1, cy - 3, 3, 1, INK); rect(x + 1, cy - 2, 1, 2, INK); rect(x, cy, 1, 1, INK); rect(x, cy + 2, 1, 1, INK); }   // which jar? ask Kendrick
+          else if (d.jar) { rect(x - 2, cy - 3, 5, 6, INK); rect(x - 1, cy - 2, 3, 1, '#8D8C96'); rect(x - 1, cy - 1, 3, 3, foodCol(d.of)); }
+          else kTool(d.k, x, cy);
+          if (live.two && d.by !== 'both') rect(x - 4, cy + 3, 8, 1, COL[d.by]);
+        });
+        if (done) { const x = rx + 25, g = '#1FA463'; rect(x, cy, 1, 1, g); rect(x + 1, cy + 1, 1, 1, g); rect(x + 2, cy, 1, 1, g); rect(x + 3, cy - 1, 1, 1, g); rect(x + 4, cy - 2, 1, 1, g); rect(x, cy - 1, 1, 1, g); rect(x + 1, cy, 1, 1, g); rect(x + 2, cy - 1, 1, 1, g); rect(x + 3, cy - 2, 1, 1, g); rect(x + 4, cy - 3, 1, 1, g); if (s.t - (s.tickAt[i] || -9) < 0.4) rect(rx + 1, y, 30, rh - 1, 'rgba(124,224,124,.5)'); }
+      });
     }
-    const burst = (x, y, cols, n = 8) => { for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; s.bits.push({ x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 24 - 10, g: 60, life: 0.5, w: 2, col: cols[k % cols.length], at: s.t }); } };
-    const crumbs = (x, y, col, n) => { for (let k = 0; k < n; k++) s.bits.push({ x: x + (Math.random() - 0.5) * 16, y, vx: (Math.random() - 0.5) * 30, vy: -14 - Math.random() * 14, g: 120, life: 0.5, w: 1 + (k % 2), col, at: s.t }); };
-    const main = () => learn().with[0];
-    const cookOf = (k) => (learn().cook && learn().cook[k]) || null;                   // what goes into the pot, pan or oven, if not the main food
-    const mainCol = () => (BOOK.food[main()] || { look: ['#C99A5B'] }).look[0];
-    const dishCol = () => (learn().lay ? BOOK.food[learn().dips[0]].look[0] : (KDISH[cfg.dishes[live.dish]] || { m: [['#E6B873']] }).m[0][0]);   // a chlebíček: its first topping (the spread being stirred)
+    // ---- the panels of the phase being worked ----
+    function panels() {
+      const ph = cur(), m = myP();
+      ph.forEach((d, p) => {
+        const q = stOf(p), P = panelOf(p), c = centre(p), K = kindOf(d), may = mine(p);
+        kPanel(P, ownerOf(d), ph.length > 1 ? spot(d.by) : undefined, p === m && !q.done && s.t - s.idleAt > 1.2 && Math.floor(s.t / 0.3) % 2 === 0);
+        ctx.save(); ctx.beginPath(); ctx.rect(P.x + 1, P.y + 9, P.w - 2, P.h - 10); ctx.clip();   // a drawing never spills out of its panel
+        if (K.draw) zoomed(c.x, c.y, ZOOM, () => K.draw(d, q, P, may, p));
+        else zoomed(c.x, c.y - 4, ZOOM * 1.5, () => kTool(d.k, 0, 0));
+        if (q.done) { rect(P.x + 1, P.y + 9, P.w - 2, P.h - 10, 'rgba(243,233,214,.55)'); const x = c.x - 6, y = c.y - 6, g = '#1FA463'; for (let i = 0; i < 4; i++) rect(x + i * 2, y + 6 + i * 2, 3, 3, g); for (let i = 0; i < 6; i++) rect(x + 6 + i * 2, y + 10 - i * 2, 3, 3, g); }   // done: a big tick
+        ctx.restore();
+        if (d.rule === 'bar' && !q.done) {                                              // the bar: green where it is just right (each one's own), a needle running along it
+          const [ga, gb] = K8.GREEN[band(d, p)], bx = P.x + 15, by = 105, bw = P.w - 30, u = (s.t - q.cookAt) / q.len, inside = s.t >= q.cookAt;
+          rect(bx - 1, by - 1, bw + 2, 9, INK); rect(bx, by, bw, 7, '#FFF8E7'); rect(bx + Math.round(ga * bw), by, Math.round((gb - ga) * bw), 7, '#1FA463'); rect(bx + Math.round(gb * bw), by, bw - Math.round(gb * bw), 7, '#CC2233');
+          const nx = bx + Math.round(clamp(u, 0, 1) * bw), sh = may && s.t - s.early < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0;
+          if (inside) { rect(nx - 1 + sh, by - 1, 3, 9, INK); rect(nx + sh, by, 1, 7, '#FFD43A'); }
+          if (may && inside && u >= ga && u <= gb) { const a = K.arrow ? K.arrow(d) : { x: 26, y: 120 }; bits(KARROW, c.x + a.x, a.y - Math.round(Math.abs(Math.sin(s.t * 10)) * 3), '#7CE07C'); }
+        }
+        if (d.rule === 'count' || d.rule === 'set' || d.rule === 'order') { const bx = P.x + 8, bw = P.w - 16; rect(bx, 156, bw, 4, INK); rect(bx + 1, 157, Math.max(1, Math.round((bw - 2) * frac(q))), 2, '#FFD43A'); }   // how far it has got
+        if (p === m && !q.done && K.hint && (s.t - s.idleAt > 2 || s.t - (s.shown[d.k] ?? -9) < 2.5)) K.hint(d, q, (lx, ly) => finger(c.x + lx * ZOOM, c.y + ly * ZOOM));
+      });
+    }
+    // ---- a chlebíček's toppings and the crumbing bowls: at the counter, as they always were ----
+    function counterDown(x, y) {
+      const p = dipP(), all = dips(), next = nextDip(), i = all.findIndex((d) => Math.abs(d.x - x) < 14 && y > d.y - 18 && y < d.y + 14);
+      if (i < 0 || p < 0 || !mine(p)) return;
+      if (learn().lay) {                                                         // a chlebíček (the same rule, kinder to a finger)
+        const m = s.myDip;
+        if (m && m.dish === live.dish && m.step === live.step && m.n > dipsIn(live) && Date.now() - m.at < 800) return;   // my last topping is still on its way: one at a time, or a quick second one could reach the room first and be lost
+        if (i !== next && s.t - (s.laidAt[i] || -9) < 0.8) return;   // that one was laid a moment ago (by the other one, or a double tap; even two ago): no telling off
+      }
+      if (i !== next) { beep(180); s.shake = { food: 'dip' + i, at: s.t }; return say(`Nejdřív ${BOOK.food[all[next].food].name}!`, 2); }
+      beep(660, 784); s.dipAt = s.laidAt[i] = s.t; crumbs(all[i].x, all[i].y - 4, foodCol(all[i].food), 5);
+      s.myDip = { n: dipsDone() + 1, dish: live.dish, step: live.step, at: Date.now() }; work(p, { i });
+    }
+    function counterDraw() {
+      const L = learn(), p = dipP(), q = stOf(p), all = dips(), next = nextDip(), done = dipsDone(), len = all.length;
+      if (L.lay) {                                                               // a chlebíček: the toppings on saucers in a row, the next one lit; laid on the slice one by one
+        const u = clamp((s.t - s.dipAt) / 0.25, 0, 1), end = done >= q.need, top = L.top || L.dips, under = Math.max(0, top.indexOf(L.dips[0]));   // the layers it already has (spread on in an earlier step)
+        all.forEach((d, i) => {
+          const sh = s.shake.food === 'dip' + i && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0, lit = i === next && !end && Math.sin(s.t * 8) > -0.2;
+          if (lit) rect(d.x - 14 + sh, d.y - 20, 28, 25, '#FFD43A');
+          rect(d.x - 12 + sh, d.y - 1, 24, 5, INK); rect(d.x - 11 + sh, d.y, 22, 3, '#FFF8E7');      // a saucer
+          kFood(d.food, d.x + sh, d.y - 9, 2);                                                     // the topping on it, as big as on the shelf
+        });
+        // a slice with its last topping on stays in the middle (with two it goes aside when the next slice gets its first
+        // topping), so the last tap, still on its way to the room, never shows an empty slice and one put aside too many
+        const set = done && done % len === 0 ? done / len - 1 : Math.floor(done / len), on = done - set * len;
+        for (let i = 0; i < set; i++) kSlice(top, under + len, TX + 30 + i * 6, TY - 8 - i * 4, 1);    // with two: the slice already made, put aside on the counter
+        kSlice(top, under + on, TX, TY - 14, 2, rect, on ? Math.round((1 - u) * 5) : 0);              // the slice on the counter, the last topping coming down onto it
+        if (!end && s.t - s.idleAt > 2) finger(all[next].x, all[next].y + 6 + Math.round(Math.abs(Math.sin(s.t * 5)) * 3));   // nobody tapping here: a finger under the next saucer
+      } else {                                                                   // the bowls in a row, the next one lit; the piece gets its coat
+        all.forEach((d, i) => {
+          const sh = s.shake.food === 'dip' + i && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0, lit = i === next && Math.sin(s.t * 8) > -0.2;
+          if (lit) rect(d.x - 14 + sh, d.y - 9, 28, 14, '#FFD43A');
+          rect(d.x - 12 + sh, d.y - 7, 24, 10, INK); rect(d.x - 11 + sh, d.y - 6, 22, 8, '#FFF8E7'); rect(d.x - 9 + sh, d.y - 6, 18, 3, foodCol(d.food));
+        });
+        const d = all[next], u = clamp((s.t - s.dipAt) / 0.3, 0, 1), coat = frac(q), main = foodOf(cur()[p]);
+        const pc = coat > 0.66 ? '#D9A441' : coat > 0.33 ? '#E8C27A' : foodCol(main);
+        kPix(KFOOD[(BOOK.food[main] || { look: [0, 'meat'] }).look[1]] || KFOOD.meat, d.x + 18, d.y - 22 + Math.round(Math.sin(u * Math.PI) * 8), pc, 2);
+      }
+      rect(TX - 21, TY + 8, 42, 6, INK); rect(TX - 20, TY + 9, Math.max(1, Math.round(40 * frac(q))), 4, '#FFD43A');   // how far the work has got: a bar under it
+    }
+    // ---- for the bots: what is where on the screen and what may be done ----
+    const peekStep = (d, p) => {
+      const q = stOf(p), P = panelOf(p), K = kindOf(d);
+      return { p, k: d.k, rule: d.rule, by: d.by, may: mine(p), done: !!(q && q.done), n: q ? q.n : 0, need: q ? q.need : d.need, of: d.of, look: d.look || null, panel: { ...P }, centre: centre(p),
+        ...(d.rule === 'bar' && q ? { bar: { cookAt: q.cookAt, len: q.len, green: K8.GREEN[band(d, p)] } } : {}),
+        ...(d.rule === 'order' ? { dips: dips(), next: nextDip(), tool: { x: TX, y: TY - 14 } } : {}),
+        ...(d.rule === 'pieces' && q ? { pcs: q.pcs.map((pc) => ({ ...pc, readyFrom: pc.from + K8.PIECE.len * K8.PIECE[who] })) } : {}),
+        ...(d.rule === 'fill' && q ? { fill: q.fill, band: K8.POUR[who] } : {}),
+        ...(K.peek ? K.peek(d, q, P, p) : {}) };
+    };
     return {
       s, kind: 'kitchen',
-      peek: () => ({ mode: 'learn', stage: live.stage, dish: live.dish, step: live.step, kind: live.stage === 'step' || live.stage === 'cook' ? kind() : null, need: live.need, n: live.n, cookAt: live.cookAt, green: K8.GREEN[who], len: K8.COOKLEN, t: s.t,
-        card: !!s.card, waiting: !!(s.card && s.card.querySelector('button').disabled), shelf: live.stage === 'pick' ? shelf().map((q) => ({ food: q.food, x: q.x, y: q.y, mine: q.mine, ok: learn().with.includes(q.food), in: live.in.includes(q.food) })) : [],
-        dips: dips(), next: nextDip(), open: live.open || null, tool: { x: TX, y: TY - 14 }, made: live.made.length, wrong: live.wrong, burnt: live.burnt, combo: live.combo, tip: view.tip.textContent }),
+      peek: () => {
+        const ph = cur(), d0 = ph[0], q0 = stOf(0), lay = counter();
+        return { mode: 'learn', stage: live.stage, dish: live.dish, step: live.step, two: !!live.two, t: s.t, my: myP(),
+          kind: d0 ? d0.k : null, n: q0 ? q0.n : 0, need: q0 ? q0.need : 0, cookAt: q0 ? q0.cookAt : 0, green: K8.GREEN[who], len: q0 ? q0.len : K8.COOKLEN,
+          card: !!s.card, waiting: !!(s.card && s.card.querySelector('button').disabled), shelf: live.stage === 'pick' ? shelf().map((q) => ({ food: q.food, x: q.x, y: q.y, mine: q.mine, ok: learn().with.includes(q.food), in: live.in.includes(q.food) })) : [],
+          dips: dips(), next: lay ? nextDip() : 0, tool: lay ? { x: TX, y: TY - 14 } : d0 ? centre(0) : { x: TX, y: TY - 14 },
+          phase: ph.map(peekStep), open: live.open || null, made: live.made.length, wrong: live.wrong, burnt: live.burnt, combo: live.combo, tip: view.tip.textContent, help: !help.hidden };
+      },
       sync(n) {
-        n = flat(n); const was = live; live = n;
+        const was = live; live = n;
         if (n.no && n.no.n !== s.seenNo) {
           s.seenNo = n.no.n;
-          if (n.no.who === who && n.no.why === 'wrong') { beep(180); s.shake = { food: n.no.food, at: s.t }; say(`${kCap(BOOK.food[n.no.food].name)} sem nepatří.`, 2.4); }
-          if (n.no.who === who && n.no.why === 'early') { beep(180); s.early = s.t; say('Ještě ne! Počkej, až bude ručička v zeleném.', 2.4); }
+          const d = n.no.p !== null && n.no.p !== undefined ? cur()[n.no.p] : null;
+          if (n.no.who === who && n.no.why === 'wrong' && !d) { beep(180); s.shake = { food: n.no.food, at: s.t }; say(`${kCap(BOOK.food[n.no.food].name)} sem nepatří.`, 2.4); }
+          if (n.no.who === who && n.no.why === 'wrong' && d) { beep(180); s.shake = { food: n.no.food, at: s.t }; say(`${kCap(BOOK.food[n.no.food].name)} to není!`, 2.4); }   // a wrong jar
+          if (n.no.who === who && n.no.why === 'early') { beep(180); s.early = s.t; say(d && d.rule === 'pieces' ? 'Ještě ne! Počkej, až zezlátne.' : d && d.look === 'lid' ? 'Ještě ne! Pod pokličkou se to dusí.' : 'Ještě ne! Počkej, až bude ručička v zeleném.', 2.4); }
+          if (n.no.who === who && n.no.why === 'little') { beep(440); say('Ještě kapku!', 2); }
         }
         if (n.got && n.got.n !== s.seenGot) { s.seenGot = n.got.n; beep(784, 988); burst(TX, TY - 18, ['#FFD43A', '#FFF8E7'], 6); }
-        if (n.cooked && n.cooked.n !== s.seenCooked) {
-          s.seenCooked = n.cooked.n;
-          if (n.cooked.ok) { cheer('Akorát!'); beep(784, 988, 1319); s.joy = s.t; burst(TX, TY - 20, ['#FFD43A', '#7CE07C', '#FFF8E7'], 10); }
-          else { beep(220, 160); say(learn().burnt || (n.cooked.late && !n.cooked.who ? 'Spálilo se! Příště to vytáhni dřív.' : 'Spálené! Příště o chvilku dřív.'), 2.6); for (let k = 0; k < 8; k++) s.bits.push({ x: TX + (Math.random() - 0.5) * 20, y: TY - 20, vx: (Math.random() - 0.5) * 10, vy: -16 - Math.random() * 10, g: 0, life: 1.1, w: 3, col: '#5B524E', at: s.t }); }
+        if (n.res && n.res.n !== s.seenRes) {                                           // how a step came out, for both phones
+          s.seenRes = n.res.n;
+          const r = n.res, steps = cfg.dishes[r.d] ? K8.steps(BOOK.dishes[cfg.dishes[r.d]].learn, !!n.two, cfg)[r.s] || [] : [], d = steps[r.p] || null;   // the step it was (the phase may have moved on since)
+          const P = steps.length === 2 && d ? PANEL[d.by] : PANEL.wide, cx = P.x + P.w / 2, mineToo = r.who === who;
+          if (r.how === 'ok' && r.i === undefined) { cheer('Akorát!'); beep(784, 988, 1319); s.joy = s.t; burst(cx, CY, ['#FFD43A', '#7CE07C', '#FFF8E7'], 10); }
+          else if (r.how === 'ok') { burst(cx, CY, ['#FFD43A', '#FFF8E7'], 6); }
+          else if (r.how === 'late') { beep(220, 160); say((d && d.burnt) || (r.auto ? 'Spálilo se! Příště to vytáhni dřív.' : 'Spálené! Příště o chvilku dřív.'), 2.6); smoke(cx, CY); }
+          else if (r.how === 'burnt') { beep(220, 160); say((d && d.burnt) || 'Kousek se spálil! Další obrať dřív.', 2.6); smoke(cx, CY); }
+          else if (r.how === 'spill') { beep(220, 160); say('Přeteklo to! Příště pusť dřív.', 2.6); }
+          else if (r.how === 'turn') { if (!mineToo) beep(880, 1175); burst(cx, CY, ['#D99A3A', '#FFF8E7'], 4); }
+          else if (r.how === 'pip') beep(1320);
+          else if (r.how === 'jar') { beep(784, 988); s.jarAt = s.t; }
+          else if (r.how === 'done') { beep(988, 1175); s.tickAt[r.s] = s.t; burst(cx, CY, ['#FFD43A', '#FFF8E7'], 6); }
         }
         for (const w of ['ken', 'kel']) if ((n.by[w] || 0) > (s.by[w] || 0)) { if (w !== who) s.press[w] = s.t; s.by[w] = n.by[w]; }
-        if (n.combo > s.combo) { s.combo = n.combo; plus('Spolu! +1', TX, learn().lay && n.stage === 'step' && kind() === 'crumb' ? TY - 64 : TY - 40, '#7CE07C'); beep(1046); }   // above a chlebíček's saucers, not on them
+        if (n.combo > s.combo) { s.combo = n.combo; const P = counter() ? null : panelOf(Math.max(0, cur().findIndex((d) => d.by === 'both'))); plus('Spolu! +1', P ? P.x + P.w / 2 : TX, P ? P.y + 18 : learn().lay ? TY - 64 : TY - 40, '#7CE07C'); beep(1046); }   // above a chlebíček's saucers, not on them
         if (n.stage === 'done' && was.stage !== 'done') { cheer(`${dish().name}!`); beep(520, 660, 780, 1040); s.joy = s.t; burst(TX, TY - 30, ['#FFD43A', '#FFF8E7', '#F08BA0'], 14); }
-        if (learn().lay && n.stage === 'step' && was.stage === 'step' && n.step === was.step && (n.dips || 0) > (was.dips || 0) && s.t - s.dipAt > 0.3) s.dipAt = s.t;   // the other one laid a topping on: it comes down here too
-        if (learn().lay && n.stage === 'step' && was.stage === 'step' && n.step === was.step) for (let d = was.dips || 0; d < (n.dips || 0); d++) s.laidAt[d % learn().dips.length] = s.t;   // when each saucer's topping was laid, by either
-        if (n.stage !== 'step') { s.lastA = null; s.roll = null; }
+        const same = was.stage === 'work' && n.stage === 'work' && was.dish === n.dish && was.step === n.step, d0 = dipsIn(was), d1 = dipsIn(n);
+        if (learn().lay && same && d1 > d0 && s.t - s.dipAt > 0.3) s.dipAt = s.t;      // the other one laid a topping on: it comes down here too
+        if (learn().lay && same) for (let d = d0; d < d1; d++) s.laidAt[d % learn().dips.length] = s.t;   // when each saucer's topping was laid, by either
+        if (!same) { s.lastA = null; s.roll = null; s.drag = null; }                   // on to another phase: what the finger was doing there is over
         if (n.open && !was.open && n.stage === 'pick' && !s.over) { beep(660, 784); say(n.open === who ? 'Teď vidíš celou poličku!' : `${heroName(n.open)} nic nebere, tak teď vidíš celou poličku!`, 3.5); }
         cardState();
         paint();
       },
       fx() {},
-      over(won) { s.over = true; if (s.card) { s.card.remove(); s.card = null; } keys.show('out', false); const W8 = (sc.say && sc.say.won) || ['Hostina!', 'Uvařili jste všechno.']; view.end(won, won ? W8[0] : 'Konec', won ? W8[1] : 'Zkuste to ještě jednou.'); },
+      over(won) { s.over = true; if (s.card) { s.card.remove(); s.card = null; } keys.show('out', false); help.hidden = true; const W8 = (sc.say && sc.say.won) || ['Hostina!', 'Uvařili jste všechno.']; view.end(won, won ? W8[0] : 'Konec', won ? W8[1] : 'Zkuste to ještě jednou.'); },
       down(x, y) {
         if (s.over || y < 22 || s.t < 0) return;
         s.taps.push({ x, y, at: s.t });
@@ -6214,61 +6528,29 @@
           const q = shelf().find((f) => !live.in.includes(f.food) && Math.abs(f.x - x) < 13 && y > f.y - 16 && y < f.y + 14);
           if (!q) return;
           if (!q.mine) { beep(300); return say(`To vidí ${heroName(mate())}. Řekni ${mate() === 'kel' ? 'jí' : 'mu'}, ať to vezme!`, 2.6); }
-          beep(523, 659); s.press[who] = s.t; s.idleAt = s.t;
+          beep(523, 659); touched();
           if (learn().with.includes(q.food)) s.fly.push({ food: q.food, x: q.x, y: q.y, at: s.t });
           Net.send({ type: 'ev', e: 'put', food: q.food, d: live.dish });
           return;
         }
-        if (live.stage === 'cook') { if (Math.abs(x - TX) < 40 && y > TY - 70 && y < TY + 30) takeOut(); return; }
-        if (live.stage !== 'step') return;
-        const k = kind();
-        if (k === 'board' || k === 'pound') {
-          if (y < 100) return;
-          work(); beep(k === 'board' ? 1175 : 196); crumbs(TX, TY - 10, k === 'board' ? mainCol() : '#FFF8E7', 3);
-          return;
-        }
-        if (k === 'crumb') {
-          const all = dips(), next = nextDip(), i = all.findIndex((d) => Math.abs(d.x - x) < 14 && y > d.y - 18 && y < d.y + 14);
-          if (i < 0) return;
-          if (learn().lay) {                                                         // a chlebíček (the same rule, kinder to a finger)
-            const m = s.myDip;
-            if (m && m.dish === live.dish && m.step === live.step && m.n > (live.dips || 0) && Date.now() - m.at < 800) return;   // my last topping is still on its way: one at a time, or a quick second one could reach the room first and be lost
-            if (i !== next && s.t - (s.laidAt[i] || -9) < 0.8) return;   // that one was laid a moment ago (by the other one, or a double tap; even two ago): no telling off
-          }
-          if (i !== next) { beep(180); s.shake = { food: 'dip' + i, at: s.t }; return say(`Nejdřív ${BOOK.food[all[next].food].name}!`, 2); }
-          beep(660, 784); s.dipAt = s.laidAt[i] = s.t; crumbs(all[i].x, all[i].y - 4, BOOK.food[all[i].food].look[0], 5);
-          s.myDip = { n: dipsDone() + 1, dish: live.dish, step: live.step, at: Date.now() }; work({ i });
-          return;
-        }
-        if (k === 'bowl') { s.lastA = Math.atan2(y - (TY - 10), x - TX); s.downAt = { x, y, t: s.t }; return; }
-        if (k === 'roll') { s.roll = { x, y, dir: 0, run: 0, sx: x, t: s.t }; return; }
+        if (!working()) return;
+        if (counter()) return counterDown(x, y);
+        const ph = cur(), p = ph.findIndex((d, i) => { const P = panelOf(i); return x >= P.x - 2 && x < P.x + P.w + 2 && y >= P.y - 4 && y < P.y + P.h + 10; });
+        if (p < 0 || !stOf(p) || stOf(p).done) return;
+        const d = ph[p];
+        if (!mine(p)) { if (d.rule !== 'rest' && d.by !== 'both') { beep(300); say(`To dělá ${heroName(d.by)}!`, 2); } return; }   // the other one's: hands off (until the room lets me help)
+        const l = local(x, y, p), K = kindOf(d);
+        s.drag = { p, key: stepKey() };
+        if (K.down) K.down(l.x, l.y, p, d, stOf(p));
       },
       move(x, y) {
-        if (s.over || live.stage !== 'step') return;
-        const k = kind();
-        if (k === 'bowl' && s.lastA !== null) {
-          const a = Math.atan2(y - (TY - 10), x - TX); let d = a - s.lastA; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
-          s.lastA = a; s.angle += d; s.spoon = a;
-          if (Math.abs(s.angle) >= Math.PI * 2) { s.angle -= Math.sign(s.angle) * Math.PI * 2; work(); beep(880, 988); crumbs(TX, TY - 14, dishCol(), 2); }
-        }
-        if (k === 'roll' && s.roll) {
-          const dx = x - s.roll.x; s.roll.x = x; s.pin = clamp(x - TX, -22, 22);
-          const dir = Math.sign(dx); if (!dir) return;
-          if (dir === s.roll.dir || !s.roll.dir) { s.roll.run += Math.abs(dx); s.roll.dir = dir; }
-          else { if (s.roll.run >= 18) { work(); beep(660, 523); crumbs(TX, TY - 6, '#FFF8E7', 2); } s.roll.dir = dir; s.roll.run = Math.abs(dx); }
-        }
+        const g = s.drag; if (s.over || !g || g.key !== stepKey() || !mine(g.p)) return;
+        const K = kindOf(cur()[g.p]), l = local(x, y, g.p); if (K.move) K.move(l.x, l.y, g.p, cur()[g.p], stOf(g.p));
       },
       up(x, y, tapped) {
-        if (s.over || live.stage !== 'step') { s.lastA = null; s.roll = null; return; }
-        const k = kind();
-        if (k === 'roll' && s.roll && s.roll.run >= 18) { work(); beep(660, 523); }
-        // a tap instead of the gesture: a little goes, slowly (and the grown-up shows how it is done)
-        if (tapped && (k === 'bowl' || k === 'roll') && Math.abs(x - TX) < 46 && y > TY - 60 && y < TY + 30) {
-          s.soft += k === 'bowl' ? 0.25 : 0.5; s.softTaps++; s.press[who] = s.t; beep(440);
-          if (s.soft >= 1) { s.soft -= 1; work(); }
-          if (s.softTaps === 4) say(k === 'bowl' ? 'Rychleji to jde, když kroužíš prstem dokola!' : 'Rychleji to jde, když táhneš prstem sem a tam!', 3);
-        }
-        s.lastA = null; s.roll = null;
+        const g = s.drag; s.drag = null;
+        if (s.over || !g || g.key !== stepKey() || !mine(g.p)) { s.lastA = null; s.roll = null; return; }
+        const K = kindOf(cur()[g.p]), l = local(x, y, g.p); if (K.up) K.up(l.x, l.y, tapped, g.p, cur()[g.p], stOf(g.p));
       },
       update(dt) {
         s.t = clock(live);
@@ -6278,139 +6560,82 @@
         if (live.stage === 'card' && s.cardDish !== live.dish && s.t >= 0) showCard();         // (after 2, 1, Start!: the work answers only from then on)
         if (live.stage !== 'card' && s.card) { s.card.remove(); s.card = null; }
         cardState();
-        if (live.stage !== 'card') advise();
-        if (s.tipTill && s.t > s.tipTill) { s.tipTill = 0; s.said = ''; s.key = ''; }
-        keys.show('out', live.stage === 'cook');
-        const f = live.stage === 'cook' ? (s.t - live.cookAt) / K8.COOKLEN : 0, [a, b] = K8.GREEN[who];
-        keys.mark('out', live.stage === 'cook' && f >= a && f <= b);
-        if (live.stage === 'step' && live.two && mateHere() && !s.turnsTaught && live.step === 0 && live.dish === 0) { s.turnsTaught = true; setTimeout(() => { if (!s.over && live.stage === 'step') say('Střídejte se: ty, já, ty, já! Jde to pak rychleji.', 3); }, 2500); }
+        const key = stepKey(); if (key !== s.key) { s.key = key; s.idleAt = s.t; s.soft = 0; s.softTaps = 0; s.again = s.again.filter((a) => a.key === key); }
+        const ph = cur(), m = myP(), dm = ph[m], two = live.two && mateHere();
+        if (dm && s.shown[dm.k] === undefined) s.shown[dm.k] = s.t;                    // the first time this kind is mine: the finger shows how, at once
+        // the words for both, each once: the first pair, taking turns, and when the other's step comes to me
+        if (two && ph.length > 1 && !s.pairTaught) { s.pairTaught = true; say(who === 'ken' ? `Každý dělá něco jiného! Ty vlevo, ${heroName('kel')} vpravo.` : `Každý dělá něco jiného! Ty vpravo, ${heroName('ken')} vlevo.`, 3.5); }
+        if (two && dm && dm.by === 'both' && dm.rule === 'count' && !s.turnsTaught) { s.turnsTaught = true; const at = key; setTimeout(() => { if (!s.over && s.key === at) say('Střídejte se: ty, já, ty, já! Jde to pak rychleji.', 3); }, 2500); }
+        const helping = dm && live.two && dm.by !== 'both' && dm.by !== who ? `${key}:${m}` : '';
+        if (helping && s.helpSaid !== helping) {
+          s.helpSaid = helping; beep(660, 784);
+          const q = stOf(m), alone = dm.rule === 'bar' || dm.rule === 'fill' || (q && q.jar === false);
+          say(alone ? `${heroName(dm.by)} nic nedělá, tak to teď uděláš ty!` : `Pomoz ${dm.by === 'kel' ? 'jí' : 'mu'}!`, 2.6, dm.by);
+        }
+        advise();
+        if (s.tipTill && s.t > s.tipTill) { s.tipTill = 0; s.said = ''; }
+        for (const a of s.again) if (s.t >= a.at) { a.at = Infinity; if (a.key === key && !(live.no && live.no.n !== a.no && live.no.who === who) && a.still()) ev(a.e, a.p, a.more); }   // sent once more
+        s.again = s.again.filter((a) => a.at !== Infinity);
+        // Ven! (Obrať! while the piece it would take is on its first side), only while there is something of mine to take out
+        const op = outP(), oq = stOf(op), od = cur()[op];
+        keys.show('out', op >= 0);
+        let word = 'Ven!';
+        if (op >= 0 && od.rule === 'pieces') { const i = readyPiece(op); if (oq.turn && i >= 0 && oq.pcs[i].side === 0) word = 'Obrať!'; keys.mark('out', i >= 0); }
+        else { const f = oq ? (s.t - oq.cookAt) / oq.len : 0, [a, b] = K8.GREEN[who]; keys.mark('out', op >= 0 && f >= a && f <= b); }
+        if (s.word !== word) { s.word = word; keys.label('out', word); }
+        // Pomoz! over the other one's panel, while I may help there and have nothing of my own
+        const hp = live.two && !counter() ? ph.findIndex((d, p) => d.by !== 'both' && d.by !== who && p === m) : -1;
+        help.hidden = hp < 0 || live.paused;
+        if (!help.hidden) { const P = panelOf(hp), pos = pinAt([P.x + P.w / 2, P.y + 16]); if (help.dataset.at !== pos) { help.dataset.at = pos; help.style.cssText = pos; } }
         s.fly = s.fly.filter((q) => s.t - q.at < 0.45);
       },
       draw() {
         K.background(sc.bg, 0, place.look);
-        const L = learn(), st = live.stage, img = K.picture(sc.bg);
-        // the recipe, pinned on the wall: what goes in, ticked off as it does
+        const L = learn(), st8 = live.stage, img = K.picture(sc.bg);
+        // the recipe, pinned on the wall: what goes in, ticked off as it does; during the work, its steps
         const rx = 156, ry = 30;
         rect(rx - 1, ry - 1, 34, 64, INK); rect(rx, ry, 32, 62, '#FFF8E7'); for (let y = ry + 8; y < ry + 60; y += 6) rect(rx + 2, y, 28, 1, '#E8DCC0');
         rect(rx + 14, ry - 3, 4, 4, '#CC2233');
-        L.with.forEach((f, i) => { const y = ry + 12 + i * 16; kFood(f, rx + 11, y); if (live.in.includes(f) || st !== 'pick' && st !== 'card') { rect(rx + 22, y - 1, 2, 2, '#1FA463'); rect(rx + 24, y + 1, 2, 2, '#1FA463'); rect(rx + 26, y - 3, 2, 4, '#1FA463'); rect(rx + 28, y - 5, 2, 2, '#1FA463'); } });
+        if (st8 === 'card' || st8 === 'pick') L.with.forEach((f, i) => { const y = ry + 12 + i * 16; kFood(f, rx + 11, y); if (live.in.includes(f)) { rect(rx + 22, y - 1, 2, 2, '#1FA463'); rect(rx + 24, y + 1, 2, 2, '#1FA463'); rect(rx + 26, y - 3, 2, 4, '#1FA463'); rect(rx + 28, y - 5, 2, 2, '#1FA463'); } });
+        else strip(rx, ry);
         // the shelf: what goes in and what does not, the other one's half under a cloth
-        if (st === 'pick' || st === 'card') {
+        if (st8 === 'pick' || st8 === 'card') {
           shelf().forEach((q) => {
             if (live.in.includes(q.food)) return;
             const shake = s.shake.food === q.food && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0;
             if (!q.mine) { const x = q.x, y = q.y; rect(x - 9, y - 7, 18, 16, INK); rect(x - 8, y - 6, 16, 15, '#E8DCC0'); rect(x - 10, y + 7, 20, 2, INK); rect(x - 8, y - 6, 16, 2, '#FFF8E7'); rect(x - 1, y - 3, 3, 1, '#7A6F6A'); rect(x + 1, y - 2, 1, 2, '#7A6F6A'); rect(x, y + 1, 1, 1, '#7A6F6A'); return; }   // a cloth with a question mark
-            const tw = st === 'pick' && s.t - s.idleAt > 7 && L.with.includes(q.food) && Math.sin(s.t * 8) > 0;   // stuck for a while: what goes in twinkles
+            const tw = st8 === 'pick' && s.t - s.idleAt > 7 && L.with.includes(q.food) && Math.sin(s.t * 8) > 0;   // stuck for a while: what goes in twinkles
             if (tw) rect(q.x - 12, q.y - 11, 24, 22, 'rgba(255,212,58,.45)');
             kFood(q.food, q.x + shake, q.y, 2);
           });
         }
         // the grown-up with the recipes, and the two of them, behind the counter (which is drawn again in front of them)
-        if (teacher && K.sprites[teacher]) K.figure(teacher, 170, FEET + 2 - (s.t - s.joy < 0.5 ? Math.round(Math.sin(((s.t - s.joy) / 0.5) * Math.PI) * 5) : 0), s.t - s.joy < 0.5 ? 'joy' : st === 'card' ? 'act' : 'three', s.t, true);
+        const hop = working() && !counter() ? 2 : 5;                                   // under the panels her raised hands keep clear of them
+        if (teacher && K.sprites[teacher]) K.figure(teacher, 170, FEET + 2 - (s.t - s.joy < 0.5 ? Math.round(Math.sin(((s.t - s.joy) / 0.5) * Math.PI) * hop) : 0), s.t - s.joy < 0.5 ? 'joy' : st8 === 'card' ? 'act' : 'three', s.t, true);
+        const busy = (w) => working() && cur().some((d, p) => (!live.two || d.by === w || d.by === 'both') && d.rule !== 'rest' && stOf(p) && !stOf(p).done);   // they have a step open: they point at it
         const kid = (w, lag) => {
           const x = spot(w), u = s.t - s.press[w], flip = x > TX;
           let pose = 'stand', f = K.loop(s.t + 9 + lag, 1.5), y = FEET;
           if (live.phase === 'won') { pose = 'cheer'; f = 0; y -= Math.round(Math.abs(Math.sin((s.t + lag) * Math.PI * 2.2)) * 4); }
-          else if (s.t - s.joy < 0.6 && st !== 'step') { pose = 'cheer'; f = 0; y -= Math.round(Math.sin(Math.min(1, (s.t - s.joy) / 0.5) * Math.PI) * 3); }
+          else if (s.t - s.joy < 0.6) { pose = 'cheer'; f = 0; y -= Math.round(Math.sin(Math.min(1, (s.t - s.joy) / 0.5) * Math.PI) * 3); }
           else if (u < 0.22) { pose = 'tap'; f = K.frame(u < 0.08 ? 1 : 0); }
-          else if (st === 'step' || st === 'cook') { pose = K.pose(w, 'point', 'stand'); f = K.frame(0); }
+          else if (busy(w)) { pose = K.pose(w, 'point', 'stand'); f = K.frame(0); }
           K.hero(w, x, y, pose, f, flip);
         };
         if (mateHere()) kid(mate(), 0.3);
         kid(who, 0);
         if (img) ctx.drawImage(img, 0, TOP, W, 42, 0, TOP, W, 42);
-        // on the counter: the tool of the moment
-        const f = live.need ? clamp(live.n / live.need, 0, 1) : 0, k = st === 'step' || st === 'cook' ? kind() : null;
-        if (st === 'card' || st === 'pick') {                                        // the mixing bowl, filling
+        if (st8 === 'card' || st8 === 'pick') {                                      // on the counter: the mixing bowl, filling
           rect(TX - 22, TY - 14, 44, 14, INK); rect(TX - 21, TY - 13, 42, 12, '#3E7BD6'); rect(TX - 21, TY - 13, 42, 2, '#7CC6F2'); rect(TX - 18, TY - 1, 36, 2, INK);
           live.in.forEach((food, i) => kFood(food, TX - 12 + i * 12, TY - 16));
           for (const q of s.fly) { const u = clamp((s.t - q.at) / 0.45, 0, 1), x = q.x + (TX - q.x) * u, y = q.y + (TY - 16 - q.y) * u - Math.sin(u * Math.PI) * 30; kFood(q.food, x, y, 2 - u); }
-        } else if (k === 'board') {                                                  // the board: a whole thing at first, finer and finer
-          rect(TX - 26, TY - 8, 52, 9, INK); rect(TX - 25, TY - 7, 50, 7, '#C98A4A'); rect(TX - 25, TY - 7, 50, 1, '#E0A868'); rect(TX + 20, TY - 6, 3, 3, INK);
-          if (f < 0.3) kFood(main(), TX - 4, TY - 14, 2);
-          const col = mainCol(), n = Math.round(f * 30);
-          for (let i = 0; i < n; i++) rect(TX - 18 + ((i * 13) % 34), TY - 6 - ((i * 7) % 5), f > 0.6 ? 1 : 2, f > 0.6 ? 1 : 2, i % 3 ? col : kTint(col, -0.3));
-          const u = s.t - Math.max(s.press.ken, s.press.kel), kx = TX + 12, ky = TY - 22 + (u < 0.08 ? 10 : 0);   // the knife, down at each tap
-          rect(kx - 2, ky, 3, 14, '#B8BEC6'); rect(kx - 2, ky, 1, 14, '#FFF8E7'); rect(kx - 2, ky - 7, 3, 7, '#6B4423');
-        } else if (k === 'pound') {                                                  // the mortar, the pestle coming down
-          rect(TX - 16, TY - 18, 32, 18, INK); rect(TX - 15, TY - 17, 30, 16, '#A8A4A0'); rect(TX - 15, TY - 17, 30, 2, '#D0CCC6'); rect(TX - 12, TY - 1, 24, 2, INK);
-          rect(TX - 12, TY - 16, 24, 4, f > 0.5 ? dishCol() : mainCol()); if (f <= 0.5) for (let i = 0; i < 6; i++) rect(TX - 10 + i * 4, TY - 17, 2, 1, kTint(mainCol(), -0.3));
-          const u = s.t - Math.max(s.press.ken, s.press.kel), py = TY - 40 + (u < 0.08 ? 16 : 0);
-          rect(TX + 2, py, 6, 24, INK); rect(TX + 3, py + 1, 4, 22, '#6B4423'); rect(TX + 3, py + 18, 4, 4, '#8A5A34');
-        } else if (k === 'bowl') {                                                   // the bowl, the spoon going round with the finger (what was fried goes in golden)
-          rect(TX - 24, TY - 16, 48, 16, INK); rect(TX - 23, TY - 15, 46, 14, '#3E7BD6'); rect(TX - 23, TY - 15, 46, 2, '#7CC6F2'); rect(TX - 20, TY - 1, 40, 2, INK);
-          L.with.forEach((food, i) => { const col = cookOf('pan') === food ? kFried(BOOK.food[food].look[0], 0.75) : BOOK.food[food].look[0], a = s.spoon + i * 2.1; rect(TX + Math.cos(a) * 12 * (1 - f) - 3, TY - 15 + Math.sin(a) * 2, 6, 2, f > 0.7 ? dishCol() : col); });
-          rect(TX - 20, TY - 14, 40, 1, kTint(dishCol(), 0.2));
-          const a = s.spoon, sx = Math.round(TX + Math.cos(a) * 14), sy = Math.round(TY - 15 + Math.sin(a) * 3);
-          rect(sx - 1, sy - 22, 3, 22, INK); rect(sx, sy - 21, 1, 20, '#D9A86A');
-          if (f < 0.25 && s.t - s.idleAt > 2) { const h = s.t * 3; bits(HAND, Math.round(TX + Math.cos(h) * 18) - 2, Math.round(TY - 10 + Math.sin(h) * 8), '#FFF8E7'); }   // a finger showing how: round and round
-        } else if (k === 'roll') {                                                   // the pastry board, the dough spreading under the pin
-          rect(TX - 34, TY - 6, 68, 7, INK); rect(TX - 33, TY - 5, 66, 5, '#E6C9A0');
-          const dw = Math.round(14 + f * 40); rect(TX - dw / 2 - 1, TY - 9, dw + 2, 5, INK); rect(TX - dw / 2, TY - 8, dw, 3, kTint(mainCol(), 0.3));
-          const px = TX + s.pin; rect(px - 4, TY - 18, 8, 9, INK); rect(px - 3, TY - 17, 6, 7, '#D9A86A'); rect(px - 12, TY - 15, 24, 3, INK); rect(px - 11, TY - 14, 22, 1, '#B98850');
-          if (f < 0.25 && s.t - s.idleAt > 2) bits(HAND, Math.round(TX + Math.sin(s.t * 4) * 22) - 2, TY - 22, '#FFF8E7');   // a finger showing how: back and forth
-        } else if (k === 'crumb' && L.lay) {                                         // a chlebíček: the toppings on saucers in a row, the next one lit; laid on the slice one by one
-          const all = dips(), next = nextDip(), done = dipsDone(), len = all.length, u = clamp((s.t - s.dipAt) / 0.25, 0, 1), end = done >= live.need;
-          all.forEach((d, i) => {
-            const sh = s.shake.food === 'dip' + i && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0, lit = i === next && !end && Math.sin(s.t * 8) > -0.2;
-            if (lit) rect(d.x - 14 + sh, d.y - 20, 28, 25, '#FFD43A');
-            rect(d.x - 12 + sh, d.y - 1, 24, 5, INK); rect(d.x - 11 + sh, d.y, 22, 3, '#FFF8E7');      // a saucer
-            kFood(d.food, d.x + sh, d.y - 9, 2);                                                     // the topping on it, as big as on the shelf
-          });
-          // a slice with its last topping on stays in the middle (with two it goes aside when the next slice gets its first
-          // topping), so the last tap, still on its way to the room, never shows an empty slice and one put aside too many
-          const set = done && done % len === 0 ? done / len - 1 : Math.floor(done / len), on = done - set * len;
-          for (let i = 0; i < set; i++) kSlice(L.dips, len, TX + 30 + i * 6, TY - 8 - i * 4, 1);       // with two: the slice already made, put aside on the counter
-          kSlice(L.dips, on, TX, TY - 14, 2, rect, on ? Math.round((1 - u) * 5) : 0);                    // the slice on the counter, the last topping coming down onto it
-          if (!end && s.t - s.idleAt > 2) bits(HAND, all[next].x - 4, all[next].y + 6 + Math.round(Math.abs(Math.sin(s.t * 5)) * 3), '#FFF8E7');   // nobody tapping here: a finger under the next saucer
-        } else if (k === 'crumb') {                                                  // the bowls in a row, the next one lit; the piece gets its coat
-          const all = dips(), next = nextDip();
-          all.forEach((d, i) => {
-            const sh = s.shake.food === 'dip' + i && s.t - s.shake.at < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0, lit = i === next && Math.sin(s.t * 8) > -0.2;
-            if (lit) rect(d.x - 14 + sh, d.y - 9, 28, 14, '#FFD43A');
-            rect(d.x - 12 + sh, d.y - 7, 24, 10, INK); rect(d.x - 11 + sh, d.y - 6, 22, 8, '#FFF8E7'); rect(d.x - 9 + sh, d.y - 6, 18, 3, BOOK.food[d.food].look[0]);
-          });
-          const d = all[next], u = clamp((s.t - s.dipAt) / 0.3, 0, 1), coat = clamp(live.n / Math.max(1, live.need), 0, 1);
-          const pc = coat > 0.66 ? '#D9A441' : coat > 0.33 ? '#E8C27A' : BOOK.food[main()].look[0];
-          kPix(KFOOD[BOOK.food[main()].look[1]] || KFOOD.meat, d.x + 18, d.y - 22 + Math.round(Math.sin(u * Math.PI) * 8), pc, 2);
-        } else if (k && K8.COOK.includes(k)) {                                        // the pot, pan or oven, and the bar to take it out
-          const u = (s.t - live.cookAt) / K8.COOKLEN, inside = s.t >= live.cookAt, [ga, gb] = K8.GREEN[who];
-          if (k === 'oven') {
-            rect(TX - 26, TY - 44, 52, 44, INK); rect(TX - 25, TY - 43, 50, 42, '#E8E4DC'); rect(TX - 25, TY - 43, 50, 5, '#55545C');
-            rect(TX - 19, TY - 34, 38, 26, INK); rect(TX - 18, TY - 33, 36, 24, inside ? (Math.sin(s.t * 6) > 0 ? '#E0862E' : '#D07020') : '#3B3A42');
-            if (inside) { const c = cookOf('oven'); if (c) kFood(c, TX, TY - 21, 2); else kDish(cfg.dishes[live.dish], TX, TY - 20); }
-          } else {
-            rect(TX - 26, TY - 6, 52, 6, '#3B3A42');
-            if (inside) for (let i = 0; i < 6; i++) rect(TX - 15 + i * 6, TY - 8 - (Math.floor(s.t * 10 + i) % 2), 2, 2, i % 2 ? '#7CC6F2' : '#E0862E');
-            if (k === 'pot') { rect(TX - 18, TY - 28, 36, 20, INK); rect(TX - 17, TY - 27, 34, 18, '#55545C'); rect(TX - 20, TY - 28, 40, 3, INK); rect(TX - 16, TY - 26, 32, 2, cookOf('pot') && inside ? BOOK.food[cookOf('pot')].look[0] : inside && !L.lay ? dishCol() : '#7CC6F2'); rect(TX - 22, TY - 24, 3, 3, INK); rect(TX + 19, TY - 24, 3, 3, INK); }
-            else { rect(TX - 18, TY - 14, 32, 6, INK); rect(TX - 17, TY - 13, 30, 4, '#3B3A42'); rect(TX + 14, TY - 13, 14, 3, INK);
-              const c = cookOf('pan');
-              if (inside && c) {                                                     // its pieces, browning as the needle runs, hopping in the fat
-                const F = BOOK.food[c], P = KPIECE[F.look[1]], col = kFried(F.look[0], Math.round(clamp(u, 0, 1) * 10) / 10);   // in ten shades
-                const at = P ? [[-11, -15], [-5, -15], [1, -15], [7, -15], [-8, -19], [4, -19]] : [[-9, -15], [-2, -15], [5, -15]];
-                at.forEach(([dx, dy], i) => kPix(P || KFOOD[F.look[1]] || KFOOD.round, TX + dx, TY + dy - (Math.floor(s.t * 6 + i * 2) % 5 === 0 ? 1 : 0), col));
-              } else if (inside) kDish(cfg.dishes[live.dish], TX - 2, TY - 15);
-            }
-            if (inside) for (let i = 0; i < 4; i++) { const v = (s.t * 0.8 + i / 4) % 1; rect(TX - 8 + i * 5 + Math.round(Math.sin(s.t * 3 + i) * 2), TY - 32 - v * 22, 2, 2, `rgba(255,248,231,${0.8 * (1 - v)})`); }
-          }
-          if (!inside) {                                                              // going in (cut up for the pan: three pieces, under the bar and down into it)
-            const c = cookOf(k) || main(), F = BOOK.food[c], P = k === 'pan' && cookOf(k) && F && KPIECE[F.look[1]];
-            if (P) { const y = TY - 22 - Math.round(clamp(live.cookAt - s.t, 0, 1) * 26); [[-7, 0], [6, -2], [0, -5]].forEach(([dx, dy]) => kPix(P, TX + dx, y + dy, F.look[0], 2)); }
-            else kFood(c, TX, TY - 40 - Math.round((live.cookAt - s.t) * 20), 2);
-          }
-          // the bar: green where it is just right (this one's own: Kellyn's a little wider), a needle running along it
-          const bx = TX - 40, by = TY - 66, bw = 80;
-          rect(bx - 1, by - 1, bw + 2, 9, INK); rect(bx, by, bw, 7, '#FFF8E7'); rect(bx + Math.round(ga * bw), by, Math.round((gb - ga) * bw), 7, '#1FA463'); rect(bx + Math.round(gb * bw), by, bw - Math.round(gb * bw), 7, '#CC2233');
-          const nx = bx + Math.round(clamp(u, 0, 1) * bw), early = s.t - s.early < 0.5 ? Math.round(Math.sin(s.t * 50) * 2) : 0;
-          if (inside) { rect(nx - 1 + early, by - 4, 3, 15, INK); rect(nx + early, by - 3, 1, 13, '#FFD43A'); }
-          if (inside && u >= ga && u <= gb) bits(KARROW, TX - 6, by - 16 - Math.round(Math.abs(Math.sin(s.t * 10)) * 3), '#7CE07C');
-        } else if (st === 'done') {
+        } else if (working() && counter()) counterDraw();
+        else if (working()) panels();
+        else if (st8 === 'done') {
           const u = clamp((s.t - live.doneAt) / 0.4, 0, 1);
           kDish(cfg.dishes[live.dish], TX, TY - 12 - Math.round(u * 14), 3);
           for (let i = 0; i < 6; i++) { const a = s.t * 2 + i; if (Math.sin(s.t * 9 + i * 2) > 0) rect(TX + Math.cos(a) * 34, TY - 26 + Math.sin(a) * 12, 2, 2, i % 2 ? '#FFD43A' : '#FFF8E7'); }
         }
-        // how far the work has got: a bar under the tool
-        if (st === 'step') { rect(TX - 21, TY + 8, 42, 6, INK); rect(TX - 20, TY + 9, Math.max(1, Math.round(40 * f)), 4, '#FFD43A'); }
         // the table at the front, with everything made so far: on its right, in rows of three from the front (the
         // grown-up's words take its left)
         for (let i = live.made.length - 1; i >= 0; i--) kDish(live.made[i], 144 + (i % 3) * 19, 278 - Math.floor(i / 3) * 13);
