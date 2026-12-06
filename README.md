@@ -43,8 +43,8 @@ sofa and the bookshelf need both kids too: one takes an end and waits until the 
 (`?solo`), a crate stands by each high wall, and the heavy things can be carried alone, slowly.
 
 The two runs, Klínovec and Na vlně, are slaloms seen from above, with the walk's buttons: ◀ ▶ steer through the gates,
-Skok jumps a trunk or a wave, ▼ ducks under the birds. Na vlně is tried on `/v3/` first; the normal game keeps its old
-side-view surf until then (`mode` in `game/world.js`).
+Skok jumps a trunk or a wave, ▼ ducks under the birds. (`mode: 'side'` in `game/world.js` brings back the old
+side-view run with one jump button.)
 
 A place can wait for a set moment (`opens` on a region in `game/world.js`, `xmas` for Christmas): the room keeps its
 levels shut until then, on its own clock, and its pin on the map counts down; at that moment the map shows it open on

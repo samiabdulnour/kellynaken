@@ -4,7 +4,7 @@
 // Ostrov opens on Christmas morning, so the room is played on a clock set to Christmas Day (as CLOCK_SHIFT does).
 globalThis.window = globalThis;
 const game = new URL('../game/', import.meta.url).href;
-// The zkušební verze (/v3/) sees Na vlně as a slalom (world.js TRY); the normal game still as the side view.
+// Both builds, the zkušební verze (/v3/, window.INSPECT) and the normal one, must see both runs as slaloms.
 globalThis.INSPECT = true; await import(game + 'world.js?v3'); const TRYW = globalThis.WORLD;
 delete globalThis.INSPECT; await import(game + 'world.js'); const W = globalThis.WORLD;
 await import(game + 'room.js'); const Room = globalThis.Room;
@@ -27,13 +27,12 @@ const isGate = (o) => o.k === 'gate' || o.k === 'pair', doorsOf = (g) => (g.k ==
   const S = 'world.js';
   const skiN = sceneOf(W, 'babi-klinovec'), skiT = sceneOf(TRYW, 'babi-klinovec'), seaN = sceneOf(W, 'australia-sea'), seaT = sceneOf(TRYW, 'australia-sea');
   check(S, 'Klínovec is a slalom in both builds', skiN.run.mode === 'slalom' && skiT.run.mode === 'slalom', `${skiN.run.mode} / ${skiT.run.mode}`);
-  check(S, 'Na vlně: a slalom on /v3/ only (TRY), the side view on the normal build', seaT.run.mode === 'slalom' && seaN.run.mode === 'side', `${seaT.run.mode} / ${seaN.run.mode}`);
-  check(S, 'Na vlně on the normal build: length, speed and words as before', seaN.run.seconds === 40 && J(seaN.run.speed) === J([70, 105]) && seaN.talk.length === 2 && /pod papouškem zůstaň dole/.test(J(seaN.talk)),
-    () => J({ s: seaN.run.seconds, v: seaN.run.speed, talk: seaN.talk }));
-  check(S, 'Na vlně on /v3/: 45 s, 64 to 96 px/s, the slalom words', seaT.run.seconds === 45 && J(seaT.run.speed) === J([64, 96]) && /bójkami/.test(J(seaT.talk)), () => J({ s: seaT.run.seconds, v: seaT.run.speed }));
+  check(S, 'Na vlně is a slalom in both builds', seaN.run.mode === 'slalom' && seaT.run.mode === 'slalom', `${seaN.run.mode} / ${seaT.run.mode}`);
+  check(S, 'Na vlně is the same in both builds', JSON.stringify(seaN) === JSON.stringify(seaT), '');
+  check(S, 'Na vlně: 45 s, 64 to 96 px/s, the slalom words', seaN.run.seconds === 45 && J(seaN.run.speed) === J([64, 96]) && /bójkami/.test(J(seaN.talk)), () => J({ s: seaN.run.seconds, v: seaN.run.speed }));
   check(S, 'Klínovec: 50 s, 60 to 92 px/s, the slalom words', skiN.run.seconds === 50 && J(skiN.run.speed) === J([60, 92]) && /slalomem/.test(J(skiN.talk)), () => J({ s: skiN.run.seconds, v: skiN.run.speed }));
   // every key the side view (game.js Runner) reads is still there: rolling back is `mode: 'side'`
-  for (const [name, sc] of [['Klínovec', skiN], ['Na vlně', seaN], ['Na vlně /v3/', seaT]])
+  for (const [name, sc] of [['Klínovec', skiN], ['Na vlně', seaN]])
     check(S, 'the side view\'s keys are kept (rollback is one word)', ['seconds', 'speed', 'heart', 'low', 'high', 'art'].every((k) => sc.run[k] !== undefined) && (sc.run.skin === 'ski' ? !!sc.run.say : sc.run.board === true), name);
   const SAY = ['start', 'gate', 'path', 'jump', 'duck', 'low', 'tall', 'heart', 'pair', 'gold', 'half', 'last', 'best', 'ride', 'back', 'oops', 'won'];
   for (const [name, sc, extra] of [['Klínovec', skiT, []], ['Na vlně', seaT, ['pick']]]) {
@@ -51,7 +50,7 @@ const RANGES = { 'babi-klinovec': { gates: [28, 31], things: [8, 16], jump: [2, 
 const HW = { spruce: 9, rock: 8, snowman: 7, reef: 10, fin: 6 };
 const seen = {};
 for (const id of ['babi-klinovec', 'australia-sea']) {
-  const sc = sceneOf(TRYW, id), R = sc.run, P = R.slalom, T = R.seconds, [E0, E1] = P.edge, RG = RANGES[id], S = 'course ' + (id === 'babi-klinovec' ? 'Klínovec' : 'Na vlně');
+  const sc = sceneOf(W, id), R = sc.run, P = R.slalom, T = R.seconds, [E0, E1] = P.edge, RG = RANGES[id], S = 'course ' + (id === 'babi-klinovec' ? 'Klínovec' : 'Na vlně');
   const st = seen[id] = { gates: [], things: [], jump: [], duck: [], inside: [], pickTarget: 0 };
   const LOW = P.things.low, TALL = P.things.tall;
   for (let seed = 1; seed <= 500; seed++) {
@@ -187,9 +186,9 @@ function play(world, placeId, index, { two = true, open = false, save = null, se
   return h;
 }
 const ski = (opt) => play(W, 'babi', 0, { save: OSTROV, ...opt });                 // the normal build, as the server runs it
-const sea = (opt) => play(TRYW, 'australia', 1, { open: true, ...opt });           // /v3/ (every level open), where the surf is a slalom
+const sea = (opt) => play(W, 'australia', 1, { open: true, ...opt });              // the normal build, every level open
 const seedWith = (sc, ok) => { for (let s = 1; s < 5000; s++) if (ok(Room.course.slalom(s, sc).rows)) return s; throw new Error('no seed'); };
-const SKI = sceneOf(W, 'babi-klinovec'), SEA = sceneOf(TRYW, 'australia-sea');
+const SKI = sceneOf(W, 'babi-klinovec'), SEA = sceneOf(W, 'australia-sea');
 const S3 = 'room';
 {
   // the scene starts: on Christmas Day, Klínovec opens from its lock with the ski pass; the slalom's state, no course in it
@@ -424,9 +423,11 @@ const S3 = 'room';
   }
 }
 {
-  // the old side view: a scene with `mode: 'side'` still plays by the old rules
-  const h = play(W, 'australia', 1, { open: true }), sn = h.sn;
-  check(S3, 'side view (Na vlně, normal build): the old state, the old countdown', sn.phase === 'play' && sn.gok === undefined && sn.from === undefined && sn.startAt === XMAS + 1600, () => J(sn));
+  // the old side view: a scene with `mode: 'side'` still plays by the old rules (Na vlně rolled back to its old run)
+  const old = JSON.parse(JSON.stringify(W)), oldSea = old.places.find((p) => p.id === 'australia').scenes[1];
+  Object.assign(oldSea.run, { mode: 'side', seconds: 40, speed: [70, 105] });
+  const h = play(old, 'australia', 1, { open: true }), sn = h.sn;
+  check(S3, 'side view (Na vlně rolled back): the old state, the old countdown', sn.phase === 'play' && sn.gok === undefined && sn.from === undefined && sn.startAt === XMAS + 1600, () => J(sn));
   h.clock.t = sn.startAt + 2000;
   h.ev('ken', { e: 'gate', i: 0, ok: true }); h.ev('ken', { e: 'hurt', i: 40 }); h.ev('ken', { e: 'hurt', i: 40 });
   check(S3, 'side view: `gate` means nothing; `hurt` counts as it always did (no due, no once)', sn.gok === undefined && sn.hurts === 2 && sn.hp.ken === 1, () => J([sn.hurts, sn.hp]));

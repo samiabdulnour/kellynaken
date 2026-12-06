@@ -456,9 +456,9 @@ window.WORLD = {
         { id: 'australia-sea', name: 'Na vlně', at: [167, 106], label: 'below', bg: 'australia-sea', scroll: true, play: 'run', code: 'SURF', thing: { id: 'dalekohled', at: [150, 150] }, ground: 200, tile: 'repeat', pickup: 'boomerang',
           // `speed`: how fast the sea goes by at the start and at the end, in pixels a second; `heart`: when a heart floats by, to
           // jump into for one back (room.js: course.run lays the course out, or course.slalom for the slalom)
-          // The slalom between buoys is tried on the zkušební verze (/v3/) first (TRY); the normal game keeps the side view,
-          // its length, speed and words exactly as they were, until the slalom has been played. Then: mode 'slalom' for both.
-          run: { mode: TRY ? 'slalom' : 'side', seconds: TRY ? 45 : 40, speed: TRY ? [64, 96] : [70, 105], heart: 0.62, low: 'žralok', high: 'papoušek', board: true,
+          // A slalom between buoys, seen from above, like Klínovec. (mode 'side', seconds 40, speed [70, 105] and the two old
+          // sentences below `talk` bring back the old side-view surf, if ever wanted.)
+          run: { mode: 'slalom', seconds: 45, speed: [64, 96], heart: 0.62, low: 'žralok', high: 'papoušek', board: true,
             art: { low: ['aussie', 'fin', 'fin2'], high: ['parrot', 'parrot1', 'parrot2'] },
             slalom: { gate: [56, 46], swing: [24, 38], gap: [1.8, 1.25], pairs: [0.34, 0.5, 0.7], gold: [0.4, 0.58, 0.78], edge: [10, 182],
               things: { tall: ['reef'], low: ['fin'] }, rows: { jump: 'wave', duck: 'parrot' },
@@ -467,13 +467,13 @@ window.WORLD = {
                 low: { fin: 'Žraloka přeskoč, nebo ho objeď!' }, tall: 'Skálu objeď!', heart: 'Jeď pro srdíčko!', pick: 'Najeď na bumerang!', pair: 'Každý svou brankou!',
                 gold: 'Zlaté bójky! Trefíš je?', half: 'Půlka cesty!', last: 'Poslední bójky!', best: 'Mistr vln!', ride: 'Házej bumerang!', back: 'Zase na prkně!',
                 oops: 'Žbluňk!', won: ['Jste zpátky na pláži!', 'Jsi zpátky na pláži!'] } } },
-          talk: TRY
-            ? [['', ['V Byron Bay se zvedají pořádné vlny. Vy to na prkně zvládnete!', 'V Byron Bay se zvedají pořádné vlny. Ty to na prkně zvládneš!']],
+          talk: [['', ['V Byron Bay se zvedají pořádné vlny. Vy to na prkně zvládnete!', 'V Byron Bay se zvedají pořádné vlny. Ty to na prkně zvládneš!']],
               ['', ['Šipkami zatáčíte. Projeďte mezi bójkami!', 'Šipkami zatáčíš. Projeď mezi bójkami!']],
               ['', ['Přes vlnu skočte, pod papoušky se skrčte, žraloky a skály objeďte.', 'Přes vlnu skoč, pod papoušky se skrč, žraloky a skály objeď.']],
               ['', ['Kde jsou dvě branky vedle sebe, jeďte každý svou: Kellyn růžovou, Kendrick modrou.', 'Na vodě je bílá stopa. Když nevíš kudy, jeď po ní.']],
               ['', ['Když někomu dojdou srdíčka, svezete se spolu na jednom prkně.', 'Pozor na srdíčka! Když dojdou, jedeš znovu.']]]
-            : [['', 'V Byron Bay se zvedají pořádné vlny. Vy to zvládnete na prkně!'], ['', 'Na prkno! Žraloka přeskoč, pod papouškem zůstaň dole.']] },
+          // the side view's: [['', 'V Byron Bay se zvedají pořádné vlny. Vy to zvládnete na prkně!'], ['', 'Na prkno! Žraloka přeskoč, pod papouškem zůstaň dole.']]
+          },
         // Koalas sit still, small, in the forks and on the trunks of the bush picture (S15). A hiding place is [x, y, pose]:
         // where its feet are on the picture, and whether it hugs the trunk (branch), looks round it (side) or peeks over leaves (peek).
         { id: 'australia-outback', name: 'Buš', at: [151, 102], label: 'left', bg: 'australia-bush', play: 'find', code: 'KOALA', thing: { id: 'kruh', at: [60, 112] }, ground: 284,
