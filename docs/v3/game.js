@@ -6886,6 +6886,8 @@
     const bad = K8.check(BOOK, sc); if (bad.length) console.warn(`kitchen ${sc.id}: ${bad.join('; ')}`);
   }
   const kTint = (hex, k) => '#' + [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).map((v) => Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)).toString(16).padStart(2, '0')).join('');   // lighter (k > 0) or darker
+  const kMix = (a, b, k) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');   // a, turning k of the way to b
+  const kFried = (hex, k) => kMix(hex, '#7A4420', 0.7 * k);                                  // a food in the pan, k of the way to done (1 is burnt)
   const KPAL = {};
   const kPal = (col) => KPAL[col] || (KPAL[col] = { '#': INK, o: col, '+': kTint(col, 0.4), '-': kTint(col, -0.3), w: '#FFF8E7', g: '#2E8B4E', y: '#FFE58A', p: '#8D8C96', b: '#6E8FC9', r: '#CC2233' });
   // A little picture from rows of letters ('#' ink, 'o' its colour, '+' lighter, '-' darker, and a few fixed colours),
@@ -6922,6 +6924,11 @@
     burnt: ['...####...', '.##o-oo##.', '#oo-oo-oo#', '#o-ooo-oo#', '.########.'],
   };
   const kFood = (id, x, y, k = 1, put = rect) => { const f = BOOK.food[id] || { look: ['#C99A5B', 'round'] }; kPix(KFOOD[f.look[1]] || KFOOD.round, x, y, f.look[0], k, put); };
+  // A piece of a food cut up for the pan, about 5 pixels (a food with no piece of its own goes in whole).
+  const KPIECE = {
+    flat: ['#####', '#++o#', '#+oo#', '#oo-#', '#####'],                               // a square of placka
+    meat: ['.####.', '#+ooo#', '#owo-#', '#oo--#', '.####.'],                          // a chunk of meat
+  };
   // A dish on a plate, about 18 x 10 with its middle at (x, y): heaps (`m`: colour, width, height, across), with bits
   // in them (`dots`: colour, how many), and a few touches of their own.
   const KDISH = {
@@ -7157,6 +7164,7 @@
     const burst = (x, y, cols, n = 8) => { for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; s.bits.push({ x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 24 - 10, g: 60, life: 0.5, w: 2, col: cols[k % cols.length], at: s.t }); } };
     const crumbs = (x, y, col, n) => { for (let k = 0; k < n; k++) s.bits.push({ x: x + (Math.random() - 0.5) * 16, y, vx: (Math.random() - 0.5) * 30, vy: -14 - Math.random() * 14, g: 120, life: 0.5, w: 1 + (k % 2), col, at: s.t }); };
     const main = () => learn().with[0];
+    const cookOf = (k) => (learn().cook && learn().cook[k]) || null;                   // what goes into the pot, pan or oven, if not the main food
     const mainCol = () => (BOOK.food[main()] || { look: ['#C99A5B'] }).look[0];
     const dishCol = () => (learn().lay ? BOOK.food[learn().dips[0]].look[0] : (KDISH[cfg.dishes[live.dish]] || { m: [['#E6B873']] }).m[0][0]);   // a chlebíček: its first topping (the spread being stirred)
     return {
@@ -7319,9 +7327,9 @@
           rect(TX - 12, TY - 16, 24, 4, f > 0.5 ? dishCol() : mainCol()); if (f <= 0.5) for (let i = 0; i < 6; i++) rect(TX - 10 + i * 4, TY - 17, 2, 1, kTint(mainCol(), -0.3));
           const u = s.t - Math.max(s.press.ken, s.press.kel), py = TY - 40 + (u < 0.08 ? 16 : 0);
           rect(TX + 2, py, 6, 24, INK); rect(TX + 3, py + 1, 4, 22, '#6B4423'); rect(TX + 3, py + 18, 4, 4, '#8A5A34');
-        } else if (k === 'bowl') {                                                   // the bowl, the spoon going round with the finger
+        } else if (k === 'bowl') {                                                   // the bowl, the spoon going round with the finger (what was fried goes in golden)
           rect(TX - 24, TY - 16, 48, 16, INK); rect(TX - 23, TY - 15, 46, 14, '#3E7BD6'); rect(TX - 23, TY - 15, 46, 2, '#7CC6F2'); rect(TX - 20, TY - 1, 40, 2, INK);
-          L.with.forEach((food, i) => { const col = BOOK.food[food].look[0], a = s.spoon + i * 2.1; rect(TX + Math.cos(a) * 12 * (1 - f) - 3, TY - 15 + Math.sin(a) * 2, 6, 2, f > 0.7 ? dishCol() : col); });
+          L.with.forEach((food, i) => { const col = cookOf('pan') === food ? kFried(BOOK.food[food].look[0], 0.75) : BOOK.food[food].look[0], a = s.spoon + i * 2.1; rect(TX + Math.cos(a) * 12 * (1 - f) - 3, TY - 15 + Math.sin(a) * 2, 6, 2, f > 0.7 ? dishCol() : col); });
           rect(TX - 20, TY - 14, 40, 1, kTint(dishCol(), 0.2));
           const a = s.spoon, sx = Math.round(TX + Math.cos(a) * 14), sy = Math.round(TY - 15 + Math.sin(a) * 3);
           rect(sx - 1, sy - 22, 3, 22, INK); rect(sx, sy - 21, 1, 20, '#D9A86A');
@@ -7360,15 +7368,26 @@
           if (k === 'oven') {
             rect(TX - 26, TY - 44, 52, 44, INK); rect(TX - 25, TY - 43, 50, 42, '#E8E4DC'); rect(TX - 25, TY - 43, 50, 5, '#55545C');
             rect(TX - 19, TY - 34, 38, 26, INK); rect(TX - 18, TY - 33, 36, 24, inside ? (Math.sin(s.t * 6) > 0 ? '#E0862E' : '#D07020') : '#3B3A42');
-            if (inside) kDish(cfg.dishes[live.dish], TX, TY - 20);
+            if (inside) { const c = cookOf('oven'); if (c) kFood(c, TX, TY - 21, 2); else kDish(cfg.dishes[live.dish], TX, TY - 20); }
           } else {
             rect(TX - 26, TY - 6, 52, 6, '#3B3A42');
             if (inside) for (let i = 0; i < 6; i++) rect(TX - 15 + i * 6, TY - 8 - (Math.floor(s.t * 10 + i) % 2), 2, 2, i % 2 ? '#7CC6F2' : '#E0862E');
-            if (k === 'pot') { rect(TX - 18, TY - 28, 36, 20, INK); rect(TX - 17, TY - 27, 34, 18, '#55545C'); rect(TX - 20, TY - 28, 40, 3, INK); rect(TX - 16, TY - 26, 32, 2, inside && !L.lay ? dishCol() : '#7CC6F2'); rect(TX - 22, TY - 24, 3, 3, INK); rect(TX + 19, TY - 24, 3, 3, INK); }
-            else { rect(TX - 18, TY - 14, 32, 6, INK); rect(TX - 17, TY - 13, 30, 4, '#3B3A42'); rect(TX + 14, TY - 13, 14, 3, INK); if (inside) kDish(cfg.dishes[live.dish], TX - 2, TY - 15); }
+            if (k === 'pot') { rect(TX - 18, TY - 28, 36, 20, INK); rect(TX - 17, TY - 27, 34, 18, '#55545C'); rect(TX - 20, TY - 28, 40, 3, INK); rect(TX - 16, TY - 26, 32, 2, cookOf('pot') && inside ? BOOK.food[cookOf('pot')].look[0] : inside && !L.lay ? dishCol() : '#7CC6F2'); rect(TX - 22, TY - 24, 3, 3, INK); rect(TX + 19, TY - 24, 3, 3, INK); }
+            else { rect(TX - 18, TY - 14, 32, 6, INK); rect(TX - 17, TY - 13, 30, 4, '#3B3A42'); rect(TX + 14, TY - 13, 14, 3, INK);
+              const c = cookOf('pan');
+              if (inside && c) {                                                     // its pieces, browning as the needle runs, hopping in the fat
+                const F = BOOK.food[c], P = KPIECE[F.look[1]], col = kFried(F.look[0], Math.round(clamp(u, 0, 1) * 10) / 10);   // in ten shades
+                const at = P ? [[-11, -15], [-5, -15], [1, -15], [7, -15], [-8, -19], [4, -19]] : [[-9, -15], [-2, -15], [5, -15]];
+                at.forEach(([dx, dy], i) => kPix(P || KFOOD[F.look[1]] || KFOOD.round, TX + dx, TY + dy - (Math.floor(s.t * 6 + i * 2) % 5 === 0 ? 1 : 0), col));
+              } else if (inside) kDish(cfg.dishes[live.dish], TX - 2, TY - 15);
+            }
             if (inside) for (let i = 0; i < 4; i++) { const v = (s.t * 0.8 + i / 4) % 1; rect(TX - 8 + i * 5 + Math.round(Math.sin(s.t * 3 + i) * 2), TY - 32 - v * 22, 2, 2, `rgba(255,248,231,${0.8 * (1 - v)})`); }
           }
-          if (!inside) kFood(main(), TX, TY - 40 - Math.round((live.cookAt - s.t) * 20), 2);       // going in
+          if (!inside) {                                                              // going in (cut up for the pan: three pieces, under the bar and down into it)
+            const c = cookOf(k) || main(), F = BOOK.food[c], P = k === 'pan' && cookOf(k) && F && KPIECE[F.look[1]];
+            if (P) { const y = TY - 22 - Math.round(clamp(live.cookAt - s.t, 0, 1) * 26); [[-7, 0], [6, -2], [0, -5]].forEach(([dx, dy]) => kPix(P, TX + dx, y + dy, F.look[0], 2)); }
+            else kFood(c, TX, TY - 40 - Math.round((live.cookAt - s.t) * 20), 2);
+          }
           // the bar: green where it is just right (this one's own: Kellyn's a little wider), a needle running along it
           const bx = TX - 40, by = TY - 66, bw = 80;
           rect(bx - 1, by - 1, bw + 2, 9, INK); rect(bx, by, bw, 7, '#FFF8E7'); rect(bx + Math.round(ga * bw), by, Math.round((gb - ga) * bw), 7, '#1FA463'); rect(bx + Math.round(gb * bw), by, bw - Math.round(gb * bw), 7, '#CC2233');
