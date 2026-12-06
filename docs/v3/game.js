@@ -10,6 +10,8 @@
   const WORLD = window.WORLD, places = WORLD.places, pins = WORLD.planet.pins;
   const knownWhere = (w) => !!w && (!w.region || !!WORLD.regions[w.region]) && (!w.place || places.some((p) => p.id === w.place)) && (!w.gate || places.some((p) => p.id === w.gate.place));   // a place this page has
   const INSPECT = !!window.INSPECT;           // v3: one player, every level open, for trying levels out
+  const OPEN = INSPECT || !!window.OPEN;      // v3, and v2: the two-phone game with every level open
+  const ROOM = window.ROOM || '';             // v2: a room of its own on the server, apart from the real game's
 
   // ---- the line to the room ----
   const Net = (() => {
@@ -50,7 +52,7 @@
     // try comes at once (300 ms), later ones every 1.5 s.
     function listen() {
       const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}), ...(save.paint ? { paint: save.paint } : {}) };
-      es = new EventSource(`${base}/api/stream?who=${who}&id=${save.id}&save=${encodeURIComponent(JSON.stringify(mine))}`);
+      es = new EventSource(`${base}/api/stream?who=${who}&id=${save.id}${ROOM ? `&room=${ROOM}` : ''}&save=${encodeURIComponent(JSON.stringify(mine))}`);
       heardAt = Date.now();
       es.onmessage = (e) => { heardAt = Date.now(); tries = 0; let m = null; try { m = JSON.parse(e.data); } catch (err) {} if (m) take(m); };
       es.addEventListener('ping', () => { heardAt = Date.now(); tries = 0; });
@@ -65,7 +67,7 @@
       leave(); who = w;
       const mine = { places: save.places, album: save.album, round: save.round | 0, stars: save.stars || {}, ...(Array.isArray(save.used) ? { things: save.things || [], used: save.used } : {}), ...(save.paint ? { paint: save.paint } : {}) };
       if (solo) {
-        const r = Room.create({ world: WORLD, solo: true, open: INSPECT, now: () => Date.now(), emit: (to, m) => { if (to === 'all' || to === who) { const copy = JSON.parse(JSON.stringify(m)); setTimeout(() => { if (room === r) take(copy); }, 0); } } });
+        const r = Room.create({ world: WORLD, solo: true, open: OPEN, now: () => Date.now(), emit: (to, m) => { if (to === 'all' || to === who) { const copy = JSON.parse(JSON.stringify(m)); setTimeout(() => { if (room === r) take(copy); }, 0); } } });
         room = r; clearInterval(ticker); ticker = setInterval(() => { if (room === r) r.tick(); }, 250);
         return r.join(who, mine);
       }
@@ -88,7 +90,7 @@
       if (!who) return;
       if (m.type === 'fx') m = { ...m, n: ++seq, ...(off !== null ? { w: Math.round(Date.now() + off) } : {}) };
       // `key` is this device; a message may carry an `id` of its own. The answer (or null) comes once it has got there.
-      return fetch(`${base}/api/act`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...m, who, key: save.id }) }).then((r) => r.json()).catch(() => null);
+      return fetch(`${base}/api/act`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...m, who, key: save.id, ...(ROOM ? { room: ROOM } : {}) }) }).then((r) => r.json()).catch(() => null);
     }
     return { hear, join, leave, send, solo, now: () => Date.now() + (off || 0), get who() { return who; }, get state() { return state; } };
   })();
@@ -98,13 +100,13 @@
   const heroName = (w = me()) => WORLD.heroes[w].name;
   const clock = (sn) => (Net.now() - sn.startAt) / 1000;                 // seconds into a game, the same on both devices
 
-  // Who may play what. In the version for trying levels out (v3, window.INSPECT) everything is open.
+  // Who may play what. In the versions for trying levels out (v3, window.INSPECT; v2, window.OPEN) everything is open.
   const progress = (p) => (st() && st().save.places[p.id]) || { scene: 0, done: false };
   // Every level in the order they are played, and what each is now (the room's rule, Room.status): 'done' (won before:
   // played again whenever they like), 'todo' (the one new level), 'gate' (the new level, locked until the thing found
   // in the level before it is used on it), 'locked' (later).
   const LEVELS = Room.chain(WORLD);
-  const states = () => Room.status(WORLD, st() && st().save, INSPECT, Net.now());
+  const states = () => Room.status(WORLD, st() && st().save, OPEN, Net.now());
   const levelOf = (p, i) => LEVELS.find((l) => l.p === p && l.i === i);
   const levelState = (p, i) => states()[levelOf(p, i).g];
   const fullName = (p) => (p.area ? `${p.name} · ${p.area}` : p.name);
@@ -381,7 +383,7 @@
         if (o && o.key === `${place.id}:${index}` && opened < 0 && Net.now() - o.at < 5000) {      // it opened (here, or on the other phone)
           opened = t; held = null; fillStrip(); say(`Odemčeno! ${l.sc.name}, jdeme na to!`); beep(784, 988, 1175); cheer('Odemčeno!');
         }
-        if (opened < 0 && Room.status(WORLD, s.save, INSPECT, Net.now())[l.g] !== 'gate') { opened = t; say('Odemčeno!'); }
+        if (opened < 0 && Room.status(WORLD, s.save, OPEN, Net.now())[l.g] !== 'gate') { opened = t; say('Odemčeno!'); }
       },
       tap(x, y) { if (Math.hypot(x - LX, y - LY) < 30) useOn(); else if (held) { beep(180); say('Klepni přímo na zámek.'); } },
       update(dt) {
@@ -552,6 +554,7 @@
       this.hop = null;
       add(`<div class="logo">${esc(WORLD.title).replace(' a ', '<br>a ')}<small>${esc(WORLD.subtitle)}</small>${(WORLD.credits || []).length ? `<small class="credits">${WORLD.credits.map(esc).join('<br>')}</small>` : ''}</div>`);
       if (INSPECT) add('<p class="tip up">Zkušební verze: hraješ sám a všechno je odemčené.</p>');
+      else if (OPEN) add('<p class="tip up">Verze v2: hrajete spolu a všechno je odemčené.</p>');
       const pick = add(`<div class="pick"><p>${esc(this.note || (INSPECT ? 'Za koho hraješ?' : 'Kdo hraje?'))}</p><div>
         <button class="btn red" data-who="ken">${face('ken', 3)}${esc(WORLD.heroes.ken.name)}</button>
         <button class="btn pink" data-who="kel">${face('kel', 3)}${esc(WORLD.heroes.kel.name)}</button></div></div>`);
@@ -691,7 +694,7 @@
     // that moment, and one that opens at Christmas (`xmas`) is a Christmas tree till Tři králové. In the version for
     // trying levels out, a region is open already.
     const timed = (pin) => { const o = pin.region ? WORLD.regions[pin.region] : laterOf(pin); return o && o.opens ? o : null; };
-    const counting = (pin) => { const o = timed(pin); return !!o && untilOpen(o) > 0 && !(pin.region && INSPECT); };
+    const counting = (pin) => { const o = timed(pin); return !!o && untilOpen(o) > 0 && !(pin.region && OPEN); };
     const festive = (pin) => { const o = timed(pin); return !!o && !!o.xmas && untilOpen(o) > -XMAS_AFTER; };
     const opened = () => M.pins.map((pin) => `${counting(pin) ? 0 : 1}${festive(pin) ? 1 : 0}`).join(',');   // redrawn when either changes
     let t = 0, wait = null, waitText = '', was = '';                              // wait: the place whose countdown the tip is showing
@@ -776,7 +779,7 @@
         bar.querySelector('[data-back]').addEventListener('click', () => { beep(440); Net.send({ type: 'back' }); });
         bagButton();
         const done = inRegion(id).every((p) => progress(p).done);
-        tip = add(`<p class="tip map">${INSPECT ? 'Zkušební verze: všechno je odemčené.' : done ? 'Tady je hotovo! Zahrát si můžete cokoli znovu.' : 'Klepni na místo, které svítí červeně.'}</p>`);
+        tip = add(`<p class="tip map">${INSPECT ? 'Zkušební verze: všechno je odemčené.' : OPEN ? 'Verze v2: všechno je odemčené.' : done ? 'Tady je hotovo! Zahrát si můžete cokoli znovu.' : 'Klepni na místo, které svítí červeně.'}</p>`);
         labels();
         draft(R.bg);
       },
@@ -835,7 +838,7 @@
         const card = add(`<div class="card"><h2>${esc(sc.name)}</h2><p>Tahle část se teprve staví.</p><button class="btn">Dál</button></div>`);
         card.querySelector('button').addEventListener('click', () => { beep(520, 660); Net.send({ type: 'done' }); });
       }
-      if (sn.phase === 'play' && !act) act = { run: Runner, platform: Platform, drums: Drums, shoot: Shoot, echo: Echo, find: Find, salon: Salon, memory: Memory, rescue: Rescue, tower: Tower, flat: Flat, kitchen: Kitchen, paint: Paint }[sc.play](sc, place, sn);
+      if (sn.phase === 'play' && !act) act = { run: sc.run && sc.run.mode === 'slalom' ? Slalom : Runner, platform: Platform, drums: Drums, shoot: Shoot, echo: Echo, find: Find, salon: Salon, memory: Memory, rescue: Rescue, tower: Tower, flat: Flat, kitchen: Kitchen, paint: Paint }[sc.play](sc, place, sn);
       if (act) act.sync(sn);
       if (act && (sn.phase === 'won' || sn.phase === 'lost') && was !== sn.phase) act.over(sn.phase === 'won');
       if (sn.phase === 'won' && was !== 'won' && was !== null && sc.thing && sc.thing.win) {          // a thing that comes with the win: off into the bag
@@ -1027,20 +1030,35 @@
   }
   // The buttons along the bottom, the same in every game: moving (◀ ▶, held down) under the left thumb, the main
   // thing to do under the right one, big and yellow. Tapping the picture still works as well.
-  // A key is { id, label, side: 'left' | 'right', big, hidden, count, press(), release() }; 'left' and 'right' are arrows.
-  function pad(keys, look) {
-    const html = (k) => `<button class="key${k.big ? ' big' : ''}" data-k="${k.id}"${k.hidden ? ' hidden' : ''}>${k.id === 'left' || k.id === 'right' || k.id === 'duck' ? `<i class="arrow ${k.id}"></i>` : `<span>${esc(k.label)}</span>`}${k.count !== undefined ? '<b></b>' : ''}</button>`;
+  // A key is { id, label, side: 'left' | 'right', big, hidden, count, pic, press(), release() }; 'left' and 'right' are
+  // arrows; `pic`: a key with a picture instead of a word (see `pic` below).
+  // `slide` (the slalom): a thumb slid from ◀ onto ▶ (or back) without lifting turns that way, as rocking it between the
+  // two is the whole way to steer there; over ▼ on the way, or off the pad, the arrow it is on stays held. There each
+  // finger is followed (`fingers`: the key it is on now), and a key lets go only when no finger is on it any more.
+  function pad(keys, look, slide) {
+    const html = (k) => `<button class="key${k.big ? ' big' : ''}" data-k="${k.id}"${k.hidden ? ' hidden' : ''}>${k.id === 'left' || k.id === 'right' || k.id === 'duck' ? `<i class="arrow ${k.id}"></i>` : k.pic ? '<span></span>' : `<span>${esc(k.label)}</span>`}${k.count !== undefined ? '<b></b>' : ''}</button>`;
     const el = add(`<div class="pad${look ? ' ' + look : ''}"><div>${keys.filter((k) => k.side === 'left').map(html).join('')}</div><div>${keys.filter((k) => k.side !== 'left').map(html).join('')}</div></div>`);
     const btn = (id) => el.querySelector(`[data-k="${id}"]`);
+    const fingers = new Map(), arrows = keys.filter((k) => k.id === 'left' || k.id === 'right');
+    const lift = (k) => { const b = btn(k.id); if (!b.classList.contains('on') || (slide && [...fingers.values()].includes(k))) return; b.classList.remove('on'); if (k.release) k.release(); };
     for (const k of keys) {
       const b = btn(k.id);
-      const off = () => { if (!b.classList.contains('on')) return; b.classList.remove('on'); if (k.release) k.release(); };
+      const off = slide ? (e) => { const now = fingers.get(e.pointerId); if (!now) return; fingers.delete(e.pointerId); lift(now); } : () => lift(k);
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault(); e.stopPropagation(); if (b.disabled || (st() && st().scene && st().scene.paused)) return;
+        if (slide) fingers.set(e.pointerId, k);
         b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (x) { /* not every browser */ }
         if (k.press) k.press();
       });
       for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, off);
+      if (slide && arrows.includes(k)) b.addEventListener('pointermove', (e) => {
+        const now = fingers.get(e.pointerId); if (!now || !arrows.includes(now)) return;
+        const under = document.elementFromPoint(e.clientX, e.clientY), to = under && under.closest ? under.closest('.key') : null;
+        const k2 = to && el.contains(to) && !to.disabled ? arrows.find((q) => q.id === to.dataset.k && q !== now) : null;
+        if (!k2) return;
+        fingers.set(e.pointerId, k2); lift(now);
+        if (!to.classList.contains('on')) { to.classList.add('on'); if (k2.press) k2.press(); }
+      });
       b.addEventListener('contextmenu', (e) => e.preventDefault());
       // iPhones: a finger held on a button must not bring up the magnifier, select text or zoom in. Cancelling the
       // touch stops all of that; the pointer events the buttons work by still arrive.
@@ -1053,6 +1071,7 @@
       count(id, n) { const b = btn(id).querySelector('b'); if (b) b.textContent = n; },
       mark(id, yes) { const b = btn(id); if (b) b.classList.toggle('ready', !!yes); },
       point(id, yes) { const b = btn(id); if (b) b.classList.toggle('point', !!yes); },   // a finger over it
+      pic(id, el) { const sp = btn(id) && btn(id).querySelector('span'); if (sp) sp.replaceChildren(el); },   // the key's picture (a canvas)
     };
   }
   const hearts = (el, n, max) => { el.innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join(''); };
@@ -1129,6 +1148,310 @@
       rect(x - 5, y - 2, 10, 4, '#2B2F38'); rect(x - 8, y - 3, 4, 4, '#2B2F38'); rect(x - 10, y - 2, 2, 1, '#4A4F5C'); rect(x - 7, y - 2, 1, 1, '#FFF8E7'); rect(x + 5, y - 1, 4, 2, '#2B2F38');
       if (Math.floor(t * 6) % 2) rect(x - 3, y - 7, 6, 5, '#3A3F4C'); else rect(x - 3, y + 2, 6, 4, '#3A3F4C');
     }
+  }
+
+  // ---- drawn by both runs (Runner and Slalom) ----
+  // A fat pixel arrow with a dark rim, its point at (x, y): up (jump), down onto a bar (stay down: `dir` true or
+  // 'down'), or sideways ('left', 'right': steer that way).
+  function arrow(x, y, dir) {
+    if (dir === 'left' || dir === 'right') {
+      const s = dir === 'left' ? 1 : -1, col = (c, cc, rim) => rect(x + s * c - rim, y - c - rim, 1 + rim * 2, c * 2 + 1 + rim * 2, cc);
+      for (const [cc, rim] of [[INK, 1], ['#FFD43A', 0]]) {
+        for (let c = 0; c < 6; c++) col(c, cc, rim);
+        rect((dir === 'left' ? x + 6 : x - 10) - rim, y - 2 - rim, 5 + rim * 2, 5 + rim * 2, cc);          // the stem
+      }
+      return;
+    }
+    const down = dir === true || dir === 'down', d = down ? -1 : 1, row = (r, c, rim) => rect(x - r - rim, y + d * r - rim, r * 2 + 1 + rim * 2, 1 + rim * 2, c);
+    for (const [c, rim] of [[INK, 1], ['#FFD43A', 0]]) {
+      for (let r = 0; r < 6; r++) row(r, c, rim);
+      rect(x - 2 - rim, (down ? y - 10 : y + 6) - rim, 5 + rim * 2, 5 + rim * 2, c);           // the stem
+      if (down) rect(x - 5 - rim, y + 3 - rim, 11 + rim * 2, 2 + rim * 2, c);                 // the bar: down to the water, and stay
+    }
+  }
+  // The boomerang centred on (x, y), at a size, turned by `tilt` (radians); without the art, two sticks.
+  function boom(x, y, size, pose, tilt) {
+    if (!K.has('aussie', pose)) { rect(x - 5, y - 2, 10, 3, '#D2A064'); rect(x - 5, y - 2, 3, 7, '#D2A064'); return; }
+    if (!tilt) return K.figure('aussie', x, y + Math.round(27 * size), pose, 0, false, size);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(tilt); K.figure('aussie', 0, Math.round(27 * size), pose, 0, false, size); ctx.restore();
+  }
+  // A few twinkling pixels going round (x, y), u seconds in.
+  function sparkle(x, y, n, u) {
+    for (let j = 0; j < n; j++) {
+      const an = j * (6.283 / n) + u * 5, r = 7 + (j % 2) * 2;
+      if ((Math.floor(u * 16) + j) % 3) rect(x + Math.round(Math.cos(an) * r), y + Math.round(Math.sin(an) * r), 1, 1, j % 2 ? '#FFFFFF' : '#FFD43A');
+    }
+  }
+  // How many things the partner has passed since this one fell off: three, and they are back.
+  function dots(x, y, n) {
+    for (let k = 0; k < 3; k++) { rect(x - 8 + k * 6, y, 5, 5, INK); rect(x - 7 + k * 6, y + 1, 3, 3, k < n ? '#FFD43A' : '#7A6F6A'); }
+  }
+
+  // ---- the slalom seen from above (world.js run.mode 'slalom', see Slalom): its pictures until art comes ----
+  // Screen y grows down the slope; x runs across it. `y` is always the snow (or the water) under a thing, its feet.
+  // The optional P38/P39 sheets would replace these; the 'slope' sheet (P33) the four ski things.
+  const TOP = {
+    snow: '#F4F8FC', cord: '#E3ECF6', track: '#C9D8E8', deep: '#FCFDFF', shade: 'rgba(120,150,190,.35)', grey: '#7A6F6A', sea: '#2C9BD8', swell: '#4FB3E8', deepSea: '#2589C4', seaShade: 'rgba(18,48,92,.35)',
+    cloth: { a: '#CC2233', b: '#1F55D6', pink: '#F0448F', blue: '#1F55D6', gold: '#FFD43A', grey: '#7A6F6A', done: '#3DBE5A' },
+    dark: { a: '#8E1724', b: '#153C99', pink: '#B82E6B', blue: '#153C99', gold: '#C9971C', grey: '#5B524E', done: '#23863A' },
+    buoy: { a: '#FFD43A', b: '#E8742A', pink: '#F0448F', blue: '#3E7BD6', gold: '#F2A900', grey: '#7A6F6A', done: '#3DBE5A' },   // gold: deeper than the yellow buoys
+  };
+  // A little star with an ink rim, centred on (x, y): the mark of Kendrick's gold gates.
+  const STAR = ['...#...', '...#...', '#######', '.#####.', '..###..', '.##.##.', '.#...#.'];
+  function goldStar(x, y, fill) {
+    for (const [c, rim] of [[INK, 1], [fill, 0]]) STAR.forEach((row, r) => { for (let k = 0; k < 7; k++) if (row[k] === '#') rect(x - 3 + k - rim, y - 3 + r - rim, 1 + rim * 2, 1 + rim * 2, c); });
+  }
+  // A filled oval with a rim, centred on (cx, cy), rx across and ry up and down.
+  function blob(cx, cy, rx, ry, fill, rim) {
+    const w = (r) => Math.round(rx * Math.sqrt(Math.max(0, 1 - (r * r) / (ry * ry))));
+    if (rim) for (let r = -ry; r <= ry; r++) rect(cx - w(r) - 1, cy + r, 2 * w(r) + 2, 1, rim);
+    for (let r = -ry + 1; r <= ry - 1; r++) rect(cx - w(r), cy + r, 2 * w(r), 1, fill);
+  }
+  // The groomed piste: corduroy running down it (broken lines every 7 px), going up the screen as they ride down
+  // (`scroll`: how far, so that the snow at distance d is at y = y0 + d - scroll), the orange net on poles along its
+  // edges, deeper snow and snowy spruces beyond (further off, so a little slower).
+  function pisteTop(scroll, y0, e0, e1) {
+    rect(-4, 0, W + 8, H, TOP.deep);
+    rect(e0, 0, e1 - e0, H, TOP.snow);
+    for (let x = e0 + 4, c = 0; x < e1 - 2; x += 7, c++) {
+      const P = 23, o = (((y0 - scroll + c * 9) % P) + P) % P;
+      for (let y = o - P; y < H; y += P) rect(x, y, 1, 14, TOP.cord);
+    }
+    const o40 = (((y0 - scroll) % 40) + 40) % 40;
+    for (const ex of [e0, e1]) rect(ex, 0, 1, H, '#E3ECF6');
+    for (let y = o40 - 40; y < H + 12; y += 40) for (const ex of [e0, e1]) {
+      for (let k = 3; k < 38; k += 3) rect(ex, y + k - 8, 1, 1, 'rgba(232,116,42,.6)');     // the net between the poles
+      rect(ex, y - 10, 1, 10, '#E8742A'); rect(ex, y - 11, 1, 1, INK); rect(ex - 1, y, 3, 1, '#FFFFFF');
+    }
+    const o48 = (((y0 - scroll * 0.8) % 48) + 48) % 48;
+    for (let y = o48 - 48; y < H + 48; y += 48) { slalomThing('spruce', 2, y, 0); slalomThing('spruce', W - 2, y + 24, 0); }
+  }
+  // The sea seen from above: swell going by in rows of lighter dashes, drifting a little, darker water between, the
+  // sun glinting here and there, and foam along both sides (where the waves break on the sandbanks).
+  function seaTop(scroll, y0, e0, e1, t) {
+    rect(-4, 0, W + 8, H, TOP.sea);
+    const o = (((y0 - scroll) % 24) + 24) % 24;
+    for (let y = o - 24, n = Math.floor((scroll - y0) / 24); y < H + 24; y += 24, n++) {
+      const dx = ((((n * 13 + t * 5) % 22) + 22) % 22);
+      for (let x = -22 + dx; x < W; x += 22) { rect(Math.round(x), y, 7, 1, TOP.swell); rect(Math.round(x) + 11, y + 12, 5, 1, TOP.deepSea); }
+      for (let k = 0; k < 3; k++) { const gx = ((n * 53 + k * 71) % 180 + 180) % 180 + 6; if (Math.sin(t * 3 + n + k * 2) > 0.7) rect(gx, y + 6 + k * 4, 1, 1, '#FFFFFF'); }   // a glint
+    }
+    for (const ex of [e0, e1]) {
+      const side = ex < W / 2 ? -1 : 1;
+      rect(side < 0 ? -4 : ex + 2, 0, side < 0 ? ex + 2 : W - ex + 2, H, 'rgba(255,255,255,.12)');                 // the shallower water outside
+      for (let y = ((o * 2) % 6) - 6; y < H; y += 6) rect(ex + Math.round(Math.sin((y + scroll) * 0.15 + t * 2)), y, 2, 3, 'rgba(255,255,255,.7)');
+    }
+  }
+  // Byron Bay's beach at the end of the surf, the water's edge at y and the sand below it: the shallows, foam washing up
+  // and back, wet sand, dry sand, and the lifesavers' red-and-yellow flags to come in between.
+  function beachTop(y, t) {
+    y = Math.round(y);
+    if (y > H + 20) return;
+    rect(-4, y - 22, W + 8, 22, 'rgba(150,225,240,.4)');                                        // the shallows over the sand
+    const wash = Math.round(Math.sin(t * 1.4) * 3);
+    for (let x = -2; x < W + 2; x += 2) {
+      const e = y + wash + Math.round(Math.sin(x * 0.09 + t * 1.8) * 2);
+      rect(x, e, 2, H - e + 4, '#D9B97A'); rect(x, e + 6, 2, H - e, '#F2D8A0');                    // wet sand, then dry
+      rect(x, e - 2, 2, 2, '#FFFFFF'); if ((x >> 1) % 3 === 0) rect(x, e - 4, 2, 1, 'rgba(255,255,255,.7)');   // the foam's edge
+    }
+    for (let k = 0; k < 40; k++) { const sx = (k * 37) % W, sy = y + 12 + ((k * 23) % 70); if (sy < H) rect(sx, sy, 1, 1, '#C9A766'); }   // a few grains
+    for (const fx of [40, 152]) {                                                               // a flag on a pole, half red, half yellow
+      const fy = y + 30, wv = Math.round(Math.sin(t * 6 + fx)); if (fy - 22 > H) continue;
+      rect(fx - 3, fy - 1, 7, 2, 'rgba(120,90,40,.35)'); rect(fx, fy - 22, 1, 22, INK);
+      rect(fx + 1, fy - 22 + wv, 8, 3, '#CC2233'); rect(fx + 1, fy - 19 + wv, 8, 3, '#FFD43A'); rect(fx + 9, fy - 22 + wv, 1, 6, INK);
+    }
+    rect(92, y + 40, 12, 6, '#3E7BD6'); rect(92, y + 42, 12, 1, '#FFFFFF'); rect(92, y + 44, 12, 1, '#FFFFFF');   // somebody's towel
+  }
+  // A thing to steer round, its feet at (x, y). `u`: seconds since it was hit or knocked out (undefined: not); `dir`:
+  // which way it is going (a fin: -1 left, 1 right).
+  //   spruce 26 x 42 (tall), rock 18 x 11, snowman 16 x 26 (a pot for a hat), reef 18 x 30 (tall: a sea stack, foam round it), fin (sprite)
+  function slalomThing(kind, x, y, t, u, dir) {
+    x = Math.round(x); y = Math.round(y);
+    const hit = u !== undefined && u >= 0;
+    if (kind === 'spruce') {
+      const dx = hit && u < 0.3 ? (Math.floor(u * 30) % 2 ? 1 : -1) : 0;                  // bumped: it shakes
+      rect(x - 11, y - 1, 22, 3, TOP.shade);
+      rect(x - 1, y - 4, 3, 4, '#6E4420');
+      for (const [wd, h, top] of [[26, 12, 15], [20, 11, 24], [14, 10, 32], [8, 9, 39]]) {
+        for (let r = 0; r < h; r++) { const ww = Math.round(wd * (0.3 + 0.7 * r / (h - 1))); rect(x + dx - (ww >> 1), y - top + r, ww, 1, r < 2 ? '#FFFFFF' : r % 3 ? '#2F6B3A' : '#285C32'); }
+        rect(x + dx - (wd >> 1), y - top + h - 1, wd, 1, '#1F4A28');
+      }
+      rect(x + dx - 1, y - 42, 2, 3, '#FFFFFF');
+      return;
+    }
+    if (kind === 'rock') {
+      const dx = hit && u < 0.3 ? (Math.floor(u * 20) % 2 ? 1 : -1) : 0;
+      x += dx; rect(x - 9, y - 1, 18, 3, TOP.shade);
+      rect(x - 8, y - 8, 16, 8, INK); rect(x - 9, y - 6, 18, 5, INK); rect(x - 6, y - 10, 12, 2, INK);
+      rect(x - 7, y - 7, 14, 6, '#8A8F9C'); rect(x - 8, y - 5, 16, 3, '#8A8F9C'); rect(x - 5, y - 9, 10, 2, '#8A8F9C');
+      rect(x - 5, y - 10, 10, 2, '#FFFFFF'); rect(x - 7, y - 8, 9, 1, '#FFFFFF'); rect(x - 6, y - 7, 4, 1, '#FFFFFF');
+      rect(x + 2, y - 4, 5, 2, '#6E737F'); rect(x - 7, y - 2, 14, 1, '#6E737F');
+      return;
+    }
+    if (kind === 'snowman') {
+      rect(x - 8, y - 1, 16, 3, TOP.shade);
+      if (hit) {                                                                              // knocked over: it falls apart
+        const v = Math.min(u, 0.5);
+        blob(x, y - 3, 8, 3, '#FFFFFF', INK);
+        blob(x + 4 + Math.round(v * 16), y - 4, 4, 3, '#FFFFFF', INK);                        // the head rolls off
+        rect(x - 7 - Math.round(v * 10), y - 3, 6, 3, '#8C5A2B'); rect(x - 8 - Math.round(v * 10), y - 1, 8, 1, INK);   // and the pot
+        rect(x + 1, y - 5, 2, 1, '#E8742A');
+        return;
+      }
+      blob(x, y - 6, 7, 5, '#FFFFFF', INK); rect(x + 2, y - 8, 3, 4, '#E3ECF6');
+      blob(x, y - 15, 5, 4, '#FFFFFF', INK); rect(x + 2, y - 16, 2, 2, '#E3ECF6');
+      rect(x - 5, y - 20, 10, 1, INK); rect(x - 4, y - 25, 8, 5, INK); rect(x - 3, y - 24, 6, 4, '#8C5A2B'); rect(x - 3, y - 24, 6, 1, '#A87342');   // a pot for a hat
+      rect(x - 2, y - 16, 1, 1, INK); rect(x + 1, y - 16, 1, 1, INK); rect(x, y - 14, 1, 2, '#E8742A');          // eyes, and the carrot towards them
+      rect(x, y - 8, 1, 1, INK); rect(x, y - 5, 1, 1, INK);
+      return;
+    }
+    if (kind === 'reef') {                                    // a sea stack: a rock pillar standing up out of the sea, too high to jump; the waves break round its foot
+      const dx = hit && u < 0.3 ? (Math.floor(u * 20) % 2 ? 1 : -1) : 0;
+      blob(x, y - 1, 13, 4, 'rgba(18,48,92,.35)');
+      x += dx;
+      for (const [l, top, w, h] of [[-9, 12, 18, 11], [-7, 22, 14, 11], [-5, 30, 11, 9]]) {   // three blocks, narrower going up, an ink rim round each
+        rect(x + l, y - top, w, h, INK); rect(x + l + 1, y - top + 1, w - 2, h - 2, '#5B6270');
+        rect(x + l + 1, y - top + 1, 2, h - 2, '#7E8592'); rect(x + l + w - 3, y - top + 1, 2, h - 2, '#4A505C');   // lit on the left, in shade on the right
+      }
+      rect(x - 6, y - 17, 5, 1, '#4A505C'); rect(x + 1, y - 7, 6, 1, '#4A505C'); rect(x - 2, y - 26, 4, 1, '#4A505C');   // cracks
+      rect(x - 4, y - 29, 9, 2, '#9AA1AD'); rect(x - 3, y - 29, 5, 1, '#C9D2DC');               // wet on top
+      for (let k = 0; k < 16; k++) { const a = k / 16 * 6.283 + t * 1.2, r = 1 + Math.sin(t * 3 + k) * 0.12; rect(x + Math.round(Math.cos(a) * 12 * r), y - 2 + Math.round(Math.sin(a) * 4 * r), 2, 1, '#FFFFFF'); }   // the foam going round
+      rect(x - 10, y - 2, 20, 1, '#FFFFFF'); rect(x - 8, y - 3, 3, 1, '#BFE8FF'); rect(x + 4, y - 3, 4, 1, '#BFE8FF');   // foam at its foot
+      const up = (t * 1.7 + x * 0.13) % 1;                                                       // spray thrown up its side, now and then
+      if (Math.sin(t * 2.3 + x) > 0.4) for (let k = 0; k < 5; k++) rect(x - 7 + k * 3 + (k % 2), y - 14 - Math.round(up * 18) - ((k * 5) % 4), 1, 1, '#FFFFFF');
+      return;
+    }
+    if (kind === 'fin') {
+      const dive = hit ? Math.min(1, u / 0.4) : 0, way = dir || -1;                            // hit or knocked out: it dives
+      if (dive < 1) blob(x - way * 6, y + 2, 13, 3, 'rgba(18,48,92,.4)');                     // the shark under the water, behind its fin
+      rect(x - 8, y - 1, 16, 2, TOP.seaShade);
+      ctx.save(); ctx.beginPath(); ctx.rect(x - 20, y - 30, 40, 31); ctx.clip();
+      if (K.has('aussie', 'fin')) K.figure('aussie', x, y + 1 + Math.round(dive * 16), Math.floor(t * 6) % 2 && K.has('aussie', 'fin2') ? 'fin2' : 'fin', t, way > 0, 0.36);
+      else { rect(x - 5, y - 10 + Math.round(dive * 12), 10, 10, INK); rect(x - 4, y - 9 + Math.round(dive * 12), 8, 9, '#8A8F9C'); }
+      ctx.restore();
+      for (let k = -2; k <= 2; k++) rect(x + k * 3, y + (k % 2 ? 0 : 1), 2, 1, '#FFFFFF');   // the foam where it cuts the water
+      rect(x + way * 9, y, 3, 1, '#FFFFFF'); rect(x + way * 12, y + 1, 2, 1, 'rgba(255,255,255,.7)');   // and the bow wave ahead of it
+    }
+  }
+  // A row across the whole width: a fallen trunk (snow along its top) or a breaking wave (a band of foam with curls).
+  function rowTop(kind, y, t, e0, e1) {
+    y = Math.round(y);
+    const x0 = e0 + 7, x1 = e1 - 7;
+    if (kind === 'log') {
+      rect(x0, y - 1, x1 - x0, 3, TOP.shade);
+      rect(x0, y - 8, x1 - x0, 8, INK);
+      rect(x0 + 1, y - 7, x1 - x0 - 2, 6, '#8C5A2B'); rect(x0 + 1, y - 3, x1 - x0 - 2, 1, '#6E4420'); rect(x0 + 1, y - 6, x1 - x0 - 2, 1, '#A87342');
+      for (let x = x0 + 6; x < x1 - 6; x += 17) rect(x, y - 5, 4, 1, '#6E4420');                // the bark
+      for (let x = x0; x < x1; x += 3) rect(x, y - 9 - ((x * 7) % 5 < 2 ? 1 : 0), 3, 2, '#FFFFFF');   // snow along its top
+      for (const ex of [x0, x1 - 6]) { rect(ex, y - 8, 6, 8, INK); rect(ex + 1, y - 7, 4, 6, '#D2A064'); rect(ex + 2, y - 5, 2, 2, '#A87342'); }   // the cut ends
+      return;
+    }
+    // the wave: its face of lighter water rising up behind, the white lip breaking along it with curls, spray flying off
+    rect(x0 - 4, y - 1, x1 - x0 + 8, 3, 'rgba(18,48,92,.3)');
+    rect(x0 - 4, y - 17, x1 - x0 + 8, 10, '#56BCEA'); rect(x0 - 4, y - 19, x1 - x0 + 8, 2, '#4FB3E8');
+    for (let x = x0; x < x1; x += 9) rect(x + Math.round(Math.sin(t * 2 + x) * 2), y - 14, 4, 1, '#8ED6F4');   // streaks on its face
+    rect(x0 - 4, y - 7, x1 - x0 + 8, 6, '#FFFFFF'); rect(x0 - 4, y - 2, x1 - x0 + 8, 1, '#BFE8FF');
+    for (let x = x0 - 4; x < x1 + 4; x += 12) { const c = Math.round(Math.sin(t * 4 + x * 0.3)); rect(x + 3, y - 9 + c, 6, 2, '#FFFFFF'); rect(x + 8, y - 8 + c, 2, 1, '#BFE8FF'); }   // the curls
+    for (let k = 0; k < 10; k++) { const sx = x0 + ((k * 41 + Math.floor(t * 8) * 7) % (x1 - x0)), up = (Math.floor(t * 8) + k) % 5; rect(sx, y - 10 - up * 2, 1, 1, '#FFFFFF'); }   // spray
+  }
+  // A gate: two poles 24 px tall and a 6 px cloth between their tops (red and blue taking turns; a pair: pink and blue
+  // doors side by side, a little heart on a post between them), or at sea two buoys with flags and a rope of white
+  // floats between. Ridden through: the cloth turns green and flaps, with a tick; missed: grey. Gold is only ever
+  // Kendrick's gold gate: gold poles (buoys), a star on the cloth (a star for each flag) and twinkles round it.
+  const TICK = [[0, 3], [1, 4], [2, 5], [3, 4], [4, 3], [5, 2], [6, 1], [7, 0]];
+  function gateTop(o, y, t, sea) {
+    y = Math.round(y);
+    const gold = o.k === 'gold', doors = o.k === 'pair' ? [[o.xs[0], 'pink'], [o.xs[1], 'blue']] : [[o.x, gold ? 'gold' : o.c]];
+    for (const [x, c0] of doors) {
+      // through it: mine, or (at a pair) the partner's door, once the room has it
+      const mine = o.res === 'ok' && (o.took === undefined || o.took === x), theirs = o.mtook === x, took = mine || theirs;
+      const u = mine ? t - o.resAt : theirs ? t - o.mAt : 9;
+      const l = Math.round(x - o.w / 2), r = Math.round(x + o.w / 2);
+      const c = took && !gold ? 'done' : o.res === 'miss' ? 'grey' : c0;
+      if (sea) {
+        const bob = (px) => Math.round(Math.sin(t * 3 + px * 0.2));                               // the buoys bob on the swell
+        for (let xx = l + 5, k = 0; xx < r - 4; xx += 3, k++) rect(xx, y - 3 + (k % 2 && bob(xx) > 0 ? 1 : 0), 1, 1, '#FFFFFF');   // the rope of floats
+        for (const px of [l, r]) {
+          const b = bob(px), wv = took && u < 0.8 ? Math.round(Math.sin(u * 18)) : 0;
+          rect(px - 5, y, 10, 2, TOP.seaShade); blob(px, y - 3 + b, 4, 3, TOP.buoy[c], INK); rect(px - 3, y - 4 + b, 2, 1, 'rgba(255,255,255,.6)'); rect(px, y - 13 + b, 1, 10, INK);
+          if (gold) goldStar(px + 1, y - 16 + b + wv, TOP.buoy.gold); else rect(px + 1, y - 13 + b + wv, 4, 3, TOP.buoy[c]);   // a flag; on the gold ones a star
+          rect(px - 5, y + 1, 2, 1, '#FFFFFF'); rect(px + 4, y + 1, 2, 1, '#FFFFFF');
+        }
+      } else {
+        rect(l + 1, y - 1, r - l - 1, 2, 'rgba(201,216,232,.45)');                            // a pale band on the snow between the feet
+        const flap = took && u < 0.8;
+        for (let xx = l + 1; xx < r; xx++) { const wv = flap ? Math.round(Math.sin(u * 18 - xx * 0.5)) : 0; rect(xx, y - 24 + wv, 1, 5, TOP.cloth[c]); rect(xx, y - 19 + wv, 1, 1, TOP.dark[c]); }
+        for (const px of [l, r]) {
+          if (gold) { rect(px - 1, y - 25, 3, 25, INK); rect(px, y - 24, 1, 23, TOP.cloth.gold); } else rect(px, y - 25, 1, 25, INK);
+          rect(px - 1, y - 1, 3, 1, '#FFFFFF');
+        }
+        if (gold) goldStar(x, y - 22, '#FFFFFF');
+      }
+      if (gold && !took) for (let k = 0; k < 4; k++) {                                          // it twinkles until taken: yellow, rimmed, to be seen on the snow
+        const px = k < 2 ? l - 5 : r + 5, py = y - (sea ? 14 : 24) + (k % 2) * (sea ? 10 : 14);
+        if (Math.sin(t * 7 + k * 1.7) > 0.2) { rect(px - 2, py - 1, 5, 3, INK); rect(px - 1, py - 2, 3, 5, INK); rect(px - 1, py, 3, 1, '#FFD43A'); rect(px, py - 1, 1, 3, '#FFD43A'); }
+      }
+      if (took && u < 0.7) {                                                                    // the tick
+        const tx = x - 4, ty = y - (sea ? 26 : 36) - Math.round(u * 8);
+        for (const [rim, col] of [[1, INK], [0, '#7CE07C']]) for (const [dx, dy] of TICK) rect(tx + dx - rim, ty + dy - rim, 2 + rim * 2, 2 + rim * 2, col);
+        sparkle(x, ty + 3, 6, u);
+      }
+    }
+    if (o.k === 'pair') {                                                                       // the heart on its post between the doors
+      const x = Math.round(o.x);
+      if (sea) blob(x, y - 3, 3, 2, '#FFFFFF', INK); else rect(x, y - 16, 1, 16, '#6E4420');
+      const hy = y - (sea ? 12 : 21);
+      rect(x - 3, hy, 3, 2, '#F0448F'); rect(x + 1, hy, 3, 2, '#F0448F'); rect(x - 3, hy + 2, 7, 1, '#F0448F'); rect(x - 2, hy + 3, 5, 1, '#F0448F'); rect(x - 1, hy + 4, 3, 1, '#F0448F'); rect(x, hy + 5, 1, 1, '#F0448F');
+    }
+  }
+  // Skis seen from above under feet at (x, foot): two skis `len` long, tips down the slope (curled up), turned by
+  // heading * 40 degrees, the tips a little together; lying on the snow, so seen foreshortened (shorter down the screen
+  // than across it). One under each boot (10 px apart, as wide as the heroes stand). Or a surfboard (heading * 35 degrees), its nose down.
+  function skisTop(w, x, foot, heading, len) {
+    const [c1, c2] = SKIS[w] || SKIS.ken, FORE = 0.38, a = heading * 40 * Math.PI / 180, toe = (w === 'kel' ? 16 : 8) * Math.PI / 180;
+    const k0 = -Math.round(len * 0.3), k1 = Math.round(len * 0.7);
+    for (const ox of [-5, 5]) {                                                              // an ink rim, then the ski (a light edge on the right)
+      const b = a + (ox < 0 ? toe : -toe), sn = Math.sin(b), cs = Math.cos(b);               // tips a little together (Kellyn: a snowplough)
+      const at = (ox, k) => [Math.round(x + ox * Math.cos(a) + k * sn), Math.round(foot - ox * Math.sin(a) * FORE + k * cs * FORE)];
+      for (let k = k0; k <= k1; k++) { const [px, py] = at(ox, k); rect(px - 2, py, 5, 1, INK); }
+      const [tx, ty] = at(ox, k1 + 1); rect(tx - 1, ty, 3, 1, INK);
+      for (let k = k0; k < k1; k++) { const [px, py] = at(ox, k); rect(px - 1, py, 2, 1, c1); rect(px + 1, py, 1, 1, c2); }
+      const [ux, uy] = at(ox, k1); rect(ux - 1, uy, 3, 1, c2);                                 // the tip, curled up: lit
+    }
+  }
+  function boardTop(x, foot, heading, len) {
+    const a = heading * 35 * Math.PI / 180, sn = Math.sin(a), cs = Math.cos(a), k0 = -Math.round(len * 0.4), k1 = Math.round(len * 0.6), mid = (k0 + k1) / 2, half = (k1 - k0) / 2;
+    for (const [pass, grow] of [[INK, 1], ['#F2C94C', 0]]) for (let k = k0 - grow; k <= k1 + grow; k++) {
+      const f = (k - mid) / (half + grow), w = Math.round((4.5 + grow) * Math.sqrt(Math.max(0, 1 - f * f)) * (k > mid ? 1 - 0.25 * f : 1));
+      rect(Math.round(x + k * sn) - w, Math.round(foot + k * cs), 2 * w + 1, 1, pass);
+    }
+    for (let k = k0 + 2; k <= k1 - 2; k++) rect(Math.round(x + k * sn), Math.round(foot + k * cs), 1, 1, '#CC2233');   // the stripe
+  }
+  // The finish arch (two poles, a chequered banner across), the halfway flags on a string, the wooden start hut.
+  function finishTop(y, t, e0, e1, sea) {
+    y = Math.round(y);
+    const l = e0 + 6, r = e1 - 6;
+    for (const px of [l, r]) { if (sea) blob(px, y - 3, 5, 3, '#CC2233', INK); rect(px, y - 31, 2, 31, INK); }
+    for (let x = l + 2, c = 0; x < r; x += 3, c++) { const wv = Math.round(Math.sin(t * 6 - c * 0.5)); for (let k = 0; k < 3; k++) rect(x, y - 31 + k * 2 + wv, 3, 2, (k + c) % 2 ? INK : '#FFF8E7'); }
+  }
+  function halfTop(y, t, e0, e1, sea) {
+    y = Math.round(y);
+    const l = e0 + 3, r = e1 - 3, cols = ['#CC2233', '#FFD43A', '#1F55D6', '#FFFFFF', '#1FA463'];
+    for (const px of [l, r]) { if (sea) blob(px, y - 3, 4, 3, '#FFD43A', INK); rect(px, y - 22, 1, 22, INK); }
+    for (let x = l + 1; x < r; x++) { const f = (x - l) / (r - l), sag = Math.round(Math.sin(f * Math.PI) * 4); rect(x, y - 22 + sag, 1, 1, INK); }
+    for (let x = l + 5, c = 0; x < r - 4; x += 8, c++) {
+      const f = (x - l) / (r - l), sag = Math.round(Math.sin(f * Math.PI) * 4), wv = Math.round(Math.sin(t * 5 + c));
+      for (let k = 0; k < 5; k++) rect(x + (k >> 1), y - 21 + sag + k + (k > 2 ? wv : 0), 5 - k, 1, cols[c % cols.length]);
+    }
+  }
+  function hutTop(x, y) {
+    x = Math.round(x); y = Math.round(y);
+    rect(x - 15, y - 1, 30, 3, TOP.shade);
+    rect(x - 13, y - 20, 26, 20, INK); rect(x - 12, y - 19, 24, 19, '#8C5A2B');
+    for (let k = y - 16; k < y; k += 4) rect(x - 12, k, 24, 1, '#6E4420');                    // planks
+    rect(x - 7, y - 14, 14, 14, INK); rect(x - 6, y - 13, 12, 13, '#3A2A20');                   // the open front
+    rect(x - 16, y - 24, 32, 5, INK); rect(x - 15, y - 25, 30, 4, '#A87342'); rect(x - 16, y - 27, 32, 3, '#FFFFFF');   // the roof, snow on it
+    rect(x - 3, y - 18, 6, 2, '#FFD43A');
   }
 
   // The walk: a street (or a hill) to get along on foot, like the stories' trails. ◀ ▶ walk, Skok jumps (hold it to
@@ -3552,32 +3875,6 @@
         }
       },
     };
-    // A fat pixel arrow with a dark rim, its point at (x, y): up (jump), or down onto a bar (stay down).
-    function arrow(x, y, down) {
-      const dir = down ? -1 : 1, row = (r, c, rim) => rect(x - r - rim, y + dir * r - rim, r * 2 + 1 + rim * 2, 1 + rim * 2, c);
-      for (const [c, rim] of [[INK, 1], ['#FFD43A', 0]]) {
-        for (let r = 0; r < 6; r++) row(r, c, rim);
-        rect(x - 2 - rim, (down ? y - 10 : y + 6) - rim, 5 + rim * 2, 5 + rim * 2, c);           // the stem
-        if (down) rect(x - 5 - rim, y + 3 - rim, 11 + rim * 2, 2 + rim * 2, c);                 // the bar: down to the water, and stay
-      }
-    }
-    // The boomerang centred on (x, y), at a size, turned by `tilt` (radians); without the art, two sticks.
-    function boom(x, y, size, pose, tilt) {
-      if (!K.has('aussie', pose)) { rect(x - 5, y - 2, 10, 3, '#D2A064'); rect(x - 5, y - 2, 3, 7, '#D2A064'); return; }
-      if (!tilt) return K.figure('aussie', x, y + Math.round(27 * size), pose, 0, false, size);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(tilt); K.figure('aussie', 0, Math.round(27 * size), pose, 0, false, size); ctx.restore();
-    }
-    // A few twinkling pixels going round (x, y), u seconds in.
-    function sparkle(x, y, n, u) {
-      for (let j = 0; j < n; j++) {
-        const an = j * (6.283 / n) + u * 5, r = 7 + (j % 2) * 2;
-        if ((Math.floor(u * 16) + j) % 3) rect(x + Math.round(Math.cos(an) * r), y + Math.round(Math.sin(an) * r), 1, 1, j % 2 ? '#FFFFFF' : '#FFD43A');
-      }
-    }
-    // How many things the partner has passed since this one fell off: three, and they are back.
-    function dots(x, y, n) {
-      for (let k = 0; k < 3; k++) { rect(x - 8 + k * 6, y, 5, 5, INK); rect(x - 7 + k * 6, y + 1, 3, 3, k < n ? '#FFD43A' : '#7A6F6A'); }
-    }
     // The finish: a buoy with a chequered flag, waving.
     function goal(x, tt) {
       if (x < -24 || x > W + 24) return;
@@ -3590,6 +3887,712 @@
       rect(x, GY - 42, 1, 38, INK);
       for (let c = 0; c < 6; c++) { const wv = Math.round(Math.sin(tt * 6 - c * 0.9)); for (let r = 0; r < 4; r++) rect(x + 1 + c * 2, GY - 42 + r * 2 + wv, 2, 2, (r + c) % 2 ? INK : '#FFF8E7'); }
     }
+  }
+
+  // The slalom (world.js run.mode 'slalom'): the run seen from above, down the portrait screen. The world goes up the
+  // screen as they ride down it; ◀ ▶ (held) steer through the gates, Skok jumps what lies across (a fallen trunk, a
+  // breaking wave), ▼ (held) ducks under a row of birds; single things are steered round, and a low one may be jumped.
+  // The speed down the slope is the room's clock (D), so both phones agree where everything is; the speed across is
+  // each one's own. Each phone judges only its own rider, as a row crosses the riders' line (Y0), and tells the room,
+  // again every 1.5 s until the room lists it (the room counts each once). Kellyn (six) gets a gentler hand: slower to
+  // swing, a gate 8 px wider, a smaller hit box, a pull into the gate, the old tracks to follow, the key to press in
+  // green (a hand over it the first time) and signs on the picture. With two, the partner rides on the same clock a
+  // little way up the screen (BEHIND), drawn from where their phone says they were that moment ago.
+  // The course is Room.course.slalom (room.js), the same on both phones and in the room.
+  function Slalom(sc, place, sn) {
+    const cfg = sc.run, C = cfg.slalom, SAY = C.say || {}, SEA = cfg.skin !== 'ski', who = me(), T = cfg.seconds, from = sn.from || 0;
+    const Y0 = 104, BEHIND = 36, G = 560, JUMP = 200, MID = 96, [E0, E1] = C.edge;
+    // Kellyn and Kendrick (§4): top speed across, how fast it builds and dies away, the extra room in a gate, the hit box
+    const KEL = who === 'kel', VMAX = KEL ? 90 : 105, ACC = KEL ? 410 : 875, DEC = KEL ? 450 : 700, EXTRA = KEL ? 4 : 0, HERO = KEL ? 4 : 6;
+    const V = cfg.speed, vAt = (t) => V[0] + (V[1] - V[0]) * clamp(t / T, 0, 1);
+    // how far down they have come at course time t; after the finish they brake to a stop over a second
+    const D = (t) => { if (t <= 0) return V[0] * t; if (t <= T) return V[0] * t + (V[1] - V[0]) * t * t / (2 * T); const u = Math.min(1, t - T); return D(T) + V[1] * u - V[1] * u * u / 2; };
+    const A = (V[1] - V[0]) / T, Dinv = (d) => (d <= 0 ? d / V[0] : d <= D(T) ? (A ? (-V[0] + Math.sqrt(V[0] * V[0] + 2 * A * d)) / A : d / V[0]) : T + (d - D(T)) / V[1]);
+    let live = sn;
+    const tNow = () => clock(live) + (live.from || 0);                         // course time: a retry from halfway starts at T/2
+    const two = () => !!live.two && mateHere();
+    // the rows (gold gates are Kendrick's, on his phone only); `i` is the room's number for each
+    const rows = Room.course.slalom(sn.seed, sc).rows.filter((o) => o.k !== 'gold' || who === 'ken'), byI = {};
+    for (const o of rows) { o.d = D(o.k === 'half' && o.show !== undefined ? o.show : o.at); byI[o.i] = o; }   // the halfway flags: where the room says to draw them
+    const gates = rows.filter((o) => o.k === 'gate' || o.k === 'pair'), N = gates.filter((g) => g.at >= from).length, golds = rows.filter((o) => o.k === 'gold').length;
+    const finale = gates.find((g) => g.fin), heartRow = rows.find((o) => o.k === 'heart'), pickRow = rows.find((o) => o.k === 'pick'), halfRow = rows.find((o) => o.k === 'half');
+    const halfShow = !halfRow ? T / 2 : halfRow.show !== undefined ? halfRow.show : halfRow.at;
+    // The old tracks (Kellyn's guide): through the middle of every gate; at a pair through one's own door with two (her
+    // pink left, his blue right), alone through the door nearer the gate before.
+    const START = { kel: 72, ken: 120 };
+    const path = [{ at: 0, x: live.two ? START[who] : MID }];
+    for (const g of gates) {
+      const prev = path[path.length - 1].x;
+      g.door = g.k !== 'pair' ? g.x : live.two ? g.xs[who === 'kel' ? 0 : 1] : (Math.abs(g.xs[0] - prev) <= Math.abs(g.xs[1] - prev) ? g.xs[0] : g.xs[1]);
+      path.push({ at: g.at, x: g.door });
+    }
+    path.push({ at: T + 3, x: path[path.length - 1].x });
+    const pathX = (at) => { let k = 1; while (k < path.length - 1 && path[k].at < at) k++; const a = path[k - 1], b = path[k]; return at <= a.at ? a.x : a.x + (b.x - a.x) * clamp((at - a.at) / (b.at - a.at), 0, 1); };
+    const thingX = (o, t) => (o.move ? o.x + o.move.a * Math.sin(2 * Math.PI * (t - o.at) / o.move.p) : o.x);   // a fin slides to and fro
+    // Where they start: side by side by their door colours, alone in the middle. A page loaded afresh mid-run (or a
+    // run from halfway) starts on the old tracks, and what has gone by is not judged; a reload is safe for 1.5 s.
+    const t0 = tNow(), back = clock(sn) > 0, x0 = back ? pathX(t0) : from > 0 ? pathX(from) : live.two ? START[who] : MID;
+    const s = { t: t0, tPrev: t0, x: x0, xPrev: x0, vx: 0, y: 0, yPrev: 0, vy: 0, held: { left: false, right: false, down: false }, order: [], dir: 0, duckAt: -9, duckOff: -9,
+      inv: back ? 1.5 : 0, flip: false, heading: 0, gok: new Set(), gmiss: new Set(), streak: 0, missRow: 0, gold: 0, tricks: 0, trickJump: false, trail: [], owe: new Map(), oweAt: 0, finAt: 0,
+      posOut: new Map(), posAt: 0, q: [], cam: 0, learnt: {}, pointed: {}, told: {}, fly: null, mateFly: null, parts: [], over: false, lost: false, end: 0, hurt: -9, shake: -9, up: -9, land: -9,
+      trick: -9, queued: -9, hop: -9, edgeAt: -9, throwAt: -9, caught: -9, gotAt: -9, threw: false, note: null, hud: '', throws: 0, balls: 0, flash: -9, tapped: false, healed: false, full: false,
+      asked: false, outAt: -9, mateOutAt: -9, halfAt: -9, pairs: (sn.pairs || []).length, cheered: false, spolu: -9, next: null, marks: {}, points: {}, signs: [], shown: false, sprayAt: 0, hops: [],
+      mate: { samples: [], n: 0, x: back ? pathX(t0 - BEHIND / vAt(t0)) : live.two ? START[mate()] : MID, j: 0, y: 0, vy: 0, up: -9, land: -9, c: 0, h: 0, p: 'surf', flip: false, heard: -9, alpha: 1, trail: [],
+        hurt: -9, trick: -9, hop: -9, throwAt: -9, back: -9, throws: 0, gotAt: -9, tau: null, wait: [], spark: -9 } };
+    for (const o of rows) if (o.at < (back ? t0 + 0.3 : from)) o.done = true;
+    const SPRAY = SEA ? ['#FFFFFF', '#BFE8FF', '#FFFFFF'] : ['#FFFFFF', '#E3ECF6', '#FFFFFF'], FEATHERS = SEA ? ['#1FA463', '#CC2233', '#3E7BD6', '#FFD43A'] : ['#2B2F38', '#4A4F5C', '#2B2F38'];
+    const DING = [523, 587, 659, 698, 784, 880, 988, 1047];
+    // ---- the bar and the buttons (the walk's pad) ----
+    // The partner's face by their hearts is 14 px tall whoever it is, and sticks out into the bar's padding (game.css
+    // .bar.hud .mate .face), so the bar stays y 0-20 and the partner, drawn BEHIND up the screen, stays clear under it.
+    const mf = mateHere() && K.sprites[mate()] && K.sprites[mate()].faces, mateFace = mf ? face(mate(), 0, 14 / (mf.h * (mf.scale || 1))) : '';
+    const view = stage(`<span class="lives"></span><span class="count flag"><b>0</b>${who === 'ken' ? '<i class="gold"></i><span>0</span>' : ''}</span><span class="meter"><i></i></span>${mateHere() ? `<span class="mate" style="display:flex;align-items:center;gap:.25em">${mateFace}<span class="lives" style="font-size:.7em"></span></span>` : ''}`, SAY.start || '');
+    const mateLives = view.hud.querySelector('.mate .lives');
+    const pressDir = (d) => { s.order = s.order.filter((q) => q !== d).concat(d); s.dir = s.order[s.order.length - 1] || 0; };   // both held: the last one pressed wins
+    const liftDir = (d) => { s.order = s.order.filter((q) => q !== d); s.dir = s.order[s.order.length - 1] || 0; };
+    const duckOn = (on) => { if (on && !s.held.down) s.duckAt = s.t; if (!on && s.held.down) s.duckOff = s.t; s.held.down = !!on; if (on) s.pointed.duck = true; };
+    const keys = pad([
+      { id: 'left', side: 'left', press: () => { s.held.left = true; s.pointed.steer = true; pressDir(-1); }, release: () => { s.held.left = false; liftDir(-1); } },
+      { id: 'duck', side: 'left', press: () => duckOn(true), release: () => duckOn(false) },          // ▼: a crouch, as long as it is held
+      { id: 'right', side: 'left', press: () => { s.held.right = true; s.pointed.steer = true; pressDir(1); }, release: () => { s.held.right = false; liftDir(1); } },
+      { id: 'throw', label: 'Hoď', hidden: true, count: 0, press: () => throwIt() },
+      { id: 'jump', label: 'Skok', big: true, press: () => jump() },
+    ], 'walk', true);                                                                            // a thumb slid from ◀ to ▶ turns
+    const keyEl = {}; for (const id of ['left', 'duck', 'right', 'throw', 'jump']) keyEl[id] = K.ui.querySelector(`.pad .key[data-k="${id}"]`);
+    // ---- who is where ----
+    const out = (w) => !!(live.out && live.out[w]);
+    const rides = (w) => two() && out(w) && !out(w === who ? mate() : who);        // out of hearts, on the back of the partner's skis (board)
+    const riding = () => rides(who), carrying = () => rides(mate());
+    const seenRiding = (w) => rides(w) && (w === who || s.t >= s.mateOutAt);      // the partner hops over once their stumble has been shown here
+    const ducked = () => s.held.down || s.t - s.duckOff < 0.2;                     // ducking still counts a moment after letting go
+    const listed = (k, w = who) => (live[k] && live[k][w]) || [];
+    const flags = () => { const ok = new Set([...listed('gok'), ...s.gok]); for (const i of listed('gmiss')) ok.delete(i); return ok.size; };   // the room's, and mine it has not heard yet
+    const throwsLeft = () => (SEA ? s.throws : riding() ? s.balls : 0);
+    const heartHere = () => !!heartRow && !s.healed && !(live.healed && live.healed[who]) && !out(who);
+    const wantHeart = () => heartHere() && live.hp && live.hp[who] < (live.max || 3);
+    const help = (k) => KEL || !s.learnt[k];                                         // Kellyn always; Kendrick until he has it
+    function paint() {
+      const hp = (w) => (out(w) || !live.hp ? 0 : live.hp[w]), f = flags(), key = `${hp(who)}/${mateHere() ? hp(mate()) : ''}/${f}/${s.gold}`;
+      if (key !== s.hud) {
+        s.hud = key; hearts(view.hud.firstElementChild, hp(who), live.max || 3);
+        if (mateLives) hearts(mateLives, hp(mate()), live.max || 3);
+        const c = view.hud.children[1]; c.firstElementChild.textContent = f; if (who === 'ken') c.lastElementChild.textContent = s.gold;
+      }
+      view.hud.querySelector('.meter i').style.width = clamp(D(s.t) / D(T), 0, 1) * 100 + '%';
+    }
+    const note = (text, secs) => { if (text) s.note = { text, at: s.t, secs: secs || 1.6 }; };
+    function nope(text, id) {                                                      // not possible now: a shake of the button, and why
+      beep(180); note(text);
+      const b = keyEl[id];
+      if (b && b.animate) b.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-.3em)' }, { transform: 'translateX(.3em)' }, { transform: 'translateX(0)' }], { duration: 240, easing: 'steps(4)' });
+    }
+    // A few bits of snow, spray or feathers, at x across and distance d down the slope, h up: flung off, falling back.
+    function burst(x, d, h, cols, n, up) {
+      for (let k = 0; k < n; k++) s.parts.push({ x, d, h, vx: (Math.random() - 0.5) * 70, vd: (Math.random() - 0.5) * 30, vh: (up || 40) + Math.random() * 50, c: cols[k % cols.length], age: 0, life: 0.4 + Math.random() * 0.25 });
+    }
+    // ---- doing things ----
+    function jump() {
+      if (s.over) return;
+      s.pointed.jump = true;
+      if (riding()) { s.hop = s.t; beep(660); Net.send({ type: 'fx', k: 'hop', at: s.t }); return; }    // riding along: a hop, just for fun
+      if (out(who)) return;
+      if (s.y > 0 || s.vy !== 0) {                                                 // still in the air: a trick, and it jumps again if it lands soon
+        s.queued = s.t; s.trick = s.t; if (!s.trickJump) { s.trickJump = true; s.tricks++; }
+        beep(880); burst(s.x, D(s.t), s.y * 0.7 + 8, SPRAY, 2, 10);
+        Net.send({ type: 'fx', k: 'trick', at: s.t });
+        return;
+      }
+      s.vy = JUMP; s.up = s.t; s.trickJump = false; beep(520); burst(s.x, D(s.t), 0, SPRAY, 4, 30);
+      Net.send({ type: 'fx', k: 'jump', at: s.t });
+    }
+    // Something to knock out: a snowball from the one riding along (at the first snowman within 30 px of the carrier's
+    // line, or the first row of crows), the boomerang at sea (the first fin within 24 px, or the first row of parrots).
+    // Only one at least half a second away, so the news reaches the partner's phone before it reaches them there.
+    function targetFor(lo, hi) {
+      const lineX = riding() ? s.mate.x : s.x, reach = SEA ? 24 : 30, kind = SEA ? 'fin' : 'snowman';
+      return rows.find((o) => o.at - s.t >= lo && o.at - s.t <= hi && !o.ko && !o.hit && !o.done && ((o.k === 'thing' && o.kind === kind && Math.abs(thingX(o, o.at) - lineX) <= reach) || o.k === 'duck'));
+    }
+    function throwIt() {
+      if (s.over) return;
+      s.pointed.throw = true;
+      if (s.fly) { if (SEA) nope('Bumerang ještě letí.', 'throw'); return; }
+      if (!throwsLeft()) return nope(SEA ? 'Bumerangy došly.' : 'Koule došly.', 'throw');
+      const o = targetFor(0.5, 99);
+      if (!o) return nope('Už není co srazit.', 'throw');
+      if (SEA) s.throws--; else s.balls--;
+      keys.count('throw', throwsLeft()); s.threw = true;
+      o.ko = true; o.aimed = true; o.koAt = s.t;
+      s.throwAt = s.t; s.fly = { o, mine: true, boom: SEA, go: s.t + 0.09 };   // wound up behind the head: it leaves the hand 90 ms on
+      beep(660, 880);
+      const m = { type: 'ev', e: 'ko', i: o.i }; Net.send(m); s.owe.set('k' + o.i, m);
+      Net.send({ type: 'fx', k: SEA ? 'throw' : 'ball', at: s.t, i: o.i });
+    }
+    function giveThrows(mine) {                                                     // the boomerang: one grabs it, both get it
+      s.throws = 3; s.gotAt = mine ? s.t : Math.max(s.t, (pickRow ? pickRow.at : s.t) + BEHIND / vAt(s.t));
+      keys.count('throw', s.throws);
+      if (mateHere()) { s.mate.throws = 3; s.mate.gotAt = s.gotAt; }
+    }
+    function smash(o, x) {                                                          // knocked out: snow (or spray) flies, the birds scatter
+      o.smashed = s.t; beep(300, 700); if (o.k === 'duck') o.hitX = x === undefined ? birdX(o, s.x) : x;
+      burst(o.k === 'duck' ? s.x : thingX(o, s.t), o.d, o.k === 'duck' ? 30 : 8, o.k === 'duck' ? FEATHERS : SPRAY, 9, 60);
+    }
+    function hurt(o) {
+      o.hit = true; o.knock = s.t; s.hurt = s.t; s.inv = 1.1; s.shake = s.t; s.streak = 0; s.vx = 0;
+      beep(200, 150); try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) { /* no vibration */ }
+      if (live.hp) live.hp[who] = Math.max(0, live.hp[who] - 1);                   // shown at once; the room counts it too
+      paint(); const h = view.hud.firstElementChild; if (h.animate) h.animate([{ transform: 'scale(1.4)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'steps(3)' });
+      burst(s.x, D(s.t), 22, ['#CC2233', '#FFF8E7'], 5, 40);
+      if (o.k === 'duck') burst(s.x, o.d, 30, FEATHERS, 8, 50);
+      else if (o.k === 'thing' && (o.kind === 'snowman' || o.kind === 'spruce')) burst(o.x, o.d, 14, ['#FFFFFF', '#E3ECF6'], 8, 50);
+      else if (o.k === 'jump') { s.vy = Math.max(s.vy, 110); burst(s.x, o.d, 4, SPRAY, 6, 40); }   // the trunk (the wave) throws the rider forward
+      const m = { type: 'ev', e: 'hurt', i: o.i }; Net.send(m); s.owe.set('h' + o.i, m);
+      Net.send({ type: 'fx', k: 'hurt', at: s.t, i: o.i });
+    }
+    function gateResult(o, ok, door) {
+      o.res = ok ? 'ok' : 'miss'; o.resAt = s.t; o.took = door;
+      if (ok) {
+        s.gok.add(o.i); s.streak++; s.missRow = 0; beep(DING[Math.min(s.streak, DING.length) - 1]);   // the ding scale, one note higher every gate in a row
+        if (s.gok.size >= 2) s.learnt.steer = true;
+        const praise = { 5: 'Super!', 10: 'Paráda!', 15: 'Skvělá jízda!', 20: SAY.best || 'Paráda!' }[s.streak]; if (praise) cheer(praise);
+      } else {
+        s.gmiss.add(o.i); s.streak = 0; s.missRow++; beep(220);                       // a "tuk", grey flags; nothing written
+        if (KEL && s.missRow === 2) note(SAY.path, 2.5);
+      }
+      const m = { type: 'ev', e: 'gate', i: o.i, ok }; Net.send(m); s.owe.set('g' + o.i, m);
+      paint();
+    }
+    // Every row crossing the riders' line between the last frame and this one is judged once, where I was (x and how
+    // high, in between the two frames) the moment it crossed: the same at any frame rate.
+    function judge(t0, t1) {
+      for (const o of rows) {
+        if (o.at > t1) break;
+        if (o.done) continue;
+        o.done = true;
+        if (o.k === 'half') continue;                                                // the flags are passed in update (they may be drawn a little later)
+        if (out(who) || s.over) continue;                                             // riding along: nothing to do
+        const f = t1 > t0 ? clamp((o.at - t0) / (t1 - t0), 0, 1) : 1, x = s.xPrev + (s.x - s.xPrev) * f, y = s.yPrev + (s.y - s.yPrev) * f;
+        if (o.k === 'gate' || o.k === 'pair') {
+          // a pair's two doors meet at the heart on its post: anywhere between them is through the nearer one
+          const door = o.k !== 'pair' ? (Math.abs(x - o.x) <= o.w / 2 + EXTRA ? o.x : undefined)
+            : x >= o.xs[0] && x <= o.xs[1] ? (x - o.xs[0] <= o.xs[1] - x ? o.xs[0] : o.xs[1]) : o.xs.find((gx) => Math.abs(x - gx) <= o.w / 2 + EXTRA);
+          gateResult(o, door !== undefined, door);
+          if (o.k === 'pair') s.told.pair = true;
+        } else if (o.k === 'gold') {
+          s.told.gold = true;
+          if (Math.abs(x - o.x) <= 14) { s.gold++; o.res = 'ok'; o.resAt = s.t; beep(1319, 1568); paint(); }
+        } else if (o.k === 'thing') {
+          const dx = Math.abs(x - thingX(o, o.at));
+          if (o.ko) continue;
+          // learnt only by really getting past it, never while safe after a knock (a blink would teach nothing)
+          if (s.inv > 0) continue;
+          if (dx < o.hw + HERO && (o.tall || y <= 8)) hurt(o);
+          else if (o.tall) { if (dx < o.hw + HERO + 14) s.learnt.tall = true; }
+          else if (dx < o.hw + HERO + 4) { s.learnt.low = true; if (y > 8) beep(1175); }   // jumped it, or slipped by it
+        } else if (o.k === 'jump') {
+          if (s.inv > 0) continue;
+          if (y <= 8) hurt(o); else { s.learnt.jump = true; beep(1175); }
+        } else if (o.k === 'duck') {
+          if (o.ko || s.inv > 0) continue;
+          if (!ducked() || y > 20) hurt(o); else { s.learnt.duck = true; beep(1175); }
+        } else if (o.k === 'heart' && Math.abs(x - o.x) <= 12 && heartHere()) {        // each may catch the heart once, for one back
+          if (live.hp && live.hp[who] < (live.max || 3)) {
+            s.healed = true; const m = { type: 'ev', e: 'heal' }; Net.send(m); s.owe.set('heal', m);
+            burst(o.x, o.d, 14, ['#CC2233', '#FFF1A8'], 8, 50);
+            live.hp[who]++; paint(); beep(660, 990, 1320); note('Srdíčko navíc!'); plus('+1', s.x, Y0 + s.cam - 58, '#FF6B7A');
+          } else if (!s.full) { s.full = true; beep(660); note('Srdíčka máš všechna.'); }
+        } else if (o.k === 'pick' && Math.abs(x - o.x) <= 12 && !live.picked && !s.asked) {   // the boomerang: ridden (or jumped) into
+          s.asked = true; s.told.pick = true; beep(660, 880, 1100); burst(o.x, o.d, 14, ['#FFD43A', '#FFF1A8'], 8, 50);
+          const m = { type: 'ev', e: 'pick' }; Net.send(m); s.owe.set('pick', m);
+          giveThrows(true);
+        }
+      }
+    }
+    // Reports the room has not listed yet go again every 1.5 s; at the finish, every second until the run is over,
+    // with all the gates this phone saw (in case a word was lost on the way). The keys: 'heal', 'pick', and 'g', 'h',
+    // 'k' with the row's number (the whole words first: 'heal' starts with an h).
+    function oweStep() {
+      const now = Net.now();
+      if (now - s.oweAt > 1500) {
+        s.oweAt = now;
+        for (const [k, m] of s.owe) {
+          const i = m.i, kind = k[0], has = (list) => listed(list).includes(i);
+          // a gate the room turned down because I was out by then (judged here before the news came) is not mine:
+          // `finish` must not bring it back
+          if (kind === 'g' && out(who) && !has('gok') && !has('gmiss')) { s.gok.delete(i); s.gmiss.delete(i); }
+          // a snowball is thrown on one ride: back on my own skis, one the room has not taken never will be (and must
+          // not count against the next ride)
+          const done = k === 'heal' ? !!(live.healed && live.healed[who]) || out(who)
+            : k === 'pick' ? !!live.picked
+              : kind === 'g' ? has('gok') || has('gmiss') || out(who)
+                : kind === 'h' ? has('hit') || (live.ko || []).includes(i) || out(who)
+                  : kind === 'k' ? (live.ko || []).includes(i) || (!SEA && !out(who)) : true;
+          if (done) s.owe.delete(k); else Net.send(m);
+        }
+      }
+      if (s.t >= T && live.phase === 'play' && now - s.finAt > 1000) { s.finAt = now; Net.send({ type: 'ev', e: 'finish', g: [...s.gok], m: [...s.gmiss] }); }
+    }
+    // Where I am, for the other phone, a few times a second; at most 3 on the way at once (the walk's rule).
+    function sendPos() {
+      if (!mateHere() || Net.now() - s.posAt < 140) return;
+      for (const [k, at] of s.posOut) if (Date.now() - at > 4000) s.posOut.delete(k);
+      if (s.posOut.size >= 3) return;
+      s.posAt = Net.now();
+      const k = {}, way = Net.send({ type: 'fx', k: 'pos', at: Math.round(s.t * 100) / 100, x: Math.round(s.x), j: Math.round(s.y), c: ducked() && s.y <= 0 ? 1 : 0, h: Math.round((riding() ? s.dir * 0.3 : s.heading) * 10), p: s.y > 0 ? 'jump' : 'surf' });   // riding along: which way the arrows turn me
+      if (way && typeof way.then === 'function') { s.posOut.set(k, Date.now()); way.then(() => s.posOut.delete(k)); }
+    }
+    // The partner, drawn BEHIND px up the screen, as they were BEHIND / speed seconds ago (0.6 s at the start, 0.39 s at
+    // the end): between the two samples around that moment; before the first or past the newest, holding it and easing
+    // on. Never a jump: at most 4 px a frame. Heard from nobody for 1.5 s: faded, easing onto the old tracks. Their jump
+    // is replayed as late (its word, or their positions in the air if the word was lost), and as the partner drawn here
+    // goes through a gate the room lists as theirs (asked again for 1.2 s, for a slow line), a little sparkle in their
+    // colour and a soft click.
+    function mateStep(dt) {
+      const M = s.mate, tau = s.t - BEHIND / vAt(s.t), S = M.samples;
+      let tx = M.x, c = 0, h = 0, fresh = false, air = null;
+      const k = S.findIndex((q) => q.at >= tau);
+      if (S.length && k > 0) {
+        const a = S[k - 1], b = S[k], f = clamp((tau - a.at) / Math.max(0.01, b.at - a.at), 0, 1);
+        tx = a.x + (b.x - a.x) * f; c = f < 0.5 ? a.c : b.c; h = a.h + (b.h - a.h) * f; fresh = true;
+        if (Math.min(a.j, b.j) > 6) air = { j: a.j + (b.j - a.j) * f, v: (b.j - a.j) / Math.max(0.05, b.at - a.at) };
+      } else if (S.length) { const q = k === 0 ? S[0] : S[S.length - 1]; tx = q.x; c = q.c; h = q.h; }
+      const quiet = s.t - M.heard > 1.5 && s.t > from;
+      if (quiet) { if (M.heard > -9) tx = pathX(tau); c = 0; h = 0; }
+      M.alpha = quiet ? 0.5 : 1;
+      const step = Math.min(4, (fresh && !quiet ? 140 : 105) * dt);
+      M.x += clamp(tx - M.x, -step, step); M.c = c; M.h = h;
+      if (M.h < -0.15) M.flip = true; else if (M.h > 0.15) M.flip = false;
+      if (M.y > 0 || M.vy !== 0) {                                                  // in the air
+        M.y += M.vy * dt; M.vy -= G * dt;
+        if (M.y <= 0) { M.y = 0; M.vy = 0; M.land = s.t; if (!seenRiding(mate())) burst(M.x, D(tau), 0, SPRAY, 4, 30); }
+      } else if (air && s.t - M.up > 0.8 && !seenRiding(mate())) { M.up = s.t; M.y = air.j; M.vy = air.v; }
+      M.j = M.y;
+      if (M.j <= 0 && !seenRiding(mate())) M.trail.push({ d: D(tau), x: M.x, t: s.t }); else M.trail.push({ d: D(tau), x: M.x, t: s.t, gap: true });
+      while (M.trail.length > 2 && D(s.t) - M.trail[0].d > Y0 + 40) M.trail.shift();
+      if (M.tau !== null && !seenRiding(mate()) && two()) for (const g of gates) { if (g.at > tau) break; if (g.at > M.tau) M.wait.push({ g, until: s.t + 1.2 }); }
+      M.tau = tau;
+      M.wait = M.wait.filter((q) => {
+        if (listed('gok', mate()).includes(q.g.i)) {
+          M.spark = s.t; drum('stick', 0, 0.35);                                  // a soft click: the dings are for one's own gates
+          if (q.g.k === 'pair') { q.g.mtook = Math.abs(q.g.xs[0] - M.x) < Math.abs(q.g.xs[1] - M.x) ? q.g.xs[0] : q.g.xs[1]; q.g.mAt = s.t; }
+          return false;
+        }
+        return s.t < q.until && !listed('gmiss', mate()).includes(q.g.i);
+      });
+    }
+    // A thrown snowball or boomerang: from the hand to its target, which it knocks out; a boomerang flies back.
+    function hand(w) { const mine = w === who, x = mine ? (riding() ? s.mate.x : s.x) : s.mate.x, foot = (mine ? (riding() ? Y0 - BEHIND - 10 : Y0) : (seenRiding(w) ? Y0 - 10 : Y0 - BEHIND)) + s.cam; return { x: x + 6, y: foot - 30 }; }
+    function flyStep(f, dt) {
+      if (s.t < f.go) return f;
+      const home = hand(f.mine ? who : mate());
+      if (f.x === undefined) { f.x = home.x; f.y = home.y; }
+      const o = f.o, birds = o.k === 'duck', lineX = f.mine ? (riding() ? s.mate.x : s.x) : s.mate.x;
+      const tx = birds ? birdX(o, lineX) : thingX(o, s.t), ty = Y0 + s.cam + o.d - D(s.t) - (birds ? 30 : 8), v = (f.boom ? 190 : 260) * dt;
+      const go = (gx, gy) => { const dx = gx - f.x, dy = gy - f.y, dist = Math.hypot(dx, dy); if (dist <= v + 2) return true; f.x += dx / dist * v; f.y += dy / dist * v; return false; };
+      if (!f.back) { if (o.smashed !== undefined || go(tx, ty)) { if (o.smashed === undefined) smash(o, tx); if (!f.boom) return null; f.back = true; } }
+      else if (go(home.x, home.y)) { beep(990); if (f.mine) s.caught = s.t; return null; }
+      return f;
+    }
+    const birdX = (o, x) => { const n = o.n || 4; let best = MID; for (let k = 0; k < n; k++) { const bx = MID + (k - (n - 1) / 2) * 36; if (Math.abs(bx - x) < Math.abs(best - x)) best = bx; } return best; };
+    // ---- steering (§4) ----
+    function steer(dt) {
+      const t = s.t, stunned = t - s.hurt < 0.3;
+      const want = stunned ? 0 : s.dir * VMAX * (ducked() && s.y <= 0 ? 0.6 : 1);
+      if (stunned) s.vx = 0;
+      else if (want) s.vx += clamp(want - s.vx, -ACC * dt, ACC * dt);
+      else s.vx += clamp(-s.vx, -DEC * dt, DEC * dt);
+      // Kellyn: in the last 0.8 s before her gate, with no arrow held, a gentle pull into it, unless something to
+      // keep clear of lies just ahead on her line
+      let pull = 0;
+      const g = s.next;
+      if (KEL && !stunned && !s.held.left && !s.held.right && g && g.at - t <= 0.8 && Math.abs(s.x - g.door) <= 34) {
+        const near = rows.some((o) => o.k === 'thing' && !o.ko && !o.done && o.at - t > 0 && o.at - t < 0.6 && Math.abs(thingX(o, o.at) - s.x) < o.hw + 4 + 6 && (o.tall || s.y <= 8));
+        if (!near) pull = clamp((g.door - s.x) * 4, -40, 40);
+      }
+      s.x += (s.vx + pull) * dt;
+      const lo = E0 + 8, hi = E1 - 8;
+      if (s.x < lo || s.x > hi) {                                                  // the edge: soft, a "tuk", no heart lost
+        const side = s.x < lo ? 1 : -1; s.x = side > 0 ? lo : hi; s.vx = 0;
+        if (t - s.edgeAt > 0.4) { s.edgeAt = t; s.x += side * 3; beep(200); }
+      }
+      s.heading = clamp(s.vx / VMAX, -1, 1);
+      if (s.heading < -0.15) s.flip = true; else if (s.heading > 0.15) s.flip = false;
+    }
+    // ---- teaching (§7): the key to press in green, a hand over it the first time, signs on the picture, sounds ----
+    function teach() {
+      const t = s.t, me8 = !out(who) && !s.over && t > from - 2.2, marks = { left: false, right: false, duck: false, jump: false, throw: false }, signs = [];
+      const g = s.next;
+      if (me8 && g && g.at - t <= 0.9 && Math.abs(s.x - g.door) > 12 && help('steer')) {
+        const dir = g.door < s.x ? 'left' : 'right'; marks[dir] = true;
+        signs.push({ x: s.x + (dir === 'left' ? -24 : 24), d: D(t), up: 30, dir });
+      }
+      for (const o of rows) {
+        const u = o.at - t;
+        if (u > 1.8) break;
+        if (o.done || u < -0.15 || !me8) continue;
+        if (o.k === 'duck' && !o.ko && help('duck')) { if (u <= 1.2) marks.duck = true; if (u > 0.1) signs.push({ x: s.x, d: o.d, up: 8, dir: 'down' }); }
+        if (o.k === 'jump' && help('jump')) { if (u >= 0.15 && u <= 0.6) marks.jump = true; if (u > 0.1) signs.push({ x: s.x, d: o.d, up: 20, dir: 'up' }); }
+        if (o.k === 'thing' && !o.tall && !o.ko && u > 0 && help('low') && Math.abs(thingX(o, o.at) - s.x) < o.hw + HERO + 6 && !signs.some((q) => q.low)) {
+          if (u >= 0.15 && u <= 0.6) marks.jump = true; if (u > 0.1) signs.push({ x: thingX(o, t), d: o.d, up: o.kind === 'snowman' ? 34 : 22, dir: 'up', low: true });
+        }
+        if (o.k === 'pick' && !live.picked && !s.asked && u > 0.1) { if (Math.abs(o.x - s.x) <= 12 && u >= 0.15 && u <= 0.6) marks.jump = true; signs.push({ x: o.x, d: o.d, up: 30, dir: 'up' }); }
+      }
+      if (throwsLeft() && !s.fly && targetFor(0.8, 2.0) && help('throw')) marks.throw = true;
+      if (t - s.flash < 0.6) marks.jump = true;                                  // a tap on the picture: this is where the jump is
+      for (const id in marks) if (!!s.marks[id] !== marks[id]) { s.marks[id] = marks[id]; keys.mark(id, marks[id]); }
+      const action = { left: 'steer', right: 'steer', duck: 'duck', jump: 'jump', throw: 'throw' };
+      for (const id in marks) {
+        const p = marks[id] && !s.pointed[action[id]] && t - s.flash >= 0.6;
+        if (!!s.points[id] !== p) { s.points[id] = p; if (keyEl[id]) keyEl[id].classList.toggle('point', p); }
+      }
+      s.signs = signs;
+      // sounds a moment ahead: crows (parrots) calling, two low drum taps before a trunk (a wave)
+      for (const o of rows) {
+        if (o.at - t > 1.3) break;
+        if (o.done || out(who)) continue;
+        if (o.k === 'duck' && !o.chirped && !o.ko && o.at - t <= 1.2) { o.chirped = true; if (SEA) beep(1568, 1318); else beep(330, 262); }
+        if (o.k === 'jump' && !o.drummed && o.at - t <= 1.0) { o.drummed = true; beep(150); setTimeout(() => { if (!s.over) beep(150); }, 150); }
+      }
+    }
+    // What the tip line says now: an answer to a press first, then what is coming. Each hint goes once it is learnt.
+    function tipText() {
+      const t = s.t, soon = (o, a, b) => !!o && o.at - t >= a && o.at - t <= b;
+      if (s.note && t - s.note.at < s.note.secs) return s.note.text;
+      if (s.over) return '';
+      if (riding()) return throwsLeft() ? SAY.ride || '' : '';
+      if (out(who)) return '';
+      if (t < from) return SAY.start || '';
+      if (pickRow && !live.picked && !s.asked && soon(pickRow, 0, 2.2)) return SAY.pick || '';
+      if (SEA && s.throws && !s.threw && live.picked && sc.pickup && WORLD.items[sc.pickup].dash && t - s.gotAt < 3) return WORLD.items[sc.pickup].dash;
+      if (wantHeart() && soon(heartRow, 0, 2.2)) return SAY.heart || '';
+      const duck = rows.find((o) => o.k === 'duck' && !o.done && !o.ko);
+      if (!s.learnt.duck && soon(duck, 0, 1.2)) return SAY.duck || '';
+      const jmp = rows.find((o) => o.k === 'jump' && !o.done);
+      if (!s.learnt.jump && soon(jmp, 0, 2)) return SAY.jump || '';
+      const low = rows.find((o) => o.k === 'thing' && !o.tall && !o.done && !o.ko && o.at - t > 0 && o.at - t < 2 && Math.abs(thingX(o, o.at) - s.x) < o.hw + HERO + 6);
+      if (!s.learnt.low && low) return (SAY.low && SAY.low[low.kind]) || '';
+      if (t - s.halfAt < 1.6) return SAY.half || '';                               // halfway: after what to jump or duck under, before the rest
+      const tall = rows.find((o) => o.k === 'thing' && o.tall && !o.done && o.at - t > 0 && o.at - t < 2 && Math.abs(o.x - s.x) < 34);
+      if (!s.learnt.tall && tall) return SAY.tall || '';
+      const gold = rows.find((o) => o.k === 'gold' && !o.done);
+      if (!s.told.gold && soon(gold, 0, 2.4)) return SAY.gold || '';
+      const pair = gates.find((o) => o.k === 'pair' && !o.done);
+      if (two() && !s.told.pair && soon(pair, 0, 2.4)) return SAY.pair || '';
+      if (!flags() && s.next) return SAY.gate || '';
+      return '';
+    }
+    // ---- the picture ----
+    // The story picture (the side view: the summit on the ski run, the beach at sea) with the two of them on it: as the
+    // run opens (standing, as the story left them), and at the end (Ostrov's roofs, the right edge of S23; cheering).
+    function side(end) {
+      const pic = K.picture(sc.bg), span = end && pic && !SEA ? Math.max(0, pic.naturalWidth - W) : 0, gy = (sc.ground || GROUND) - 10;
+      K.background(sc.bg, span, place.look, sc.tile === 'repeat');
+      if (!SEA) skiSlope(gy, 0);
+      const kid = (w, x, k) => {
+        const y = SEA ? gy : slopeY(gy, x), joy = end ? Math.round(Math.abs(Math.sin(s.end * 6 + k)) * 4) : 0;
+        if (SEA && K.has('aussie', 'surfboard')) K.figure('aussie', x - 2, gy + 4, 'surfboard', 0, true, 0.48);
+        if (!SEA) skiGear(w, x - 2, y, false, 26);
+        K.hero(w, x, y - joy, end ? 'cheer' : 'stand', end ? K.frame(0) : K.loop(s.t + k, 1.5));
+      };
+      if (mateHere()) kid(mate(), 98, 2);
+      kid(who, 56, 0);
+    }
+    // One rider acting it out, feet at (x, foot): skiing (surfing) towards us, mirrored heading left; in the air; a
+    // trick (arms up); stunned; a throw; crouched under birds (the walk's squash); cheering at the bottom. `behind`:
+    // sitting on the back of the partner's skis.
+    function act(w, x, foot, behind) {
+      const mine = w === who, b = mine ? s : s.mate, t = s.t, flip = mine ? s.flip : s.mate.flip, air = mine ? s.y > 0 : s.mate.j > 0;
+      let pose = 'surf', k = t, sx = 1, sy = 1, dy = 0;
+      const won = s.over && !s.lost, stop = !s.over && t > T + 0.9;
+      if (s.over && s.lost) pose = 'dizzy';
+      else if (won || stop) { pose = 'cheer'; k = K.frame(0); dy = -Math.round(Math.abs(Math.sin((won ? s.end : t) * 6 + (mine ? 0 : 2))) * 4); }
+      else if (behind) {                                                            // riding along: ◀ ▶ turn them, ▼ crouches them (the walk's squash)
+        pose = t - b.hop < 0.35 ? 'cheer' : t - (mine ? s.outAt : s.mateOutAt) < 0.9 ? 'dizzy' : mine && t - s.throwAt < 0.3 ? K.pose(w, 'throw', 'cheer') : 'surf';
+        if (pose === 'surf' && (mine ? ducked() : s.mate.c)) { sx = 1.05; sy = 0.62; }
+      }
+      else if (t - b.hurt < 0.45) pose = 'dizzy';
+      else if (t - b.throwAt < 0.29) { pose = K.pose(w, 'throw', 'cheer'); k = K.frame(t - b.throwAt >= 0.09 ? 1 : 0); }
+      else if (air) pose = t - b.trick < 0.25 ? 'cheer' : 'jump';
+      else if (mine ? ducked() : s.mate.c) { sx = 1.05; sy = mine && t - s.duckAt < 0.06 ? 0.8 : 0.62; }
+      else if (mine && (t - s.land < 0.08 || t - s.up < 0.06)) { sx = 1.08; sy = 0.85; }
+      if (!behind && !s.over && (mine ? s.inv > 0 : t - b.hurt < 1.1 || t - b.back < 1.5) && Math.floor(t * 14) % 2) return;   // safe for a moment: it blinks
+      if (SEA && !behind && b.throws > 0 && t >= b.gotAt && !(mine ? s.fly : s.mateFly) && pose !== 'cheer') boom(x + (flip ? 9 : -9), foot - 16 + dy, 0.22, 'boomerang', 0.35);   // the boomerang still to throw, on the back
+      if (sx === 1 && sy === 1) K.hero(w, x, foot + dy, pose, k, flip);
+      else { ctx.save(); ctx.translate(x, foot + dy); ctx.scale(sx, sy); K.hero(w, 0, 0, pose, k, flip); ctx.restore(); }
+    }
+    // A change of skis (board) is a hop across: from where they were drawn (`from`, screen px; null: taken when the hop
+    // starts, at `at`) to where they are drawn now, in an arc, 0.45 s. Meanwhile they are drawn only in the air.
+    function hopOver(w, from, at) { s.hops = s.hops.filter((q) => q.w !== w); s.hops.push({ w, from, at: at === undefined ? s.t : at }); }
+    const hopping = (w) => s.hops.find((q) => q.w === w && s.t >= q.at && s.t - q.at < 0.45);
+    function spotOf(w) {                                                            // where a rider's feet are drawn, before any hop
+      const M = s.mate, cam = s.cam, liftMe = Math.round(s.y * 0.7), liftM = Math.round(M.j * 0.7);
+      if (w === who) return riding() ? { x: M.x, foot: Y0 - BEHIND + cam - 10 - liftM } : { x: s.x, foot: Y0 + cam - liftMe };
+      return seenRiding(w) ? { x: s.x, foot: Y0 + cam - 10 - liftMe } : { x: M.x, foot: Y0 - BEHIND + cam - liftM };
+    }
+    function hopDraw(q) {
+      const to = spotOf(q.w), u = clamp((s.t - q.at) / 0.45, 0, 1), e = 1 - (1 - u) * (1 - u);
+      if (!q.from) q.from = q.w === who ? { x: s.x, foot: Y0 + s.cam } : { x: s.mate.x, foot: Y0 - BEHIND + s.cam };
+      const x = Math.round(q.from.x + (to.x - q.from.x) * e), foot = Math.round(q.from.foot + (to.foot - q.from.foot) * e - Math.sin(u * Math.PI) * 16);
+      rect(x - 6, Math.round(q.from.foot + (to.foot - q.from.foot) * e) - 1, 12, 2, SEA ? TOP.seaShade : TOP.shade);
+      K.hero(q.w, x, foot, 'jump', 0, q.w === who ? s.flip : s.mate.flip);
+    }
+    // A rider on the slope: the shadow on the snow (water), the skis (board) under the feet, lifted in a jump, and
+    // whoever rides along on the back (on longer skis, sitting 10 px up the slope).
+    function rider(w, cam) {
+      const mine = w === who, M = s.mate, x = Math.round(mine ? s.x : M.x), foot = (mine ? Y0 : Y0 - BEHIND) + cam;
+      const lift = Math.round((mine ? s.y : M.j) * 0.7), heading = mine ? s.heading : M.h;
+      const passenger = mine ? (mateHere() && seenRiding(mate()) ? mate() : null) : riding() ? who : null, len = passenger ? 34 : 26;
+      const alpha = mine ? 1 : M.alpha;
+      rect(x - 7, foot - 1, 14, 3, SEA ? TOP.seaShade : TOP.shade);
+      if (alpha < 1) ctx.globalAlpha = alpha;
+      if (SEA) boardTop(x, foot - lift, heading, len); else skisTop(w, x, foot - lift, heading, len);
+      const lean = !passenger ? 0 : passenger === who ? s.dir * 5 : Math.abs(M.h) > 0.15 ? Math.sign(M.h) * 5 : 0;   // the one riding along leans out the way their arrow points
+      if (passenger && !hopping(passenger)) act(passenger, x + lean, foot - lift - 10, true);
+      if (passenger && !s.over) s.dots = { x, y: foot - lift + 12, n: (live.ride && live.ride[passenger]) || 0 };   // drawn over everything (field)
+      act(w, x, foot - lift, false);
+      ctx.globalAlpha = 1;
+    }
+    function drawRow(o, y) {
+      const t = s.t;
+      if (o.k === 'gate' || o.k === 'pair' || o.k === 'gold') return gateTop(o, y, t, SEA);
+      if (o.k === 'half') return halfTop(y, t, E0, E1, SEA);
+      if (o.k === 'jump') return rowTop(o.kind, y, t, E0, E1);
+      const knock = o.smashed !== undefined ? t - o.smashed : o.knock !== undefined ? t - o.knock : o.mknock !== undefined && t >= o.mknock ? t - o.mknock : undefined;
+      if (o.k === 'thing') {
+        const art = C.art && C.art[knock !== undefined && o.kind === 'snowman' ? 'broken' : o.kind], x = thingX(o, t);
+        if (o.kind !== 'fin' && art && K.has(art[0], art[1])) { rect(o.x - 8, y - 1, 16, 3, TOP.shade); K.figure(art[0], o.x, y + 1, art[1], t, false, 0.36); }
+        else slalomThing(o.kind, x, y, t, knock, o.move && Math.cos(2 * Math.PI * (t - o.at) / o.move.p) < 0 ? -1 : 1);   // a fin turns the way it swims
+        if (o.smashed !== undefined && t - o.smashed < 0.3 && K.has('things', 'flash')) K.figure('things', Math.round(x), y - 6 - Math.round((t - o.smashed) * 24), 'flash', 0, false, 0.5);   // hit by a snowball or the boomerang
+        return;
+      }
+      if (o.k === 'duck') {                                                         // a row of birds at head height, their shadow darkening as they come
+        const n = o.n || 4, near = clamp(1 - (o.at - t) / 1.5, 0, 1), gone = knock !== undefined ? Math.min(1, knock / 0.7) : 0;
+        if (o.smashed !== undefined && t - o.smashed < 0.3 && K.has('things', 'flash')) K.figure('things', o.hitX || MID, y - 30 - Math.round((t - o.smashed) * 24), 'flash', 0, false, 0.5);
+        if (gone >= 1) return;
+        rect(E0 + 6, y - 2, E1 - E0 - 12, 4, `rgba(60,80,120,${(0.08 + near * 0.3) * (1 - gone)})`);
+        for (let k = 0; k < n; k++) {
+          const off = k - (n - 1) / 2, bx = MID + off * 36 + Math.round(gone * off * 70), by = y - 30 + Math.round(Math.sin(t * 8 + k) * 2) - Math.round(gone * 50);
+          const art = C.art && C.art[o.kind];
+          if (art && K.has(art[0], art[1])) K.figure(art[0], bx, by + 8, art.length > 2 && Math.floor(t * 6 + k) % 2 ? art[2] : art[1], t, off > 0, 0.36);
+          else skiThing('crow', bx, by, t + k * 0.13);
+        }
+        return;
+      }
+      if (o.k === 'heart') {
+        if (!heartHere() && (s.healed || (live.healed && live.healed[who]))) return;
+        const hy = y - 10 + Math.round(Math.sin(t * 5) * 2), sz = K.has('street', 'heart') && (K.sprites.street.sizes || {}).heart;
+        rect(o.x - 4, y - 1, 8, 2, SEA ? TOP.seaShade : TOP.shade);
+        if (SEA && K.has('beach', 'buoy')) K.figure('beach', o.x, y + 2, 'buoy', 0, false, 0.3);
+        if (sz) K.figure('street', o.x, hy + 6, 'heart', 0, false, 12 / sz[1] * (1 + Math.sin(t * 6) * 0.08));
+        else { rect(o.x - 5, hy - 4, 4, 4, '#CC2233'); rect(o.x + 1, hy - 4, 4, 4, '#CC2233'); rect(o.x - 4, hy, 8, 3, '#CC2233'); }
+        return;
+      }
+      if (o.k === 'pick') {
+        if (s.asked || (live.picked && t >= s.gotAt)) return;
+        rect(o.x - 5, y - 1, 10, 2, SEA ? TOP.seaShade : TOP.shade);
+        item(sc.pickup, o.x, y - 12 + Math.round(Math.sin(t * 5) * 2), t);
+      }
+    }
+    // The whole slope as it is now: snow (sea), the old tracks, everyone's tracks, then everything upright from the back
+    // (top) to the front, the riders among it; the signs over everything.
+    function field() {
+      const t = s.t, off = D(t), cam = Math.round(s.cam), sy = (d) => Math.round(Y0 + cam + d - off);
+      const shake = t - s.shake < 0.25 ? (Math.floor(t * 30) % 2 ? 2 : -2) : 0;
+      ctx.save(); if (shake) ctx.translate(shake, 0);
+      if (SEA) { seaTop(off - cam, Y0, E0, E1, t); beachTop(sy(D(T) + 60), t); } else pisteTop(off - cam, Y0, E0, E1);   // at sea the beach comes up at the end
+      if (!SEA) {                                                                   // the chairlift's shadow crossing, for looks
+        const y = sy(D(0.7 * T));
+        if (y > -60 && y < H + 30) { for (let x = -4; x < W + 4; x += 2) rect(x, y + Math.round(x * 0.25), 2, 1, TOP.shade); for (const cx of [62, 138]) rect(cx - 4, y + Math.round(cx * 0.25) + 7, 8, 3, TOP.shade); }
+      }
+      // the old tracks to follow: Kellyn for the first 40 % of the run, then only while she is off them; Kendrick
+      // through the four gates to learn on; with two, both to their own door at the first pair gate
+      const offTrack = Math.abs(s.x - pathX(t)) > 24, firstPair = gates.find((g) => g.k === 'pair'), toPair = two() && firstPair && !firstPair.done && firstPair.at - t < 2.5;
+      const showGuide = !out(who) && !s.over && (KEL ? t < 0.4 * T || offTrack : t < (gates[3] ? gates[3].at + 0.3 : 0) || toPair);
+      const shore = SEA ? sy(D(T) + 60) - 8 : H;
+      if (showGuide) for (let y = 22; y < Math.min(H, shore); y++) {
+        if ((y >> 1) % 2) continue;
+        const x = Math.round(pathX(Dinv(y - Y0 - cam + off)));
+        if (SEA) rect(x, y, 1, 1, 'rgba(255,255,255,.75)'); else { rect(x - 2, y, 1, 1, TOP.track); rect(x + 2, y, 1, 1, TOP.track); }
+      }
+      // tracks in the snow (a wake at sea): mine, and the partner's in their colour
+      // (at sea a wake: a V widening behind the board and fading out over about a second)
+      const tracks = (pts, col, alpha) => {
+        if (alpha < 1) ctx.globalAlpha = alpha;
+        for (let k = 1; k < pts.length; k++) {
+          const p = pts[k - 1], q = pts[k]; if (p.gap || q.gap) continue;
+          const ya = sy(p.d), yb = sy(q.d); if (ya < 20 && yb < 20) continue;
+          const age = q.t === undefined ? 0 : t - q.t, fade = SEA ? 1 - age / 1.1 : 1; if (fade <= 0) continue;
+          const n = Math.max(1, Math.abs(yb - ya)), wide = SEA ? 2 + Math.round(age * 22) : 3;
+          if (SEA) ctx.globalAlpha = alpha * fade;
+          for (let j = 0; j < n; j++) { const f = j / n, x = Math.round(p.x + (q.x - p.x) * f), y = Math.round(ya + (yb - ya) * f); rect(x - wide, y, 1, 1, col); rect(x + wide, y, 1, 1, col); }
+        }
+        ctx.globalAlpha = 1;
+      };
+      tracks(s.trail, SEA ? 'rgba(255,255,255,.8)' : TOP.track, 1);
+      if (mateHere()) tracks(s.mate.trail, SEA ? 'rgba(255,255,255,.8)' : SKIS[mate()][0], 0.6);
+      // upright, back to front (by where its feet are); the riders among it
+      const list = [];
+      for (const o of rows) { const y = sy(o.d); if (y > -50 && y < H + 50) list.push({ y, f: () => drawRow(o, y) }); }
+      const hy = sy(D(-2.6) - 24); if (!SEA && !from && hy > -10 && hy < H + 40) list.push({ y: hy, f: () => hutTop(E1 - 18, hy) });   // where they set off from
+      const fy = sy(D(T)); if (fy > -10 && fy < H + 40) list.push({ y: fy, f: () => finishTop(fy, t, E0, E1, SEA) });
+      if ((!riding() || !mateHere()) && !hopping(who)) list.push({ y: Y0 + cam, me: 1, f: () => rider(who, cam) });
+      if (mateHere() && !seenRiding(mate()) && !hopping(mate())) list.push({ y: Y0 - BEHIND + cam, me: 1, f: () => rider(mate(), cam) });
+      for (const w of [who, mate()]) { const q = hopping(w); if (q) list.push({ y: spotOf(w).foot + 1, me: 1, f: () => hopDraw(q) }); }
+      list.sort((a, b) => a.y - b.y || (a.me || 0) - (b.me || 0));
+      s.dots = null;
+      for (const q of list) q.f();
+      if (s.dots) dots(s.dots.x, s.dots.y, s.dots.n);                               // how soon the one riding along is back: under the skis, where no tip or key ever is
+      const bounce = Math.round(Math.abs(Math.sin(t * 7)) * 3);
+      for (const g of s.signs) arrow(Math.round(g.x), sy(g.d) - g.up + (g.dir === 'down' ? bounce : g.dir === 'up' ? -bounce : 0), g.dir);   // the signs go over everything
+      for (const p of s.parts) { const small = p.c === '#FFFFFF' || p.c === '#BFE8FF' || p.c === '#E3ECF6'; rect(Math.round(p.x), sy(p.d) - Math.round(p.h), small ? 1 : 2, small ? 1 : 2, p.c); }
+      for (const f of [s.fly, s.mateFly]) {                                         // a snowball (the boomerang) on its way
+        if (!f || f.x === undefined) continue;
+        if (f.boom) boom(Math.round(f.x), Math.round(f.y), 0.3, Math.floor(t * 12) % 2 ? 'boomerang2' : 'boomerang');
+        else { rect(Math.round(f.x) - 2, Math.round(f.y) - 2, 4, 4, INK); rect(Math.round(f.x) - 1, Math.round(f.y) - 1, 2, 2, '#FFFFFF'); }
+      }
+      if (t - s.hurt < 0.45 && !out(who)) {                                         // a heart flies off
+        const u = (t - s.hurt) / 0.45, hx = Math.round(s.x), hy2 = Math.round(Y0 + cam - s.y * 0.7 - 58 - u * 14);
+        rect(hx - 4, hy2, 3, 3, '#CC2233'); rect(hx + 1, hy2, 3, 3, '#CC2233'); rect(hx - 3, hy2 + 2, 6, 3, '#CC2233'); rect(hx - 1, hy2 + 5, 2, 2, '#CC2233');
+      }
+      if (t - s.mate.spark < 0.6 && mateHere() && !seenRiding(mate())) {           // the partner through a gate: a sparkle round them, in their colour
+        const u = t - s.mate.spark, cx = Math.round(s.mate.x), cy = Y0 - BEHIND + cam - 30, col = SKIS[mate()][0];
+        for (let j = 0; j < 6; j++) { const an = j * 1.047 + u * 6, r = 9 + u * 10; if ((Math.floor(u * 16) + j) % 3) rect(cx + Math.round(Math.cos(an) * r), cy + Math.round(Math.sin(an) * r * 0.7), 2, 2, j % 2 ? '#FFFFFF' : col); }
+      }
+      if (t - s.spolu < 0.8 && mateHere()) {                                        // "Spolu!": a heart flies between the two of them
+        const u = (t - s.spolu) / 0.8, ax = s.x, ay = Y0 + cam - 40, bx = s.mate.x, by = Y0 - BEHIND + cam - 40, hx = Math.round(ax + (bx - ax) * u), hy2 = Math.round(ay + (by - ay) * u - Math.sin(u * Math.PI) * 20);
+        rect(hx - 3, hy2, 3, 2, '#F0448F'); rect(hx + 1, hy2, 3, 2, '#F0448F'); rect(hx - 3, hy2 + 2, 7, 2, '#F0448F'); rect(hx - 1, hy2 + 4, 3, 1, '#F0448F');
+      }
+      ctx.restore();
+    }
+    return {
+      s, kind: 'slalom', throwIt,
+      control: { hold(dir) { s.held.left = dir < 0; s.held.right = dir > 0; s.order = dir ? [Math.sign(dir)] : []; s.dir = dir ? Math.sign(dir) : 0; if (dir) s.pointed.steer = true; }, duck: duckOn, jump, throwIt },
+      // for bots and tests
+      peek: () => ({ t: s.t, T, from, x: s.x, vx: s.vx, y: s.y, duck: ducked(), inv: s.inv, out: out(who), riding: riding(), carrying: carrying(), hp: live.hp, flags: flags(), gold: s.gold, tricks: s.tricks,
+        throws: throwsLeft(), over: s.over, phase: live.phase, win: (o) => o.w / 2 + EXTRA, extra: EXTRA, hero: HERO, vmax: VMAX,
+        path: path.filter((p) => p.at > s.t).slice(0, 4).map((p) => ({ at: p.at, x: p.x })),
+        rows: rows.filter((o) => !o.done && o.at > s.t - 0.2).slice(0, 8).map((o) => ({ i: o.i, k: o.k, kind: o.kind, x: o.k === 'thing' ? thingX(o, o.at) : o.x, xs: o.xs, door: o.door, w: o.w, at: o.at, hw: o.hw, tall: o.tall, gone: !!(o.ko || o.hit) })),
+        mate: { x: s.mate.x, y: s.mate.j, alpha: s.mate.alpha, samples: s.mate.samples.length, spark: s.mate.spark, riding: seenRiding(mate()) }, ride: live.ride, pairs: (live.pairs || []).length, hopping: s.hops.filter((q) => s.t >= q.at && s.t - q.at < 0.45).map((q) => q.w), gok: [...s.gok], gmiss: [...s.gmiss], marks: { ...s.marks }, points: Object.keys(s.points).filter((k) => s.points[k]), tip: view.tip.textContent }),
+      sync(n) {
+        const was = { me: out(who), mate: mateHere() && out(mate()), hp: live.hp ? { ...live.hp } : {} };
+        live = n;
+        for (const i of live.ko || []) { const o = byI[i]; if (o && !o.ko) { o.ko = true; o.koAt = s.t; } }   // knocked out by the partner
+        if (!was.me && out(who)) {                                                   // out of hearts: a hop onto the back of the partner's skis (board)
+          if (riding()) hopOver(who, { x: s.x, foot: Y0 + s.cam - Math.round(s.y * 0.7) });
+          s.outAt = s.t; s.balls = SEA ? 0 : C.balls || 0; s.vx = 0; s.y = 0; s.vy = 0;
+          note(riding() ? 'Došla srdíčka. Svezeš se!' : 'Došla srdíčka.', 3);
+        }
+        if (was.me && !out(who)) {                                                   // back on my own skis: a hop across, on the old tracks under me, safe a moment
+          hopOver(who, { x: s.mate.x, foot: Y0 - BEHIND + s.cam - 10 - Math.round(s.mate.j * 0.7) });
+          s.inv = 1.5; s.y = 0; s.vy = 0; s.vx = 0; s.balls = 0; s.x = s.xPrev = clamp(s.mate.x, E0 + 8, E1 - 8);
+          for (const o of rows) if (!o.done && o.at < s.t + 0.3) o.done = true;
+          note(SAY.back, 2); beep(523, 784, 1047);
+        }
+        if (mateHere() && !was.mate && out(mate())) {
+          const o = live.outAt && byI[live.outAt[mate()]];                         // what knocked them out has yet to reach them here
+          s.mateOutAt = Math.max(s.t, o ? o.at + BEHIND / vAt(o.at) : s.t);
+          if (!out(who)) { note(`${heroName(mate())} se veze s tebou!`, 3); hopOver(mate(), null, s.mateOutAt); }
+        }
+        if (mateHere() && was.mate && !out(mate())) {
+          if (s.t >= s.mateOutAt) hopOver(mate(), { x: s.x, foot: Y0 + s.cam - 10 - Math.round(s.y * 0.7) });
+          s.hops = s.hops.filter((q) => q.w !== mate() || s.t >= q.at);
+          s.mate.back = s.t; s.mate.y = 0; s.mate.vy = 0; note(`${heroName(mate())} je zpátky!`, 2); beep(523, 784);
+        }
+        const pairs = (live.pairs || []).length;
+        if (pairs > s.pairs) {                                                      // both through a pair gate: a heart each
+          s.pairs = pairs; s.spolu = s.t; beep(784, 1047);
+          const up = (w) => live.hp && was.hp[w] !== undefined && live.hp[w] > was.hp[w];
+          if (up(who)) plus('+1', s.x, Y0 + s.cam - 58, '#FF6B7A');
+          if (mateHere() && up(mate())) plus('+1', s.mate.x, Y0 - BEHIND + s.cam - 58, '#FF6B7A');
+          note(up(who) || up(mate()) ? 'Spolu! Srdíčko navíc.' : 'Spolu!', 2);
+        }
+        if (SEA && live.picked && !s.told.pick) { s.told.pick = true; giveThrows(false); }
+        paint();
+      },
+      // The partner's words: where they are (kept, newest 16), and a trick, a stumble or a hop, shown as late as they
+      // ride behind; a throw at once, and its target is harmless from now on.
+      fx(m) {
+        const M = s.mate;
+        if (m.k === 'pos') {
+          if (!Number.isFinite(+m.at) || !Number.isFinite(+m.x)) return;
+          if (m.n) { if (m.n <= M.n) return; M.n = m.n; }
+          M.samples.push({ at: +m.at, x: clamp(+m.x, E0, E1), j: Math.max(0, +m.j || 0), c: m.c ? 1 : 0, h: clamp(+m.h || 0, -10, 10) / 10 });
+          M.samples.sort((a, b) => a.at - b.at); if (M.samples.length > 16) M.samples.shift();
+          M.heard = s.t; return;
+        }
+        const at = Number.isFinite(+m.at) ? +m.at : s.t, o = byI[m.i | 0];
+        if (m.k === 'throw' || m.k === 'ball') { if (o && !o.ko) { o.ko = true; o.koAt = s.t; o.aimed = true; M.throwAt = s.t; if (m.k === 'throw') M.throws = Math.max(0, M.throws - 1); s.mateFly = { o, mine: false, boom: m.k === 'throw', go: s.t + 0.09 }; } return; }
+        if (m.k === 'nope' || (m.k === 'jump' && out(mate()))) return;
+        s.q.push({ k: m.k, i: m.i | 0, due: at + (out(mate()) ? 0 : BEHIND / vAt(at)) }); s.q.sort((a, b) => a.due - b.due);
+      },
+      over(won) {
+        s.over = true; s.lost = !won; paint();
+        const duo = mateHere(), half = !won && live.half;
+        const text = won ? (SAY.won ? SAY.won[duo ? 0 : 1] : duo ? 'Jste dole.' : 'Jsi dole.') : (duo ? 'Zkuste to ještě jednou.' : 'Zkus to ještě jednou.') + (half ? (duo ? ' Pojedete od půlky.' : ' Pojedeš od půlky.') : '');
+        view.end(won, won ? 'Zvládnuto!' : SAY.oops || 'Au!', text);
+        if (won) {                                                                  // the gates, and on Kendrick's phone his gold ones and his tricks
+          const card = [...K.ui.querySelectorAll('.card')].pop(), p = card && card.querySelector('p:not(.stars)');
+          if (p) p.insertAdjacentHTML('afterend', `<p style="font-size:.85em">${esc(`Branky: ${flags()} z ${N}` + (who === 'ken' ? ` · Zlaté: ${s.gold} ze ${golds} · Triky: ${s.tricks}` : ''))}</p>`);
+        }
+      },
+      // A tap on the picture does nothing (a stray thumb must not jump into a row of crows); the first time, Skok lights up.
+      down() { if (!s.tapped && !s.over && s.t > from - 2) { s.tapped = true; s.flash = s.t; } },
+      update(dt) {
+        s.parts = s.parts.filter((p) => { p.x += p.vx * dt; p.d += p.vd * dt; p.h = Math.max(0, p.h + p.vh * dt); p.vh -= 300 * dt; return (p.age += dt) < p.life; });
+        if (s.over) {
+          s.end += dt;
+          if (!s.lost) { s.t = tNow(); s.x += s.vx * dt; s.vx += clamp(-s.vx, -DEC * dt, DEC * dt); }   // won: on to a stop
+          return;
+        }
+        const t = tNow(), slept = t - s.t > 0.5;
+        s.tPrev = s.t; s.xPrev = s.x; s.yPrev = s.y; s.t = t;
+        s.next = gates.find((g) => !g.done && g.at > t) || null;
+        for (; s.q.length && s.q[0].due <= t; s.q.shift()) {                         // the partner's news, as it comes due
+          const q = s.q[0], o = byI[q.i], late = t - q.due, M = s.mate;
+          if (q.k === 'jump' && late < 0.6 && !seenRiding(mate())) { M.vy = JUMP - G * late; M.y = Math.max(0.01, JUMP * late - G * late * late / 2); M.up = q.due; burst(M.x, D(t) - BEHIND, 0, SPRAY, 3, 30); }
+          if (q.k === 'trick') s.mate.trick = q.due;
+          if (q.k === 'hop') s.mate.hop = q.due;
+          if (q.k === 'hurt' && !(o && o.ko)) { s.mate.hurt = q.due; if (o && o.knock === undefined && o.mknock === undefined) o.mknock = q.due; burst(s.mate.x, D(t) - BEHIND, 22, ['#CC2233', '#FFF8E7'], 5, 40); }
+        }
+        if (s.y > 0 || s.vy !== 0) {                                                 // in the air
+          s.y += s.vy * dt; s.vy -= G * dt;
+          if (s.y <= 0) { s.y = 0; s.vy = 0; s.land = t; burst(s.x, D(t), 0, SPRAY, 6, 30); if (t - s.queued < 0.2) jump(); }
+        }
+        if (s.inv > 0) s.inv -= dt;
+        mateStep(dt);
+        if (riding()) { s.x = s.mate.x; s.vx = 0; s.heading = 0; if (s.dir) s.flip = s.dir < 0; } else if (!out(who)) steer(dt);   // riding along: the arrows only turn me
+        if (slept) {                                                                 // the page slept (a hidden tab): back on the old tracks, nothing judged
+          for (const o of rows) if (!o.done && o.at <= t + 0.3) o.done = true;
+          s.inv = Math.max(s.inv, 1.5); s.x = s.xPrev = pathX(t); s.vx = 0;
+        } else judge(s.tPrev, t);
+        if (t >= T && t < T + 1 && !out(who) && t - s.sprayAt > 0.08) { s.sprayAt = t; burst(s.x + (Math.random() - 0.5) * 10, D(t) + 8, 0, SPRAY, 2, 30); }   // braking past the arch: a spray
+        else if (Math.abs(s.heading) > 0.6 && s.y <= 0 && !out(who) && t - s.sprayAt > 0.1) { s.sprayAt = t; burst(s.x - Math.sign(s.heading) * 6, D(t) + 4, 0, SPRAY, 1, 20); }   // a hard carve throws snow out
+        oweStep(); sendPos();
+        if (s.fly) { s.fly = flyStep(s.fly, dt); }
+        if (s.mateFly) s.mateFly = flyStep(s.mateFly, dt);
+        for (const o of rows) if (o.ko && o.smashed === undefined && !o.aimed && t - o.koAt > 0.6 && Math.abs(o.at - t) < 4) smash(o);   // the partner's throw, not seen flying here
+        s.trail.push({ d: D(t), x: s.x, t, gap: s.y > 0 || out(who) });
+        while (s.trail.length > 2 && D(t) - s.trail[0].d > Y0 + 40) s.trail.shift();
+        s.cam += ((riding() ? BEHIND : 0) - s.cam) * Math.min(1, dt * 4);           // riding: the camera moves to the skis I am on
+        if (!s.cheered && finale && t > finale.at - 1.6 && !out(who)) { s.cheered = true; cheer(SAY.last || ''); }
+        if (s.halfAt < 0 && t >= halfShow && t - halfShow < 1) s.halfAt = t;        // under the halfway flags: a word on the tip line, when it is free
+        const n = throwsLeft(), show = n > 0 || !!s.fly;
+        if (show !== s.shown) { s.shown = show; keys.show('throw', show); }
+        if (n !== s.counted) { s.counted = n; keys.count('throw', n); }
+        teach();
+        const tip = tipText(); if (view.tip.textContent !== tip) view.tip.textContent = tip;
+        paint();
+      },
+      draw() {
+        const t = s.t;
+        // the opening: the story picture slides up and away as the slope seen from above comes up from below
+        const u = clamp((t - (from - 2.6)) / 0.8, 0, 1), e = back ? 1 : 1 - (1 - u) * (1 - u);
+        if (e < 1) { const k = Math.round(e * H); ctx.save(); ctx.translate(0, -k); side(false); ctx.restore(); ctx.save(); ctx.translate(0, H - k); field(); ctx.restore(); return; }
+        // won: the slope slides down and the story picture comes back from above (Ostrov's roofs), the two cheering
+        const v = s.over && !s.lost ? clamp((s.end - 0.3) / 0.8, 0, 1) : 0, c = v * v * (3 - 2 * v);
+        if (c > 0) { const k = Math.round(c * H); ctx.save(); ctx.translate(0, k); field(); ctx.restore(); ctx.save(); ctx.translate(0, k - H); side(true); ctx.restore(); return; }
+        field();
+      },
+    };
   }
 
   // The concert: the band plays a song (world.js), Alan on the drums, Kendrick on the guitar, Kellyn on the bass.
@@ -8360,6 +9363,26 @@
     rect(x - 3, y - 2, 3, 2, '#FFFFFF'); rect(x - 3, y - 2, 3, 1, '#4A2E1E');
     rect(x + 1, y - 2, 3, 2, '#D9A441'); rect(x + 2, y - 2, 1, 1, '#7CB342');
   }
+  // Káva and baklava as little pictures of 12×10, for the officials' bubbles, the flights and the keys: a white cup of
+  // dark coffee on its saucer, steaming; a golden diamond with pistachio on top. `pix` draws one with its top left at
+  // (x, y) on the picture, or onto any canvas context `g`, k px a pixel; `picCanvas` makes one a key's picture.
+  const PIX = { X: INK, w: '#FFFFFF', s: '#B8C0CC', b: '#4A2E1E', c: '#7A4A2E', y: '#F2C55C', o: '#D9A441', d: '#A8741E', g: '#7CB342', G: '#4E8A2A', p: '#F4F7FA' };
+  const KAVA = ['....w..w....', '...w..w.....', '..XXXXXXX...', '..XbbbbbXXX.', '..XwwwwwX.X.', '..XwwwwwXXX.', '..XswwwsX...', 'XXXXXXXXXXXX', '.XsssssssX..', '..XXXXXXX...'];
+  const BAKL = ['.....XX.....', '....XgGX....', '...XyggyX...', '..XyyyyyyX..', '.XooooooooX.', 'XddddddddddX', '.XooooooooX.', '..XyyyyyyX..', '...XddddX...', '....XXXX....'];
+  function pix(rows, x, y, g = null, k = 1) {
+    const put = g ? (i, j, c) => { g.fillStyle = c; g.fillRect(i * k, j * k, k, k); } : (i, j, c) => rect(Math.round(x) + i, Math.round(y) + j, 1, 1, c);
+    rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] !== '.') put(i, j, PIX[row[i]]); });
+  }
+  const picCanvas = (rows) => { const c = document.createElement('canvas'); c.className = 'pic'; c.width = 48; c.height = 40; pix(rows, 0, 0, c.getContext('2d'), 4); return c; };
+  // What an official wants, in a bubble over his head, its tail's tip at (x, y): the picture (`what`: 'kava' or
+  // 'baklava'), and over it how long he still waits (`frac`, green, yellow, red); `hot`: he is unscrewing, it blinks red.
+  function wantBubble(x, y, what, frac, hot, t) {
+    x = clamp(Math.round(x), 10, 182); y = Math.round(y);
+    const top = y - 18, edge = hot && Math.floor(t * 8) % 2 ? '#CC2233' : INK;
+    rect(x - 9, top - 1, 18, 16, edge); rect(x - 8, top, 16, 14, '#FFF8E7'); rect(x - 2, top + 15, 4, 1, edge); rect(x - 1, top + 16, 2, 2, edge);
+    pix(what === 'baklava' ? BAKL : KAVA, x - 6, top + 2);
+    if (frac !== null && frac !== undefined) { const f = clamp(frac, 0, 1); rect(x - 8, top - 5, 16, 3, INK); rect(x - 7, top - 4, Math.max(1, Math.round(14 * f)), 1, f > 0.5 ? '#1FA463' : f > 0.25 ? '#FFD43A' : '#FF5A4A'); }
+  }
   // A cup on its saucer standing at (x, y), steaming.
   function cup(x, y, t) {
     x = Math.round(x); y = Math.round(y);
@@ -8382,10 +9405,11 @@
   // A grown-up who has no sheet of their own, drawn here in the characters' proportions: feet at (x, y), facing right
   // (flip: left), k times the size. Poses: stand, walk, leave (the clipboard under the arm), look (studying the
   // clipboard, a pen going), reach (both arms up high), stamp / bang (the stamp up, and down), sit, sip (a cup at the
-  // lips), shrug; sitf and sipf: sitting, seen from the front. `id` picks the scarf.
+  // lips), eat (a bite of baklava at the lips, eyes shut), shrug; sitf, sipf and eatf: sitting, seen from the front.
+  // `id` picks the scarf.
   const LOOKS = { officer: { h: 58, skin: '#EBC09A', tache: '#6B4A35', hat: '#3E3A36', band: '#24211F', coat: '#6E7787', shade: '#596170', legs: '#3B4150', scarf: ['#C8323F', '#2E7EA8', '#6E9A2E'] } };
   function grownUp(L, x, y, pose, t, flip, k = 1, id = 0) {
-    const front = pose === 'sitf' || pose === 'sipf', sit = /^si[tp]/.test(pose), sip = pose.startsWith('sip'), walk = pose === 'walk' || pose === 'leave';
+    const front = pose === 'sitf' || pose === 'sipf' || pose === 'eatf', sit = /^(si[tp]|eat)/.test(pose), sip = pose.startsWith('sip'), eat = pose.startsWith('eat'), walk = pose === 'walk' || pose === 'leave';
     const D = sit ? 12 : 0, step = walk ? Math.floor(t * 6) % 2 : 0, sc = L.scarf[id % L.scarf.length] || L.scarf[0];
     const R = (dx, dy, w, h, c) => rect(Math.round(x + (flip && !front ? -(dx + w) : dx) * k), Math.round(y + dy * k), Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), c);
     const board = (bx, by) => { R(bx, by, 6, 8, '#A0703F'); R(bx + 1, by + 2, 4, 5, '#FFF8E7'); R(bx + 2, by, 2, 1, '#B8C0CC'); R(bx + 1, by + 3, 3, 1, '#8A8F9C'); };
@@ -8404,11 +9428,11 @@
     // the head: glasses, moustache, the felt hat
     const hy = -58 + D + tip;
     R(-5, hy, 10, 12, L.skin);
-    if (front) { R(-4, hy + 3, 3, 3, INK); R(1, hy + 3, 3, 3, INK); R(-3, hy + 4, 1, 1, '#CFE8F5'); R(2, hy + 4, 1, 1, '#CFE8F5'); R(-1, hy + 3, 2, 1, INK); R(-2, hy + 8, 5, 1, L.tache); }
+    if (front) { R(-4, hy + 3, 3, 3, INK); R(1, hy + 3, 3, 3, INK); if (!eat) { R(-3, hy + 4, 1, 1, '#CFE8F5'); R(2, hy + 4, 1, 1, '#CFE8F5'); } R(-1, hy + 3, 2, 1, INK); R(-2, hy + 8, 5, 1, L.tache); }   // (eating his baklava: eyes shut, no light in the glasses)
     else {
       const up = pose === 'look' ? -1 : 0;
       R(5, hy + 6, 1, 2, L.skin); R(-3, hy + 5, 2, 3, '#D9A882');                             // the nose, an ear
-      R(1, hy + 3 + up, 3, 3, INK); R(2, hy + 4 + up, 1, 1, '#CFE8F5'); R(-2, hy + 3 + up, 3, 1, INK);
+      R(1, hy + 3 + up, 3, 3, INK); if (!eat) R(2, hy + 4 + up, 1, 1, '#CFE8F5'); R(-2, hy + 3 + up, 3, 1, INK);
       R(1, hy + 8, 5, 1, L.tache);
     }
     R(-4, hy - 3, 8, 3, L.hat); R(-4, hy - 1, 8, 1, L.band); R(-6, hy, 12, 1, L.hat);
@@ -8420,12 +9444,13 @@
     else if (pose === 'bang') { R(1, S, 9, 3, L.coat); R(10, S - 1, 3, 3, L.skin); R(11, S + 2, 1, 2, '#8A5A2B'); R(9, S + 4, 5, 2, '#CC2233'); board(-8, S + 6); }
     else if (pose === 'look') { R(0, S + 3, 6, 3, L.coat); board(4, S - 3); R(5 + (Math.floor(t * 8) % 3), S + 1, 1, 1, INK); }
     else if (sip) { R(0, S, 3, 7, L.coat); R(2, S - 3, 3, 4, L.coat); R(3, S - 6, 3, 3, L.skin); R(front ? 2 : 5, S - 7, 3, 2, '#FFFFFF'); R(front ? 2 : 5, S - 7, 3, 1, '#4A2E1E'); }
+    else if (eat) { R(0, S, 3, 7, L.coat); R(2, S - 3, 3, 4, L.coat); R(3, S - 6, 3, 3, L.skin); R(front ? 2 : 5, S - 7, 3, 2, '#D9A441'); R(front ? 3 : 6, S - 8, 1, 1, '#7CB342'); }
     else if (sit) { R(-1, S, 3, 10, L.coat); R(2, S + 8, 4, 3, L.coat); R(5, S + 8, 3, 3, L.skin); }
     else if (pose === 'leave') { R(-2, S, 3, 15, L.coat); R(-2, S + 15, 3, 3, L.skin); R(-5, S + 5, 9, 2, '#A0703F'); }
     else { const sw = walk ? (step ? 2 : -2) : 0; R(-1 + sw, S, 3, 15, L.coat); R(-1 + sw, S + 15, 3, 3, L.skin); board(sw - 2, S + 16); }
   }
   // The official from the building office: from his sheet once there is one, else drawn in code.
-  const OFFICIAL = { walk: ['walk1', 'walk2'], leave: ['walk1', 'walk2'], look: 'look', reach: 'reach', stamp: 'stamp', bang: 'stamp', sit: 'eat', sitf: 'eat', sip: 'sip', sipf: 'sip', shrug: 'shrug', stand: 'look' };
+  const OFFICIAL = { walk: ['walk1', 'walk2'], leave: ['walk1', 'walk2'], look: 'look', reach: 'reach', stamp: 'stamp', bang: 'stamp', sit: 'sip', sitf: 'sip', sip: 'sip', sipf: 'sip', eat: 'eat', eatf: 'eat', shrug: 'shrug', stand: 'look' };
   function official(x, y, pose, t, flip, id) {
     const m = OFFICIAL[pose] || 'look', sheet = Array.isArray(m) ? m[Math.floor(t * 6) % 2] : m;
     if (K.has('official', sheet)) return K.figure('official', x, y, sheet, t, flip);
@@ -8442,11 +9467,28 @@
   function Tower(sc, place, sn) {
     const cfg = sc.tower, who = me(), GY = 236, SH = 25, JIB = 30, CABLE = 26, SW = 40, HANG = 10;   // HANG: rope from the hook to the storey
     // The pergola (`parts`): every piece has a slot of its own [piece, x, where its feet stand]; with `officers`, Kendrick
-    // works the crane and the hook (as one alone does) and Kellyn keeps the officials busy with coffee (`serves`).
+    // works the crane and the hook (as one alone does) and Kellyn keeps the officials busy with káva and baklava (`serves`).
     const P = cfg.parts || null, CREW = !!cfg.officers, HOOK = CREW ? 'ken' : 'kel';
-    const TERR = 206, STEPS = [[206, 236], [188, 236], [176, 206]], SEATS = [118, 150, 134], KELX = 100;   // the terrace floor, the way up it, the café's seats, Kellyn's spot
+    const TERR = 206, STEPS = [[190, 236], [188, 236], [176, 206]], SEATS = [118, 150, 134], KELX = 100;   // the terrace floor, the way up it (half in sight at the first step), the café's seats, Kellyn's spot
     const castX = (i) => (CREW ? 162 + i * 22 : 150 + i * 24);                     // where the grown-ups watch from (at the pergola, clear of the café)
-    const two = () => mateHere(), steers = () => !two() || who === 'ken', drops = () => !two() || who === HOOK, serves = () => CREW && (!two() || who === 'kel');
+    // whose numbers the officials go by (room.js course.cop: alone as Kendrick or as Kellyn, or two), and how long Kellyn
+    // may serve nobody before Kendrick may (with two)
+    const modeOf = () => live.mode || (live.two ? 'two' : 'ken'), idle = (CREW && Room.course.copVal(cfg.officers.idle, sn.mode || (sn.two ? 'two' : 'ken'))) || 15;
+    // with two at the pergola, Kendrick may serve once Kellyn has served nobody for `idle` s (`fallback`); he is
+    // `helping` while someone then wants something (his own key opens at that moment: see update)
+    const fallback = () => CREW && two() && who === 'ken' && s.endT === null && s.t - (live.kelAt || 0) >= idle;
+    const helping = () => fallback() && s.copsNow.some((c) => c.want);
+    const two = () => mateHere(), steers = () => !two() || who === 'ken', drops = () => !two() || who === HOOK, serves = () => CREW && (!two() || who === 'kel' || fallback());
+    // the officials who want something, the most urgent first: of those on their round (wanting káva) the nearest to
+    // taking a piece, then those at the table (wanting baklava), whose cup runs out first
+    const byUrgency = (list) => [...list.filter((c) => c.want === 'kava').sort((a, b) => a.left - b.left), ...list.filter((c) => c.want === 'baklava').sort((a, b) => a.left - b.left)];
+    const mostUrgent = (list) => byUrgency(list)[0] || null;
+    // this phone's own serve to him is still on its way to the room (it answers, or 2 s later it flies back)
+    const pending = (c) => !!(s.pours && s.pours[c.id] && s.t - s.pours[c.id].at < 2);
+    // the official who most needs serving now (the key, the hand, a tap anywhere): never one whose serve is on its way
+    const urgent = () => mostUrgent((s.copsNow || []).filter((c) => c.want && !pending(c)));
+    // a piece was taken a moment ago: the next one waits at least `gap` s (room.js copsTick), and the hook meanwhile not
+    const gapOn = () => !!(live.took && s.t < live.took.t + (Room.course.copVal(cfg.officers.gap, modeOf()) || 0.9));
     const POSES = ['floor', 'plants', 'lights'];
     const STACK = cfg.stack || 24, LIFT = 1, LEAD = 0.15, LATE = 0.5, CALM = 0.4, G = 900, EVERY = cfg.check || 5;   // LEAD: how far ahead the green button looks; LATE: how long after it a press still counts (a young finger is slow)
     // The pile stands on a platform always this high on the screen: on the ground at first; once the camera rises with
@@ -8454,17 +9496,20 @@
     const PILE = GY + 2, pileY = (k) => PILE - k * SH * 0.8;
     const DECK = 95, KX = 50, LX = 78;                                              // the deck's far end; where Kendrick and Kellyn stand on it
     const s = { t: 0, over: false, lost: false, crane: sn.crane, cv: 0, mateCrane: sn.crane, cx: sn.crane, px: sn.crane, v: 0, amp: CALM, lag: 0, lagV: 0,
-      sent: 0, told: 0, fxAt: 0, cam: 0, fall: null, seen: sn.last ? sn.last.n : 0, target: null, lifts: sn.lifts, liftAt: -9, grabbed: true, pend: null,
+      sent: 0, told: 0, wire: {}, craneFx: sn.crane, craneEv: sn.crane, fxAt: 0, cam: 0, fall: null, seen: sn.last ? sn.last.n : 0, target: null, lifts: sn.lifts, liftAt: -9, grabbed: true, pend: null,
       bits: [], bump: -9, knock: -9, shake: -9, openAt: -9, flagAt: -9, flagK: 0, litLast: -9, litX: 0, said: '', saidUntil: 0, saidIn: '', state: '', stateAt: 0, painted: '',
       // the two of them acting it out (see draw): the arrow held, which way the crane goes, a finger pointed at, the
       // button pressed (or refused), the hook's clunk, a landing, a perfect one, the roof, the end; which way each faces
       arrow: 0, dir: 1, driving: false, driveAt: -9, relAt: -9, pointAt: -9, pointX: 0, pressAt: -9, noAt: -9, noPoint: false, clunkAt: -9,
       hopAt: -9, joyAt: -9, roof: false, overAt: -9, lit: false, face: { ken: false, kel: false } };
-    // The pergola's officials, as this phone shows them (see update): where each is drawn (`copsNow`, `mem`), the cups in
-    // the air, a piece flying back onto the pile (`yank`), when a cup was poured, refused, drunk; what the room had
-    // last (so a phone opened in the middle replays nothing)
-    if (CREW) Object.assign(s, { copsNow: [], mem: {}, cups: [], yank: null, pourAt: -9, shrugAt: -9, yankAt: -9, sitAt: -9, nobodyAt: -9, endT: null,
-      tookN: sn.took ? sn.took.n : 0, cops: (sn.cops || []).map((c) => ({ ...c })), takes: {}, bangs: {}, knocks: {} });
+    // The pergola's officials, as this phone shows them (see update): where each is drawn (`copsNow`, `mem`), the káva
+    // and baklava in the air (`cups`) and those flying back (`backs`: the room never took them), this phone's own serves
+    // the room has not answered yet (`pours`, by official), a piece flying back onto the pile (`yank`), when something
+    // was handed out (by Kendrick with two: `helpAt`), refused, eaten; the screws left in the piece being unscrewed; how
+    // often the tips were said; what the room had last (so a phone opened in the middle replays nothing)
+    if (CREW) Object.assign(s, { copsNow: [], mem: {}, cups: [], backs: [], pours: {}, yank: null, pourAt: -9, helpAt: -9, shrugAt: -9, yankAt: -9, sitAt: -9, nobodyAt: -9, endT: null,
+      screws: 0, knockN: 0, eatN: 0, hurryAt: -9, ateSaid: !!sn.ate, homeSaid: false, helpSaid: false, keyOn: null, keyPic: '',
+      tookN: sn.took ? sn.took.n : 0, cops: (sn.cops || []).map((c) => ({ ...c })), takes: {}, bangs: {}, knocked: Object.fromEntries((sn.cops || []).map((c) => [c.id, true])) });
     let live = sn;
     const view = stage('<span class="lives"></span><span class="count"></span><span class="meter flags"><i></i></span>', '');
     view.tip.classList.add('low');
@@ -8509,9 +9554,12 @@
     // The pergola's own words (Sydney's stay inline below)
     const T = { solo: { fetch: 'Jeď pro další díl.', pick: 'Zvedni díl!', bring: 'Vez díl nad terasu.', aim: 'Když tlačítko svítí zeleně, pusť!' },
       over: 'Nejdřív jeď nad terasu.', last: 'Už jen cedule! Pozor, fouká vítr.', from: (k) => `Stavíte dál od ${k}. dílu.`,
-      come: { serve: 'Úředník! Klepni na něj.', solo: 'Úředník! Klepni na něj nebo na Kávu.', build: () => `Úředník! ${mateName()} mu dá kávu.` },
+      come: { serve: 'Úředník! Klepni na něj: dostane kávu.', solo: 'Úředník! Klepni na něj: dostane kávu.', build: () => `Úředník! ${mateName()} mu dá kávu.` },
+      eat: { solo: 'Sedí u kávy. Klepni na něj znovu: baklava!', serve: 'Sedí u kávy. Klepni na něj: baklava!' }, ate: 'Baklava! Teď si chvíli posedí.',
       hurry: 'Rychle, dej mu kávu!', took: 'Úředník sundal díl. Postav ho znovu.', tookServe: 'Příště mu dej kávu dřív.',
-      nobody: 'Teď tu žádný úředník není.', watch: 'Hlídej, jestli nejde úředník.', wait: 'Počkej, úředník sundává díl.' };
+      home: { solo: 'Úředníci odešli domů. Dostav to v klidu.', build: 'Úředníci odešli domů. Dostavte to v klidu.', serve: 'Úředníci odešli domů.' },
+      help: () => `${mateName()} nehraje? Klepni na úředníka sám.`,
+      nobody: 'Teď tu žádný úředník není.', none: 'Teď nikdo nic nechce.', wait: 'Počkej, úředník sundává díl.' };
     const TIPS = P ? { solo: T.solo } : {
       solo: { fetch: 'Jeď pro další patro.', pick: 'Zvedni patro!', bring: 'Vez patro nad dům.', aim: 'Když tlačítko svítí zeleně, pusť!' },
       drive: { fetch: 'Jeď pro další patro.', pick: () => `${mateName()} zvedá patro.`, bring: 'Vez patro nad dům.', aim: 'Zastav, ať se to nehoupe.' },
@@ -8536,8 +9584,10 @@
     if (live.from) { say('Stavíte dál od vlajky!', 3); s.flagAt = clock(live); s.flagK = live.from; }   // the flag pops up now, in the countdown
     // The arrows for whoever drives the crane, the big button for whoever works the hook (alone: both).
     const hold = (to) => ({ press: () => { if (!s.over) { s.target = to; s.arrow = to < 96 ? -1 : 1; } }, release: () => { s.target = null; s.arrow = 0; } });
-    // (at the pergola, a key for the coffee: big for Kellyn, who has only that; small beside Zvedni for one alone)
-    const keys = pad([...(steers() ? [{ id: 'left', side: 'left', ...hold(12) }, { id: 'right', side: 'left', ...hold(168) }] : []), ...(serves() ? [{ id: 'coffee', label: 'Kávu!', big: !drops(), press: () => coffee() }] : []), ...(drops() ? [{ id: 'drop', label: 'Zvedni', big: true, press: () => hookIt() }] : [])], 'tower');
+    // (at the pergola, a key for káva and baklava, showing the picture of what the most urgent official wants: big for
+    // Kellyn, who has only that; small beside Zvedni for one alone; with two, Kendrick's is hidden till he may serve)
+    const keys = pad([...(steers() ? [{ id: 'left', side: 'left', ...hold(12) }, { id: 'right', side: 'left', ...hold(168) }] : []), ...(CREW ? [{ id: 'coffee', pic: true, big: !drops(), hidden: !serves(), press: () => coffee() }] : []), ...(drops() ? [{ id: 'drop', label: 'Zvedni', big: true, press: () => hookIt() }] : [])], 'tower');
+    if (CREW) { keys.pic('coffee', picCanvas(KAVA)); s.keyPic = 'kava'; s.keyOn = serves(); }
     function hookIt() {
       if (s.over) return;
       if (s.t < 0 || busy() || done()) return no();                                // still counting down, the hook on its way, or all done
@@ -8545,7 +9595,7 @@
     }
     function pickIt() {
       if (!overStack()) return no(steers() ? 'Nejdřív jeď nad hromádku.' : `Počkej, až ${mateName()} dojede nad hromádku.`, true);
-      if (CREW && s.copsNow.some((c) => c.coming && c.left <= 0)) return no(T.wait);    // an official is taking a piece: the hook waits for him
+      if (CREW && s.copsNow.some((c) => c.coming && c.left <= 0) && !gapOn()) return no(T.wait);    // an official is taking a piece: the hook waits for him
       beep(440, 520); s.liftAt = s.t; s.grabbed = false; s.pend = { k: 'pick', at: s.t }; s.litLast = -9;   // down it goes, right away
       s.pressAt = s.t;                                                              // and the button is slammed
       Net.send({ type: 'ev', e: 'pick', x: crane() });
@@ -8601,10 +9651,24 @@
       const was = s.crane;
       s.crane = clamp(x, 12, 168);
       if (s.crane !== x && Math.abs(s.cv) > 30) s.knock = s.t;                       // the end of the arm: a little knock
-      if (s.crane === was) return;
+      if (s.crane !== was) tellCrane();
+    }
+    // The crane's place: to the other phone often (fx, every 60 ms), to the room now and then (ev, every 140 ms). Only a
+    // few of each are on their way at once (fx 3, ev 1; one unanswered for 3 s counts as lost), and the newest place
+    // goes as soon as one is answered (also once the crane has stopped: see update). On a slow line the crane then never
+    // takes up all of an old phone's six connections to the server, so a pick, a drop or a káva goes at once instead of
+    // queueing behind it (with 600 ms each way they piled up till the browser dropped them). A quick line: as before.
+    function tellCrane() {
       const now = Net.now();
-      if (now - s.sent > 60) { s.sent = now; Net.send({ type: 'fx', k: 'crane', x: s.crane }); }
-      if (now - s.told > 140) { s.told = now; Net.send({ type: 'ev', e: 'crane', x: s.crane }); }
+      if (s.craneFx !== s.crane && now - s.sent > 60 && wire('fx', 3, { type: 'fx', k: 'crane', x: s.crane })) { s.sent = now; s.craneFx = s.crane; }
+      if (s.craneEv !== s.crane && now - s.told > 140 && wire('ev', 1, { type: 'ev', e: 'crane', x: s.crane })) { s.told = now; s.craneEv = s.crane; }
+    }
+    function wire(k, most, m) {
+      const t = Date.now(), w = (s.wire[k] = (s.wire[k] || []).filter((at) => t - at < 3000));
+      if (w.length >= most) return false;
+      w.push(t);
+      Promise.resolve(Net.send(m)).catch(() => {}).then(() => { s.wire[k] = s.wire[k].filter((at) => at !== t); });
+      return true;
     }
     // a line of whole pixels from (x0, y0) to (x1, y1)
     function line(x0, y0, x1, y1, c) {
@@ -8641,11 +9705,11 @@
     // they rest, breathing, turned to the hook.
     function kid(w, hx) {
       const x = two() && w === 'kel' ? (CREW ? KELX : LX) : KX, op = !two() || w === 'ken', hk = !two() || w === HOOK;
-      // at the pergola with two, Kellyn stands in front of the terrace with her tray, turned to the official nearest to
-      // taking a piece: she holds the tray out for a cup (or tilts it), shrugs at nobody there or a piece taken, and
-      // cheers when one sits down to his coffee
-      const srv = CREW && two() && w === 'kel', urgent = srv && (s.copsNow || []).filter((c) => c.coming).sort((a, b) => a.left - b.left)[0];
-      if (urgent) hx = urgent.x;
+      // at the pergola with two, Kellyn stands in front of the terrace with her tray, turned to the official who most
+      // needs serving: she holds the tray out (or tilts it), shrugs at nobody there or a piece taken, and cheers at
+      // each káva and baklava
+      const srv = CREW && two() && w === 'kel', aim = srv && urgent();
+      if (aim) hx = aim.x;
       const held = hk && s.t - s.pressAt < 0.4 && s.noAt < s.pressAt;                    // in a slam: turned as it began (alone, the drive may end in it)
       if (!held) { if (hx < x - 4) s.face[w] = true; else if (hx > x + 4) s.face[w] = false; }
       // (the breath on a clock that is never below 0: in the countdown a two-frame pose would have no frame to show)
@@ -8657,7 +9721,7 @@
       else {
         if (m < 0.65) dx = Math.floor(m * 50) % 2 ? 1 : -1;
         if (srv) {
-          const pour = s.t - s.pourAt, no = s.t - Math.max(s.shrugAt, s.yankAt), sat = s.t - s.sitAt;
+          const pour = s.t - s.pourAt, no = s.t - Math.max(s.shrugAt, s.yankAt), sat = s.t - s.sitAt;   // (pourAt: her own serve)
           if (pour < 0.35) { pose = 'throw'; f = K.frame(pour < 0.15 ? 0 : 1); }
           else if (no < 0.6) { pose = 'shrug'; f = 0; }
           else if (sat < 0.5) { pose = 'cheer'; f = 0; dy -= Math.round(Math.sin((sat / 0.5) * Math.PI) * 4); }
@@ -8716,8 +9780,8 @@
     }
     // Where an official is, and how he stands, at his point of the round (r: Room.course.cop): up the steps from the
     // street (or from his seat) to stand by the newest piece, facing it; looking at it, reaching up, stamping it; to his
-    // seat at the café and sipping there (the first faces right, the second left, the third us, behind the table); off
-    // down the steps and away.
+    // seat at the café and sipping there, or with his baklava eating it (the first faces right, the second left, the
+    // third us, behind the table); off down the steps and away.
     function copPlace(c, r, mem) {
       const n = live.floors.length, tx = clamp((n > 1 ? part(n - 1)[1] : 134) + 8 - c.id * 11, 96, 172), u = r.len ? clamp(r.u / r.len, 0, 1) : 1;   // (each a little apart)
       if (r.sub === 'walk') {
@@ -8728,92 +9792,167 @@
       if (r.sub === 'take') return { x: tx, y: TERR, pose: r.u % 1 >= 0.5 && r.u % 1 < 0.65 ? 'bang' : 'stamp', flip: true };
       const from = mem.from || [tx, TERR];
       if (r.sub === 'tosit') { const [x, y] = along([from, ...(from[1] > TERR + 2 ? [[176, TERR]] : []), [SEATS[c.id], TERR]], u); return { x, y, pose: 'walk', flip: SEATS[c.id] < from[0] }; }
-      if (r.sub === 'sit') return { x: SEATS[c.id], y: TERR, pose: (r.u % 2.4 < 0.7 ? 'sip' : 'sit') + (c.id === 2 ? 'f' : ''), flip: c.id === 1, seated: true };
+      if (r.sub === 'sit') return { x: SEATS[c.id], y: TERR, pose: (c.ate ? (r.u % 1.6 < 0.8 ? 'eat' : 'sit') : r.u % 2.4 < 0.7 ? 'sip' : 'sit') + (c.id === 2 ? 'f' : ''), flip: c.id === 1, seated: true };
       if (r.sub === 'leave') { const [x, y] = along([from, [176, TERR], [188, 236], [206, 236]], u); return { x, y, pose: 'leave', flip: false }; }
       return null;                                                                          // gone
     }
+    // Those setting off up the steps by now whom the room has not listed yet: official i sets off at `at[i]` exactly
+    // (room.js copsCome), and is drawn from then on, not from the room's next tick (up to a quarter of a second later,
+    // and later still with a slow line); a tap on him already serves him (the room adds him first).
+    function setting(ct) {
+      const O = cfg.officers, M = modeOf(), at = Room.course.copVal(O.at, M) || [], cap = Room.course.copVal(O.cap, M) || Infinity, out = [];
+      if (s.endT !== null || live.endAt || (live.taken | 0) >= cap) return out;
+      for (let i = (live.cops || []).length; i < at.length && ct >= at[i]; i++) out.push({ id: i, ph: 'go', at: at[i], from: -1, got: 0, ate: false, hold: false });
+      return out;
+    }
     // Every frame: where each official is drawn (eased, so a change of plan never jumps; back from away he comes in from
-    // the street), whether he is on a round now (`coming`: a tap or a cup reaches him) and how long till he takes a piece
-    // (`left`); his stamp's bangs. Once the pergola stands (or has fallen) they freeze, and those on a round shrug.
+    // the street), whether he is on a round now (`coming`), what a tap on him gives now (`want`: káva on his round,
+    // baklava once he sits at his cup), how long till something happens (`left`: he takes a piece, or gets up) and his
+    // patience bar (`frac`); the screws popping out one by one as he unscrews a piece. Once the pergola stands (or has
+    // fallen) they freeze, and those on a round shrug.
     function copsUpdate(dt) {
-      const ct = s.endT === null ? s.t : s.endT, list = [];
-      for (const c of live.cops || []) {
-        const r = Room.course.cop(cfg.officers, c, ct, !!live.two), mem = s.mem[c.id] || (s.mem[c.id] = { x: STEPS[0][0], y: STEPS[0][1], from: null, gone: true });
+      const ct = s.endT === null ? s.t : s.endT, list = [], M = modeOf(), O = cfg.officers, g = Room.course.copVal(O.go, M);
+      let screws = 0;
+      for (const c of [...(live.cops || []), ...setting(ct)]) {
+        const r = Room.course.cop(O, c, ct, M), mem = s.mem[c.id] || (s.mem[c.id] = { x: STEPS[0][0], y: STEPS[0][1], from: null, gone: true });
         const w = copPlace(c, r, mem);
         if (!w) { mem.gone = true; continue; }
         if (mem.gone) { mem.x = w.x; mem.y = w.y; mem.gone = false; } else { const e = Math.min(1, dt * 10); mem.x += (w.x - mem.x) * e; mem.y += (w.y - mem.y) * e; }
         const coming = c.ph === 'go' && ct >= c.at && s.endT === null, stuck = s.endT !== null && c.ph === 'go' && ct >= c.at;
-        if (coming && s.knocks[c.id]) { delete s.knocks[c.id]; beep(300, 300); say(role() === 'serve' ? T.come.serve : !two() ? T.come.solo : T.come.build(), 3); }   // a knock as he sets off up the steps (one after a lost game's flag: four seconds after the one before)
-        list.push({ id: c.id, ph: c.ph, sub: r.sub, r, x: mem.x, y: mem.y, pose: stuck ? 'shrug' : w.pose, flip: w.flip, seated: !!w.seated, left: c.ph === 'go' ? Math.max(0, r.due - ct) : null, coming });
-        if (coming && r.sub === 'take') {                                                  // he starts on it: hurry! and bang, bang, bang
-          const key = c.id + ':' + c.at, b = Math.floor(r.u - 0.5);
-          if (!s.takes[key]) { s.takes[key] = true; beep(300, 300); if (serves()) say(T.hurry, 2.5); }
-          if (r.u >= 0.5 && s.bangs[key] !== b) { s.bangs[key] = b; beep(140); }
+        const want = s.endT === null && ct >= c.at ? r.want || null : null, walk = c.from >= 0 ? g[0] / 2 : g[0];
+        const left = want === 'kava' ? (r.hold ? g[2] + g[3] : Math.max(0, r.due - ct)) : want === 'baklava' ? Math.max(0, r.due - ct) : null;
+        const frac = want === 'kava' ? (r.hold ? (g[2] + g[3]) / (walk + g[1] + g[2] + g[3]) : (r.due - ct) / Math.max(0.1, r.due - c.at)) : want === 'baklava' ? (r.due - ct) / Math.max(0.1, r.due - c.at - 1.2) : null;
+        // a knock as he first sets off up the steps (who should give him káva said only the first two times)
+        if (coming && !s.knocked[c.id]) { s.knocked[c.id] = true; beep(300, 300); if (s.knockN++ < 2) say(role() === 'serve' ? T.come.serve : !two() ? T.come.solo : T.come.build(), 3); }
+        // sat at his cup: baklava! (said only the first two times, alone or on Kellyn's phone)
+        if (want === 'baklava' && !mem.asked) { mem.asked = true; if ((role() === 'serve' || !two()) && s.eatN++ < 2) say(role() === 'serve' ? T.eat.serve : T.eat.solo, 3); }
+        if (want !== 'baklava') mem.asked = false;
+        list.push({ id: c.id, ph: c.ph, sub: r.sub, r, x: mem.x, y: mem.y, pose: stuck ? 'shrug' : w.pose, flip: w.flip, seated: !!w.seated, left, coming, want, frac,
+          ate: !!c.ate, hold: !!r.hold, by: c.by, eat: c.ate && c.ph === 'sit' ? clamp((r.due - ct) / Math.max(0.1, Room.course.copVal(O.eat, M) || 1), 0, 1) : 0 });
+        if (coming && r.sub === 'take') {                                                  // he starts on it: hurry! and bang, bang, bang, a screw popping out at each
+          const key = c.id + ':' + c.at, n = clamp(3 - Math.floor((3 * r.u) / r.len), 1, 3);
+          if (!s.takes[key]) { s.takes[key] = true; beep(300, 300); if (serves() && s.t - s.hurryAt > 8) { s.hurryAt = s.t; say(T.hurry, 2.5); } }
+          if (s.bangs[key] !== undefined && n < s.bangs[key]) { beep(140); popScrew(); }
+          s.bangs[key] = n; screws = screws ? Math.min(screws, n) : n;
         }
       }
-      s.copsNow = list;
+      // the bubbles (`tipX`, `tipY`: the tip of the tail): over the hat of one standing, lower over one seated (over the
+      // table for the one behind it); the most urgent placed first (one whose serve is on its way after the rest), each
+      // next one raised till it clears those placed, so every picture is seen whole; drawn the other way round
+      // (`bubbles`), so the most urgent is on top
+      const order = [...byUrgency(list.filter((c) => c.want && !pending(c))), ...byUrgency(list.filter((c) => c.want && pending(c)))], placed = [];
+      for (const c of order) {
+        c.tipX = clamp(Math.round(c.x), 10, 182); c.tipY = Math.round(c.y - (c.seated && c.id !== 2 ? 50 : 62));
+        while (placed.some((o) => Math.abs(o.tipX - c.tipX) < 18 && Math.abs(o.tipY - c.tipY) < 23)) c.tipY -= 12;
+        placed.push(c);
+      }
+      s.copsNow = list; s.bubbles = order.reverse(); s.screws = screws;
     }
-    // What the room says has happened to them: one has come (a knock, and who should give him coffee), one has sat down
-    // to his cup (a cup flies to him from the tray, or alone from Kladis), one has taken a piece (it flies back onto the
-    // pile), the end.
+    // A screw out of the piece being unscrewed (the newest), popping off: also the last one, as the piece is taken.
+    function popScrew(i = live.floors.length - 1) {
+      if (!P || i < 1 || screwsBehind(i)) return;
+      const j = clamp(i, 1, P.length), x = part(j)[1], y = footY(j) - tall(j) / 2, side = s.bits.length % 2 ? 1 : -1;
+      s.bits.push({ x, y, vx: side * 20, vy: -40, c: '#B8C0CC', at: s.t, life: 0.5 });
+    }
+    // What the room says has happened to them: one has come (a knock, and who should give him káva), one has sat down to
+    // his cup or got his baklava (it flies to him from the tray, or from Kladis; this phone's own is already flying), one
+    // has taken a piece (it flies back onto the pile), all have gone home (the cap: the kids finish in peace), the end.
     function copSync(n) {
       const prev = new Map(s.cops.map((c) => [c.id, c]));
       for (const c of n.cops || []) {
-        const p = prev.get(c.id), mem = s.mem[c.id];
-        if (!p) { s.knocks[c.id] = true; continue; }                                 // (the knock comes once he sets off: see copsUpdate)
+        // one new to the room was drawn setting off already (see setting): a serve to him may come with him
+        const p = prev.get(c.id) || { ph: 'go', at: (Room.course.copVal(cfg.officers.at, n.mode || modeOf()) || [])[c.id], ate: false }, mem = s.mem[c.id];
+        const kava = c.ph === 'sit' && (p.ph !== 'sit' || p.at !== c.at), bakl = c.ph === 'sit' && c.ate && (!p.ate || kava);
+        for (const what of [...(kava ? ['kava'] : []), ...(bakl ? ['baklava'] : [])]) {
+          // this phone's own serve, whatever he got for it (a baklava tap that reached the room just after he got up is
+          // his káva: never wasted): its flight is already in the air, showing what he really got
+          const mine = !!s.pours[c.id] && (!two() || c.by === who);
+          if (mine) { delete s.pours[c.id]; for (const q of s.cups) if (q.mine && q.id === c.id) q.what = what; }
+          else { s.cups.push({ id: c.id, at: s.t, what, by: c.by }); if (c.by === 'ken' && two()) s.helpAt = s.t; else s.pourAt = s.t; }
+          s.sitAt = s.t;                                                                  // Kladis is glad, Kellyn cheers
+          if (what === 'kava') { beep(660, 990); if (mem) plus('Mňam!', mem.x, mem.y - 64); }
+          else { beep(660, 880, 1100); if (mem) plus('Mňam!', mem.x, mem.y - 52); if (!s.ateSaid) { s.ateSaid = true; if (serves()) say(T.ate, 3); } }
+        }
         if (p.ph === c.ph && p.at === c.at) continue;
         if (mem) mem.from = [mem.x, mem.y];
-        if (c.ph === 'sit') { s.cups.push({ id: c.id, at: s.t }); s.sitAt = s.t; if (!serves()) s.pourAt = s.t; beep(660, 990); if (mem) plus('Mňam!', mem.x, mem.y - 64); }
       }
-      s.cops = (n.cops || []).map((c) => ({ ...c }));
       if (n.took && n.took.n !== s.tookN) {
-        s.tookN = n.took.n; s.yank = { i: n.took.i, at: s.t, dusted: false }; s.yankAt = s.t; beep(220, 165);
+        s.tookN = n.took.n; s.yank = { i: n.took.i, at: s.t, dusted: false }; s.yankAt = s.t; beep(220, 165); popScrew(n.took.i);
         say(role() === 'serve' ? T.tookServe : T.took, 3);
         if (s.fall && s.fall.i >= n.floors.length) s.fall = null;                         // never drawn again where it stood
       }
+      // enough taken: every one of them goes home, and the kids finish in peace (Fadi jumps for joy, Kellyn cheers;
+      // said over the piece taken just now)
+      const cap = Room.course.copVal(cfg.officers.cap, n.mode || modeOf()) || Infinity, home = (l) => l.length > 0 && l.every((c) => c.ph === 'done');
+      if (!s.homeSaid && home(n.cops || []) && !home(s.cops) && (n.taken | 0) >= cap && !n.endAt) {
+        s.homeSaid = true; s.joyAt = s.t; s.sitAt = s.t; say(T.home[role() === 'serve' ? 'serve' : two() ? 'build' : 'solo'], 3.5);
+      }
+      s.cops = (n.cops || []).map((c) => ({ ...c }));
       if (n.endAt && s.endT === null) s.endT = s.t;
     }
-    const copHit = (x, y) => (s.copsNow || []).find((c) => c.coming && Math.abs(x - c.x) < 11 && y > c.y - 62 && y < c.y + 4);
-    // Coffee and baklava for an official on his round: the one tapped, or the one nearest to taking a piece. With nobody
-    // there, only a soft blip and a shrug (a small child tapping away is never scolded).
+    // Whom a tap at (x, y) lands on: of those who want something, the one whose bubble holds the finger, else those
+    // whose box (from his bubble down to his feet) holds it, standing on his round or seated at the table; of those, the
+    // most urgent (two standing a few pixels apart: never just the first), and one whose serve is still on its way
+    // only when it is nobody else (a second tap on him then does nothing).
+    const inBubble = (c, x, y) => c.tipY !== undefined && Math.abs(x - c.tipX) <= 10 && y >= c.tipY - 24 && y <= c.tipY;
+    const inBox = (c, x, y) => (c.seated
+      ? Math.abs(x - c.x) <= 12 && y >= Math.min(c.y - 84, c.tipY - 24) && y <= c.y + 4
+      : Math.abs(x - Math.min(184, c.x)) <= 14 && y >= Math.min(c.y - 86, c.tipY - 24) && y <= c.y + 6);
+    const copHit = (x, y) => {
+      const l = (s.copsNow || []).filter((c) => c.want), bub = l.filter((c) => inBubble(c, x, y)), box = l.filter((c) => inBox(c, x, y)), free = (h) => h.filter((c) => !pending(c));
+      return mostUrgent(free(bub)) || mostUrgent(free(box)) || mostUrgent(bub) || mostUrgent(box);
+    };
+    // Káva or baklava for an official: the one tapped, or the most urgent. It answers at once: the cup (or the baklava)
+    // flies to him now, and the room confirms it (or, 2 s later, it flies back: he had just taken a piece or got up).
+    // With nobody there, only a soft blip and a shrug (a small child tapping away is never scolded).
     function coffee(id) {
       if (s.over || s.t < 0 || !serves()) return;
-      const open = (s.copsNow || []).filter((c) => c.coming), c = id !== undefined ? open.find((q) => q.id === id) : open.sort((p, q) => p.left - q.left)[0];
-      if (!c) { if (s.t - s.nobodyAt > 0.6) { s.nobodyAt = s.t; s.shrugAt = s.t; beep(587); say(T.nobody, 2); } return; }
-      beep(520, 780); s.pourAt = s.t; if (steers()) { s.pointAt = s.t; s.pointX = c.x; }
+      const c = id !== undefined ? (s.copsNow || []).find((q) => q.id === id && q.want) : urgent();
+      if (!c && id === undefined && (s.copsNow || []).some((q) => q.want)) return;     // all who want something have theirs on its way
+      if (!c) { if (s.t - s.nobodyAt > 0.6) { s.nobodyAt = s.t; s.shrugAt = s.t; beep(587); say((s.copsNow || []).length ? T.none : T.nobody, 2); } return; }   // (they sit eating, or walk off)
+      if (pending(c)) return;                                                           // one serve to him in the air at a time (a double tap)
+      beep(520, 780); if (two() && who === 'ken') s.helpAt = s.t; else s.pourAt = s.t; if (steers()) { s.pointAt = s.t; s.pointX = c.x; }
+      s.cups.push({ id: c.id, at: s.t, what: c.want, by: who, mine: true }); s.pours[c.id] = { what: c.want, at: s.t };
       Net.send({ type: 'ev', e: 'coffee', id: c.id });
     }
     // The café under the pergola: the chairs, whoever sits at his coffee (behind the table, the third), the table with
-    // the cups and baklava of those sitting there.
+    // the cups of those sitting there, and a baklava on its plate for each who has had his (smaller as he eats it); two
+    // little hearts rising over him, one each second.
     function drawCafe() {
       chair(SEATS[0], TERR, -1); chair(SEATS[1], TERR, 1); chair(SEATS[2], TERR, 0);
       const seated = s.copsNow.filter((c) => c.seated);
       for (const c of seated) official(c.x, c.y, c.pose, s.t, c.flip, c.id);
       cafe(SEATS[2], TERR);
-      for (const c of seated) if (!c.pose.startsWith('sip')) { const x = SEATS[2] + [-5, 5, 0][c.id]; cup(x, TERR - 14, s.t + c.id); rect(x + (c.id === 1 ? -5 : 3), TERR - 16, 3, 2, '#D9A441'); }
-    }
-    // Those on their feet, each with a red "!" over him once he has come to a piece (blinking fast as he takes it).
-    // `low`: those down on the street or the steps (coming up, or going away), drawn in front of the grown-ups and the
-    // kids, who would hide them there; those on the terrace stand behind them.
-    function drawCops(low) {
-      for (const c of s.copsNow) {
-        if (c.seated || (c.y > TERR + 1) !== low) continue;
-        official(c.x, c.y, c.pose, s.t, c.flip, c.id);
-        if (c.coming && c.sub !== 'walk' && (c.sub !== 'take' || Math.floor(s.t * 8) % 2)) {
-          const bx = Math.round(c.x) - 3, by = Math.round(c.y) - 74;
-          rect(bx - 1, by - 1, 9, 10, INK); rect(bx, by, 7, 8, '#FFFFFF'); rect(bx + 3, by + 8, 1, 2, INK);
-          rect(bx + 3, by + 1, 1, 4, '#CC2233'); rect(bx + 3, by + 6, 1, 1, '#CC2233');
+      for (const c of seated) {
+        const x = SEATS[2] + [-5, 5, 0][c.id];
+        if (!c.pose.startsWith('sip')) cup(x, TERR - 14, s.t + c.id);
+        if (c.ate) { const bx = x + (c.id === 1 ? -5 : 3); rect(bx - 1, TERR - 15, 5, 1, '#F4F7FA'); rect(bx, TERR - 17, Math.max(1, Math.ceil(3 * c.eat)), 2, '#D9A441'); rect(bx + 1, TERR - 17, 1, 1, '#7CB342'); }
+        if (c.ate) for (let k = 0; k < 2; k++) {
+          const u = ((s.t + k) % 2) / 2, hx = Math.round(c.x + (k ? 3 : -3) + Math.sin(u * 6) * 1.5), hy = Math.round(c.y - 50 - u * 14);
+          ctx.globalAlpha = 1 - u; rect(hx - 1, hy, 1, 1, '#FF6B8A'); rect(hx + 1, hy, 1, 1, '#FF6B8A'); rect(hx - 1, hy + 1, 3, 1, '#FF6B8A'); rect(hx, hy + 2, 1, 1, '#FF6B8A'); ctx.globalAlpha = 1;
         }
       }
     }
-    // A cup on its way to an official (from Kellyn's tray, or alone from Kladis), and a piece taken flying back onto the pile.
+    // Those on their feet (their bubbles come last, over everything: see draw). `low`: those down on the street or the
+    // steps (coming up, or going away), drawn in front of the kids; those on the terrace stand in front of the grown-ups.
+    function drawCops(low) {
+      for (const c of s.copsNow) if (!c.seated && (c.y > TERR + 1) === low) official(c.x, c.y, c.pose, s.t, c.flip, c.id);
+    }
+    // Káva or baklava on its way to an official (from Kellyn's tray, or from Kladis), one the room never took flying back
+    // to where it came from, and a piece taken flying back onto the pile.
     function drawFlights() {
+      const kladis = [castX(Math.max(0, (sc.cast || []).indexOf('kladis'))), PILE - 40], from = (by) => (two() && by === 'kel' ? [KELX + 6, PILE - 22] : kladis);
+      const thing = (what, x, y) => { if (what === 'baklava') pix(BAKL, x - 6, y - 5); else { rect(Math.round(x) - 1, Math.round(y) - 2, 3, 2, '#FFFFFF'); rect(Math.round(x) - 1, Math.round(y) - 2, 3, 1, '#4A2E1E'); rect(Math.round(x) - 2, Math.round(y), 5, 1, '#F4F7FA'); } };
       s.cups = s.cups.filter((q) => s.t - q.at < 0.45);
       for (const q of s.cups) {
         const c = s.copsNow.find((o) => o.id === q.id); if (!c) continue;
-        const u = (s.t - q.at) / 0.45, from = two() ? [KELX + 6, PILE - 22] : [castX(Math.max(0, (sc.cast || []).indexOf('kladis'))), PILE - 40];
-        const x = from[0] + (c.x - from[0]) * u, y = from[1] + (c.y - 40 - from[1]) * u - Math.sin(u * Math.PI) * 24;
-        rect(Math.round(x) - 1, Math.round(y) - 2, 3, 2, '#FFFFFF'); rect(Math.round(x) - 1, Math.round(y) - 2, 3, 1, '#4A2E1E'); rect(Math.round(x) + 3, Math.round(y) - 1, 3, 2, '#D9A441');
+        const u = (s.t - q.at) / 0.45, f = from(q.by), ty = c.seated ? c.y - 30 : c.y - 40;
+        thing(q.what, f[0] + (c.x - f[0]) * u, f[1] + (ty - f[1]) * u - Math.sin(u * Math.PI) * 24);
+      }
+      s.backs = s.backs.filter((q) => s.t - q.at < 0.6);
+      for (const q of s.backs) {
+        const u = (s.t - q.at) / 0.6, f = from(q.by);
+        thing(q.what, q.x + (f[0] - q.x) * u, q.y + (f[1] - q.y) * u - Math.sin(u * Math.PI) * 18);
       }
       const yk = s.yank;
       if (yk && P) {
@@ -8824,6 +9963,33 @@
           ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(u * Math.PI * 3); piece(part(i)[0], 0, Math.round(tall(i) * (1 - u * 0.5) / 2), 1 - u * 0.5, s.t); ctx.restore();
         }
       }
+    }
+    // The screws still in the piece being unscrewed (the newest), one fewer at each bang: in front of whoever stands
+    // there, so they are seen, unless one of the grown-ups stands in front of that piece (`screwsBehind`: then they are
+    // drawn with the pieces, hidden behind him as the piece is, and none pop off over his head).
+    const screwsBehind = (i = live.floors.length - 1) => {
+      if (!P || i < 1) return false;
+      const j = Math.min(i, P.length), x = part(j)[1], y = footY(j) - tall(j) / 2;
+      return y > GY - 60 && (sc.cast || []).some((id, k) => Math.abs(castX(k) - x) <= 8);
+    };
+    function drawScrews() {
+      const i = live.floors.length - 1;
+      if (!s.screws || !P || i < 1) return;
+      const j = Math.min(i, P.length), [w, h] = PIECE[part(j)[0]], flat = w >= h, d = flat && w < 12 ? 3 : 4;
+      const x0 = part(j)[1] - 1 + (Math.floor(s.t * 20) % 2 ? 1 : -1), y0 = footY(j) - Math.floor(h / 2) - 1;
+      for (let k = 0; k < s.screws; k++) { const x = flat ? x0 + (k - 1) * d : x0, y = flat ? y0 : y0 + (k - 1) * d; rect(x, y, 2, 2, '#B8C0CC'); rect(x + 1, y + 1, 1, 1, '#5B6270'); }   // a screw head with its slot
+    }
+    // Over everything: the screws (see above), a bubble over each official who wants something (what, and how long he
+    // still waits; blinking red while he unscrews; placed in copsUpdate), and on the phone that serves, a hand pointing at
+    // the most urgent one (for Kellyn always; for Kendrick once it gets close: he reaches up, unscrews or waits, or the
+    // cup at the table is half gone).
+    function drawWants() {
+      if (!screwsBehind()) drawScrews();
+      for (const c of s.bubbles || []) wantBubble(c.tipX, c.tipY, c.want, c.frac, !c.seated && c.sub === 'take', s.t);   // (the most urgent last, on top)
+      const u = !s.over && serves() ? urgent() : null;
+      if (!u) return;
+      const kel = (two() && who === 'kel') || (!two() && modeOf() === 'kel');
+      if (kel || u.hold || u.sub === 'reach' || u.sub === 'take' || (u.seated && u.frac < 0.5)) pointHand(u.seated ? u.x : Math.min(180, u.x), u.y - (u.seated ? 24 : 30), u.sub === 'take' ? s.t * 2 : s.t, true);
     }
     // Snow falling on Jáchymov.
     function snow() {
@@ -8836,7 +10002,8 @@
       s, kind: 'tower',
       peek: () => ({ steers: steers(), drops: drops(), crane: crane(), hook: hook(), top: top(), busy: busy(), floors: live.floors.length, need: live.need, holding: holding(), stack: STACK,
         lit: lit(), amp: s.amp, slack: slack(), wind: wind(), state: s.state, tip: view.tip.textContent, lives: live.lives, check: live.check,
-        ...(CREW ? { slot: live.floors.length, serves: serves(), taken: live.taken | 0, served: live.served | 0, cops: s.copsNow.map(({ id, ph, sub, x, y, left, coming }) => ({ id, ph, sub, x, y, left, coming })) } : {}) }),
+        ...(CREW ? { slot: live.floors.length, serves: serves(), taken: live.taken | 0, served: live.served | 0, ate: live.ate | 0, helped: live.helped | 0, helping: helping(), screws: s.screws,
+          cops: s.copsNow.map(({ id, ph, sub, x, y, left, coming, want, seated, ate, hold, frac }) => ({ id, ph, sub, x, y, left, coming, want, seated, ate, hold, frac })) } : {}) }),
       steerTo: (x) => { s.target = x; },
       sync(n) {
         if (n.lifts !== s.lifts) {                                                   // a storey picked up: on this phone already, or now
@@ -8854,27 +10021,32 @@
         if (!steers() && Net.now() - s.fxAt > 300) s.mateCrane = n.crane;             // the room hears the crane less often than the phone does
         if (CREW) copSync(n);
         live = n; paint();
+        if (CREW && s.ran) copsUpdate(0);                                            // a tap before the next frame goes by what the room says now (no serve to one just served)
       },
       fx(m) {
         if (m.k === 'crane' && !steers()) { s.mateCrane = m.x; s.fxAt = Net.now(); }
         if (m.k === 'no') { s.noAt = s.t; s.noPoint = !!m.p; }                         // she could not: she shakes her head (and points at him) here too
       },
       over(won) {
-        s.over = true; s.lost = !won; s.overAt = s.t; s.lit = false; paint(); keys.mark('drop', false); keys.mark('coffee', false);
+        s.over = true; s.lost = !won; s.overAt = s.t; s.lit = false; paint(); keys.mark('drop', false); keys.mark('coffee', false); if (CREW) s.pours = {};
         const [a, b] = (cfg.say && cfg.say.won) || ['Dům stojí!', 'Sydney má nový mrakodrap.'];
         view.end(won, won ? a : 'Spadlo to.', won ? b : live.check ? (P ? T.from(live.check) : `Stavíte dál od ${live.check}. patra.`) : 'Zkuste to ještě jednou.');
       },
       down(x, y) {
         if (s.over || y < 22) return;
-        const hit = serves() && copHit(x, y); if (hit) return coffee(hit.id);        // at the pergola: a tap on an official gives him coffee
-        if (serves() && !steers()) return coffee();                                  // Kellyn there: a tap anywhere serves the one nearest to taking a piece
+        const hit = serves() && copHit(x, y); if (hit) return coffee(hit.id);        // at the pergola: a tap on an official gives him káva or baklava
+        if (CREW && !two() && x >= 172) {                                            // alone, right of where the crane can go: the most urgent one standing there (on the steps)
+          const near = (s.copsNow || []).filter((c) => c.want && !c.seated && c.x >= 160), r = mostUrgent(near.filter((c) => !pending(c))) || mostUrgent(near);
+          if (r) return coffee(r.id);
+        }
+        if (serves() && !steers()) return coffee();                                  // Kellyn there: a tap anywhere serves the most urgent one
         if (drops() && !steers()) return hookIt();                                   // Kellyn: a tap anywhere works the hook
         if (steers()) { s.target = x; s.pointAt = s.t; s.pointX = x; }               // Kendrick: the crane heads for the finger (he points at it)
       },
       move(x, y) { if (!s.over && steers()) s.target = x; },
       update(dt) {
         s.t = clock(live);
-        if (CREW) copsUpdate(dt);
+        if (CREW) { copsUpdate(dt); s.ran = true; }
         if (!s.over) {
           // the crane speeds up and slows down rather than jumping: it heads for the finger (or the end of the arm, while an arrow is held)
           if (steers()) {
@@ -8883,6 +10055,7 @@
             if (Math.abs(s.cv) > 0.3) steer(s.crane + s.cv * dt); else s.cv = 0;
             if ((s.crane <= 12 && s.cv < 0) || (s.crane >= 168 && s.cv > 0)) s.cv = 0;
             if (s.target !== null && Math.abs(s.target - s.crane) < 0.5 && Math.abs(s.cv) < 4) s.target = null;
+            tellCrane();                                                               // where it stopped, if not told yet
           } else s.cx += (s.mateCrane - s.cx) * Math.min(1, dt * 14);                // the partner's crane, smoothed between messages
           // the swing: driving pumps it up, standing still lets it calm down; the load trails a moving crane and swings past when it stops
           const c = crane(), v = dt > 0 ? (c - s.px) / dt : 0; s.px = c;
@@ -8915,9 +10088,23 @@
           if (state !== s.state) { s.state = state; s.stateAt = s.t; }
           if (s.saidIn && s.saidIn !== state && s.t - s.saidAt > 1.2) s.saidUntil = 0;     // sorted out: gone, but not before it can be read
           let tip = '';
-          if (serves()) keys.mark('coffee', s.copsNow.some((c) => c.coming));         // the coffee key goes green while an official is on his round
+          if (CREW) {
+            // the káva key: green while someone wants something who has no serve on its way, with the picture of what the
+            // most urgent one wants; with two, Kendrick's opens the moment Kellyn has served nobody for a while and somebody
+            // wants something (he is told so once), and stays open till she serves again; never once all have gone home
+            if (two() && who === 'ken') s.helpOpen = fallback() && !(live.cops || []).every((c) => c.ph === 'done') && (s.helpOpen || helping());
+            const u = urgent(), on = two() && who === 'ken' ? !!s.helpOpen : serves(), pic = u && u.want === 'baklava' ? 'baklava' : 'kava';
+            if (on !== s.keyOn) { s.keyOn = on; keys.show('coffee', on); if (on && two() && who === 'ken' && !s.helpSaid) { s.helpSaid = true; say(T.help(), 3.5); } }
+            keys.mark('coffee', on && !!u);
+            if (pic !== s.keyPic) { s.keyPic = pic; keys.pic('coffee', picCanvas(pic === 'baklava' ? BAKL : KAVA)); }
+            // this phone's own serve the room never took (he had just taken a piece, or got up): it flies back, she shrugs
+            for (const id of Object.keys(s.pours)) {
+              const q = s.pours[id]; if (s.t - q.at <= 2) continue;
+              const m = s.mem[id]; s.backs.push({ id: +id, at: s.t, what: q.what, by: who, x: m ? m.x : W - 20, y: m ? m.y - 40 : TERR - 40 }); delete s.pours[id]; s.shrugAt = s.t;
+            }
+          }
           if (s.t < s.saidUntil) tip = s.said;
-          else if (role() === 'serve') tip = s.copsNow.some((c) => c.coming) ? T.come.serve : s.t > 6 && !live.served ? T.watch : '';   // Kellyn at the café
+          else if (role() === 'serve') tip = s.copsNow.some((c) => c.want === 'kava') ? T.come.serve : s.copsNow.some((c) => c.want === 'baklava') ? T.eat.serve : '';   // Kellyn at the café
           else if (state !== 'busy' && s.t > 0.5) {
             const learning = built() < 2, wait = s.t - s.stateAt;
             const due = state !== 'aim' ? wait > (learning ? 0.4 : 6) : role() === 'drive' ? s.amp > 0.62 && wait > 1.5 : wait > (learning ? 1.2 : 5);
@@ -8963,6 +10150,7 @@
           if (K.has('storeys', pose(i, n))) K.figure('storeys', x, sy(GY - i * SH) + dip + settle, pose(i, n), 0, false);
           else { rect(x - SW / 2, sy(GY - (i + 1) * SH), SW, SH, INK); rect(x - SW / 2 + 1, sy(GY - (i + 1) * SH) + 1, SW - 2, SH - 2, '#E6CFA0'); }
         });
+        if (CREW && screwsBehind()) drawScrews();                                  // (behind Fadi, with its piece)
         // a white flash round a storey that landed perfectly
         if (f && f.ok && f.perfect && f.landed && s.t - f.landAt < 0.18) {
           const w = wide(f.i), h = tall(f.i), x = Math.round(spot(f.i, f.x)) - Math.floor(w / 2), y = sy(footY(f.i) - h);
@@ -8993,7 +10181,6 @@
           if (nb) rect(STACK - 10, boardsTop(pileN), 20, 1, '#F4F8FC');
           if (nb && next <= P.length && (part(next)[0] === 'lights' || part(next)[0] === 'sign')) piece(part(next)[0], STACK, boardsTop(pileN), 0.5, s.t);
         } else for (let k = 0; k < pileN; k++) if (K.has('storeys', 'floor')) K.figure('storeys', STACK, pileY(k), POSES[(live.floors.length + k + 1) % 3], 0, false, 0.4);
-        if (CREW) drawCops(false);                                                  // the officials on the terrace (behind the grown-ups and the kids)
         // Sami and Žofia watch from the quay (at the bottom of the picture once it has gone down out of it), turning to
         // us and back now and then: Sami jumps for joy at a perfect storey, Žofia at a flag, and gasps at one that falls
         const gy = Math.min(sy(GY + 4), H - 2), party = s.over ? !s.lost : s.roof;
@@ -9004,14 +10191,16 @@
           else if (id === 'sami' && s.t - s.joyAt < 0.5) pose = 'joy';
           else if (id === 'zofia' && s.t - s.shake < 0.6) pose = 'act';
           else if (id === 'zofia' && s.t - s.flagAt < 0.6) pose = 'joy';
-          // at the pergola: Fadi jumps for joy at a perfect piece and whistles, looking away, while an official is at
-          // one; Kladis is glad of each one sat down to his coffee (alone she hands the cup over), and gasps at a fall
+          // at the pergola: Fadi jumps for joy at a perfect piece (and when the officials all go home) and whistles,
+          // looking away, while an official is at one; Kladis is glad of each káva and baklava (alone, or when Kendrick
+          // serves with two, she hands it over), and gasps at a fall
           else if (CREW && id === 'fadi' && s.t - s.joyAt < 0.5) pose = 'joy';
           else if (CREW && id === 'fadi' && s.copsNow.some((c) => c.coming && c.sub !== 'walk')) pose = 'back';
           else if (CREW && id === 'kladis' && s.t - s.sitAt < 0.6) pose = 'joy';
-          else if (CREW && id === 'kladis' && (s.t - s.shake < 0.6 || (!two() && s.t - s.pourAt < 0.4))) pose = 'act';
+          else if (CREW && id === 'kladis' && (s.t - s.shake < 0.6 || (!two() && s.t - s.pourAt < 0.4) || s.t - s.helpAt < 0.4)) pose = 'act';
           K.figure(id, castX(i), gy + dy, pose, s.t, true);
         });
+        if (CREW) drawCops(false);                                                  // the officials on the terrace: in front of the grown-ups, behind the kids
         const hookX = holding() ? hook() : crane();                                              // they turn to look at it
         (two() ? ['kel', 'ken'] : [who]).map((w) => kid(w, hookX)).forEach((hands) => hands && hands());   // he is in front: his arm pointing her way stays seen
         if (CREW) { drawCops(true); drawFlights(); }                                              // those on the steps (in front), cups on their way, a piece taken flying back
@@ -9083,6 +10272,7 @@
         }
         for (const b of s.bits) rect(Math.round(b.x), Math.round(sy(b.y)), 2, 2, b.c);         // dust and sparkles
         if (P) snow();
+        if (CREW) drawWants();                                                                    // the officials' bubbles and the pointing hand, over everything
         ctx.restore();
       },
     };
@@ -10743,7 +11933,7 @@
         Net.send({ type: 'load', places: progressFor(ns) });
         // the first story with something still to play that is open now (Ostrov before Christmas is not, but is said)
         const left = (j) => ns[j] < storyScenes(STORIES[j]).length;
-        const shut = (b) => !INSPECT && storyPlaces(b).every((p) => { const at = Room.opensOf(WORLD, p); return at && !(Net.now() >= at); });
+        const shut = (b) => !OPEN && storyPlaces(b).every((p) => { const at = Room.opensOf(WORLD, p); return at && !(Net.now() >= at); });
         const k = STORIES.findIndex((b, j) => left(j) && !shut(b)), wait = STORIES.find((b, j) => left(j) && shut(b));
         const o = wait && ((p) => (p.opens ? p : WORLD.regions[p.region]))(storyPlaces(wait)[0]);   // a place on its own day, or its region
         note.textContent = `Načteno! ${k >= 0 ? `Pokračujete: ${storyScenes(STORIES[k])[ns[k]].name}.` : `Všechno je hotové.${o ? ` ${o.name} se otevře ${o.xmas ? 'na Boží hod ráno' : 'už brzy'}.` : ''}`}`;

@@ -76,14 +76,14 @@ Same pixel-art style and palette as set up. No people, no text.
 
 ## Part 2: Babi Monika (2 scenes)
 
-### S23. Klínovec, the ski slope (this one scrolls)
+### S23. Klínovec, the ski slope (shown at the start and at the finish)
 
 ```text
 S23, a ski slope on the highest mountain of a snowy range, for a skiing level. Landscape, 3:2 (1536x1024).
 
 Seen side-on. The top 60% is a clear winter sky with a few soft clouds. In the left third rises the highest summit, with an old round stone lookout tower on top and the thin line of a chairlift running down from it to the right. Snowy spruce forest covers the hills in the distance, in soft blue-grey layers. Near the right edge, in the last third of the image and far below the summit, a small town lies in a clearing at the foot of the hills: white houses with snowy red roofs and a church tower with a green spire.
 
-The snow surface runs perfectly straight across the whole image at 60% from the top. Below it is smooth groomed snow in soft blue-grey and white bands with faint corduroy lines, with nothing on it: no trees, rocks, skiers or poles. The game adds those. The game slides this image by once, from left to right, while the kids ski down: the summit at the start, the town at the end. The two edges do not need to match.
+The snow surface runs perfectly straight across the whole image at 60% from the top. Below it is smooth groomed snow in soft blue-grey and white bands with faint corduroy lines, with nothing on it: no trees, rocks, skiers or poles. The game adds those. The game shows the summit side while the story is told and the town side when the kids arrive at the bottom; the skiing itself is seen from above. The two edges do not need to match.
 
 Same pixel-art style and palette as set up. No people, no text.
 ```
@@ -257,10 +257,12 @@ Same pixel-art style and palette as set up. No text.
 ```text
 P33, things on a ski slope, for a skiing game. Landscape, 3:2 (1536x1024). Magenta background.
 
-Eight separate objects in two rows of four, each with clear magenta space around it, seen from the side. Top row: a snowy spruce tree; a small snowy spruce; a grey rock with snow on top; a snowman with a carrot nose, coal eyes and an old brown pot for a hat. Bottom row: the same snowman falling apart into three snowballs; a rounded snow bump; a black crow flying with its wings up; a clump of snow falling from a branch, breaking into flakes.
+Eight separate objects in two rows of four, each with clear magenta space around it, seen from the side. Top row: a snowy spruce tree; a small snowy spruce; a grey rock with snow on top; a snowman with a carrot nose, coal eyes and an old brown pot for a hat. Bottom row: the same snowman falling apart into three snowballs; a rounded snow bump; a black crow flying with its wings up; a fallen spruce trunk lying across the snow, long and thin, about six times as long as it is thick, with snow along its top.
 
 Same pixel-art style and palette as set up. No text.
 ```
+
+The slalom gates (two poles and a cloth between them, in red, blue, pink and gold) are drawn by the game, so they are not in the sheet.
 
 ### P34. Things to find in Ostrov
 
@@ -272,6 +274,18 @@ P34, small treasures to find, for an adventure game. Landscape, 3:2 (1536x1024).
 Eight separate small objects in two rows of four, each with clear magenta space around it, drawn large and simple, seen from the front. Top row: an old notebook of handwritten recipes with a dark green cloth cover and a ribbon bookmark; a cooking apron with a pattern of little red flowers, folded; a ski pass on a blue lanyard, with no writing; a big old iron key tied with a red ribbon. Bottom row: a thick old cookbook with a red-and-white checked cover, a little worn; an old summer photograph with a white border and faded warm colours, showing tents in a meadow; an old paintbrush with blue and white paint on its bristles; a small framed painting of a snowy mountain.
 
 Same pixel-art style and palette as set up. No text, no letters on any of them.
+```
+
+### P38. Slalom things (optional)
+
+The game draws all of these itself until they come, so this sheet can wait.
+
+```text
+P38, slalom things for a skiing game, seen from a high angle in front, the way the game shows the slope from above. Landscape, 3:2 (1536x1024). Magenta background.
+
+Eight separate objects in two rows of four, each with clear magenta space around it, standing upright and seen slightly from above, all to one scale. Top row: a red slalom gate flag (a thin pole with a square red cloth near its top); the same flag in blue; the same flag in pink; the same flag in shiny gold. Bottom row: a small wooden start hut with a roof and an open front; a finish arch of two poles with a chequered banner across the top; a row of four crows flying side by side, wings spread, seen a little from above; a pair of children's skis seen straight from above, pointing down.
+
+No magenta or purple anywhere on the objects. Same pixel-art style and palette as set up. No text, no letters.
 ```
 
 ### P35. Hotel guests and campers (optional)
@@ -357,7 +371,7 @@ The two kitchens and the painting level open with a short remembered film. Dalal
 | S20 | The hotel and its empty terrace | Portrait | Pergola |
 | S21 | Dalal's kitchen | Portrait | Dalalina kuchyně |
 | S22 | The hotel restaurant | Portrait | Hotel plný hostů |
-| S23 | Klínovec, the ski slope | Landscape, scrolls | Klínovec |
+| S23 | Klínovec, the ski slope | Landscape, start and finish | Klínovec |
 | S24 | Babi Monika's cellar | Portrait, two levels | Sklep |
 | S25 | Maruška's 1970s kitchen | Portrait | Maruščina kuchyně |
 | S26 | The summer camp in Manětín | Portrait | Tábor v Manětíně |
@@ -373,6 +387,7 @@ The two kitchens and the painting level open with a short remembered film. Dalal
 | P32 | Czech dishes | Landscape | Manětín, the finale |
 | P33 | Ski slope things | Landscape | Klínovec |
 | P34 | Things to find | Landscape | every level |
+| P38 | Slalom things (optional) | Landscape | Klínovec |
 | P35 | Guests and campers (optional) | Wide rows | the two serving levels |
 | P36 | Ingredients for chlebíčky | Landscape | Maruščina kuchyně |
 | P37 | Chlebíčky and a festive tray | Landscape | Maruščina kuchyně |

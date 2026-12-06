@@ -21,6 +21,8 @@
 // A scrolling picture is repeated with every other copy mirrored; `tile: 'repeat'` repeats it as it is.
 //   run     a side-scrolling dash on surfboards, a little faster all the time: jump the fins, stay down under the parrots
 //           `skin: 'ski'`: the same run on skis down a snowy slope (Klínovec): `art` per kind (rock, snowman, spruce, high), `say` its own words
+//           `mode: 'slalom'`: seen from above, steered with ◀ ▶ through gates, Skok over what lies across, ▼ under birds
+//           (game.js Slalom, room.js course.slalom); `slalom` holds its course numbers, `art` and `say`
 //   drums   the concert: the band plays a song (`song`), its notes fall down three lanes: tap each as it reaches the line
 //           and it sounds. Alan plays the drums; with two, Kendrick plays the guitar on the left two lanes and Kellyn
 //           the bass on the right one; alone, your own instrument on all three, and the other's part plays itself
@@ -34,7 +36,8 @@
 //   tower   build a house storey by storey: drive the crane to the stack, pick a storey up, bring it over the house and
 //           let it go; with two, one drives the crane and the other works the hook. A crane standing still calms the swing.
 //           With `parts` every piece has a place of its own (a pergola); with `officers`, officials from the building
-//           office come to take the newest piece off: one keeps them busy with coffee (with two, Kellyn), the other builds alone
+//           office come from the start to take the newest piece off: one keeps them busy with káva and then baklava (with two,
+//           Kellyn), the other builds alone
 //   shoot   padlocks appear on the `spots` of the picture and slip away: tap one to shoot at it (with two, each has their own colour). Kendrick fires a puck with his hockey stick,
 //           Kellyn throws her white bunny. One that blinks may be saved by either. The first waits until it is shot; then they
 //           come from `every` to `fast` seconds apart; after `need` a big golden padlock comes down at `gold` [x, y], to be hit by both at once
@@ -64,6 +67,7 @@
 // The boomerang is for throwing: in a dash it gives three throws that fly ahead, knock out the next thing in the way
 // (for both of them) and come back.
 // Texts are drafts. The story of who or what is behind it all is still open.
+const TRY = typeof window !== 'undefined' && !!window.INSPECT;   // the zkušební verze (/v3/) tries new things first
 window.WORLD = {
   title: 'Kellyn a Ken',
   subtitle: 'Rodinná mise',
@@ -559,9 +563,25 @@ window.WORLD = {
         // Byron Bay: the bulge of the east coast north of Sydney, the easternmost point of the mainland
         { id: 'australia-sea', name: 'Na vlně', at: [167, 106], label: 'below', bg: 'australia-sea', scroll: true, play: 'run', code: 'SURF', thing: { id: 'dalekohled', at: [150, 150] }, ground: 200, tile: 'repeat', pickup: 'boomerang',
           // `speed`: how fast the sea goes by at the start and at the end, in pixels a second; `heart`: when a heart floats by, to
-          // jump into for one back (room.js: course.run lays the course out)
-          run: { seconds: 40, speed: [70, 105], heart: 0.62, low: 'žralok', high: 'papoušek', board: true, art: { low: ['aussie', 'fin', 'fin2'], high: ['parrot', 'parrot1', 'parrot2'] } },
-          talk: [['', 'V Byron Bay se zvedají pořádné vlny. Vy to zvládnete na prkně!'], ['', 'Na prkno! Žraloka přeskoč, pod papouškem zůstaň dole.']] },
+          // jump into for one back (room.js: course.run lays the course out, or course.slalom for the slalom)
+          // A slalom between buoys, seen from above, like Klínovec. (mode 'side', seconds 40, speed [70, 105] and the two old
+          // sentences below `talk` bring back the old side-view surf, if ever wanted.)
+          run: { mode: 'slalom', seconds: 45, speed: [64, 96], heart: 0.62, low: 'žralok', high: 'papoušek', board: true,
+            art: { low: ['aussie', 'fin', 'fin2'], high: ['parrot', 'parrot1', 'parrot2'] },
+            slalom: { gate: [56, 46], swing: [24, 38], gap: [1.8, 1.25], pairs: [0.34, 0.5, 0.7], gold: [0.4, 0.58, 0.78], edge: [10, 182],
+              things: { tall: ['reef'], low: ['fin'] }, rows: { jump: 'wave', duck: 'parrot' },
+              art: { fin: ['aussie', 'fin', 'fin2'], parrot: ['parrot', 'parrot1', 'parrot2'] },
+              say: { start: 'Šipkami zatáčíš a skrčíš se, Skok skáče.', gate: 'Projeď mezi bójkami!', path: 'Jeď po bílé stopě!', jump: 'Skoč přes vlnu!', duck: 'Papoušci! Skrč se.',
+                low: { fin: 'Žraloka přeskoč, nebo ho objeď!' }, tall: 'Skálu objeď!', heart: 'Jeď pro srdíčko!', pick: 'Najeď na bumerang!', pair: 'Každý svou brankou!',
+                gold: 'Zlaté bójky! Trefíš je?', half: 'Půlka cesty!', last: 'Poslední bójky!', best: 'Mistr vln!', ride: 'Házej bumerang!', back: 'Zase na prkně!',
+                oops: 'Žbluňk!', won: ['Jste zpátky na pláži!', 'Jsi zpátky na pláži!'] } } },
+          talk: [['', ['V Byron Bay se zvedají pořádné vlny. Vy to na prkně zvládnete!', 'V Byron Bay se zvedají pořádné vlny. Ty to na prkně zvládneš!']],
+              ['', ['Šipkami zatáčíte. Projeďte mezi bójkami!', 'Šipkami zatáčíš. Projeď mezi bójkami!']],
+              ['', ['Přes vlnu skočte, pod papoušky se skrčte, žraloky a skály objeďte.', 'Přes vlnu skoč, pod papoušky se skrč, žraloky a skály objeď.']],
+              ['', ['Kde jsou dvě branky vedle sebe, jeďte každý svou: Kellyn růžovou, Kendrick modrou.', 'Na vodě je bílá stopa. Když nevíš kudy, jeď po ní.']],
+              ['', ['Když někomu dojdou srdíčka, svezete se spolu na jednom prkně.', 'Pozor na srdíčka! Když dojdou, jedeš znovu.']]]
+          // the side view's: [['', 'V Byron Bay se zvedají pořádné vlny. Vy to zvládnete na prkně!'], ['', 'Na prkno! Žraloka přeskoč, pod papouškem zůstaň dole.']]
+          },
         // Koalas sit still, small, in the forks and on the trunks of the bush picture (S15). A hiding place is [x, y, pose]:
         // where its feet are on the picture, and whether it hugs the trunk (branch), looks round it (side) or peeks over leaves (peek).
         { id: 'australia-outback', name: 'Buš', at: [151, 102], label: 'left', bg: 'australia-bush', play: 'find', code: 'KOALA', thing: { id: 'kruh', at: [60, 112] }, ground: 284,
@@ -647,25 +667,34 @@ window.WORLD = {
       look: { sky: '#BFD8EE', far: '#E8F0F8', far2: '#9DB6CF', ground: '#EEF3F9', line: '#B9C9DB' },
       scenes: [
         // Fadi's "hotel upgrade": a pergola over the terrace, without a permit (play 'tower' with `parts` and `officers`).
-        // Kendrick drives the crane and lets each piece go; Kellyn keeps the officials from the building office busy with
-        // Lebanese coffee and baklava (alone: one does both, and Kladis hands out the cup). `parts`: [piece, x, where its
-        // feet stand] in the order they go up; a piece that lands within `slack` of its x clicks into place. `officers`
-        // (room.js course.cop): one comes once `come` pieces stand (with two `comeTwo`), up the steps to the newest piece,
-        // looks at it, reaches up and unscrews it (`go`, seconds); coffee keeps him at the table `sit` seconds (alone, with
-        // two); having taken a piece he is away `away` seconds; after `most` pieces he goes home for good. They never cost
-        // a heart, so the level always ends. `say.won`: the card for the win. Dalal's recipes lie on the kitchen window sill.
+        // Kendrick drives the crane and lets each piece go; Kellyn keeps the officials from the building office busy
+        // (alone: one does both, and Kladis hands things out). `parts`: [piece, x, where its feet stand] in the order they
+        // go up; a piece that lands within `slack` of its x clicks into place. `officers` (room.js course.cop), every
+        // number per mode (ken, kel: alone as Kendrick or as Kellyn; two: on two phones): official i sets off up the steps
+        // at `at[i]` seconds, climbs to the newest piece, glances at it, reaches up and unscrews it (`go`: walk, look,
+        // reach, unscrew; from his chair half the walk; with nothing built yet he waits with his clipboard). A tap on him
+        // on his round gives him káva: he sits `sit` s (the walk to his chair included); a tap on him at the table gives
+        // him baklava: he stays `eat` s longer. Having taken a piece he is away `away` s; after `most` pieces he goes home,
+        // and once `cap` pieces are taken in all every official does, at least `gap` s apart. With two, Kendrick may serve
+        // too once Kellyn has served nothing for `idle` s. They never cost a heart, so the level always ends. `say.won`:
+        // the card for the win. Dalal's recipes lie on the kitchen window sill.
         { id: 'jachymov-pergola', name: 'Pergola', at: [84, 102], label: 'right', bg: 'jachymov-hotel', play: 'tower', music: 'crane', code: 'PERGOLA', thing: { id: 'receptar', at: [62, 104] },
           cast: ['fadi', 'kladis'], ground: 246,
           tower: { need: 10, slack: 16, stack: 24, check: 5,
             parts: [['post', 104, 206], ['post', 164, 206], ['beam', 134, 160], ['slat', 106, 154], ['slat', 125, 154], ['slat', 144, 154], ['slat', 163, 154], ['lights', 134, 148], ['sign', 134, 144]],
-            officers: { come: [3, 6], comeTwo: [2, 4, 6], go: [6, 4, 2, 3], sit: [16, 12], away: 12, most: 3 },
+            officers: { at: { ken: [0.5, 5], kel: [1, 20], two: [0.5, 4, 8] },
+              go: { ken: [2.5, 0.5, 0.5, 3], kel: [4, 1.5, 0.5, 3.5], two: [3, 0.5, 0.5, 3] },
+              sit: { ken: 5, kel: 8, two: 6 }, eat: { ken: 6, kel: 12, two: 7 }, away: { ken: 5, kel: 8, two: 5 },
+              most: 2, cap: { ken: 3, kel: 3, two: 4 }, gap: 3, idle: 15 },
             say: { won: ['Pergola stojí!', 'Fadi: „Hotovo! A papíry? Ty se nějak udělají…“'] } },
           talk: [['', 'Jáchymov v horách. Všude je sníh a před modrým hotelem stojí jeřáb.'],
             ['fadi', 'Hotel potřebuje vylepšit! Nad terasu postavíme pergolu.'],
             ['kladis', 'Fadi, a máš na to povolení?'],
-            ['fadi', 'Povolení… to počká. Hlavně rychle, než přijdou úředníci ze stavebního úřadu!'],
+            ['fadi', 'Povolení… to počká. Hlavně rychle! Úředníci ze stavebního úřadu už jdou!'],
             ['fadi', ['Kendrick bude řídit jeřáb a pouštět díly. Kellyn, ty hlídej úředníky!', 'Ty budeš řídit jeřáb a pouštět díly. A hlídej úředníky!']],
-            ['kladis', 'Když přijde úředník, klepni na něj. Dostane kávu a baklavu a chvíli si posedí.'],
+            ['kladis', ['Kellyn, klepni na úředníka a dostane kávu. Až si sedne, klepni na něj znovu: dostane baklavu a chvíli si posedí.',
+              'Klepni na úředníka a dostane kávu. Až si sedne, klepni na něj znovu: dostane baklavu a chvíli si posedí.']],
+            ['fadi', 'Káva ho zastaví, baklava ho usadí!'],
             ['hero', 'Jdeme stavět!']] },
         // Prababi Dalal's recipes, one dish after another (play 'kitchen', mode 'learn'), with prateta Kladis reading from
         // her notebook. It opens with a short film of Dalal in her kitchen, in old-photo colours ('dalal', game.js).
@@ -709,19 +738,29 @@ window.WORLD = {
       saves: [{ id: 'monika', name: 'Babi Monika' }],
       look: { sky: '#BFD8EE', far: '#E8F0F8', far2: '#9DB6CF', ground: '#EEF3F9', line: '#B9C9DB' },
       scenes: [
-        // The surf on skis (game.js: SLOPE): the piste falls to the right; rocks, snowmen and little spruces to jump, a crow
-        // to stay down under. The far picture (S23) goes by slowly, once across over the whole run: the summit with its tower
-        // (left) at the start, Ostrov's roofs (right) at the finish. The key hangs in a spruce of the near forest (measured on
-        // the stand-in: measure it again when S23 comes).
-        // `say`: its own words; `art`: [sheet, pose] per kind, from the 'slope' sheet (P33; drawn in code until it comes).
+        // Down Klínovec on skis, seen from above, a slalom (game.js Slalom, room.js course.slalom): ◀ ▶ through the gates,
+        // Skok over a fallen trunk, ▼ under the crows, round the spruces, rocks and snowmen. S23 is the story picture and
+        // the finish view: the summit with its tower (left) while the story is told, Ostrov's roofs (right) at the bottom.
+        // The key hangs in a spruce of the near forest (measured on the stand-in: measure it again when S23 comes).
+        // `slalom`: the course's numbers, `art` ([sheet, pose] from the 'slope' sheet, P33; drawn in code until it comes)
+        // and `say`. The keys outside it are the side view's (game.js Runner, room.js course.run): `mode: 'side'` brings it back.
         { id: 'babi-klinovec', name: 'Klínovec', at: [120, 68], label: 'right', bg: 'klinovec-slope', scroll: true, play: 'run', code: 'LYZE', thing: { id: 'klicsklep', at: [160, 158] }, ground: 196,
-          run: { seconds: 45, speed: [66, 100], heart: 0.6, low: 'kámen', high: 'vrána', skin: 'ski',
+          run: { mode: 'slalom', seconds: 50, speed: [60, 92], heart: 0.6, low: 'kámen', high: 'vrána', skin: 'ski',
             art: { rock: ['slope', 'rock'], snowman: ['slope', 'snowman'], spruce: ['slope', 'spruce2'], high: ['slope', 'crow'] },
             say: { fin: { rock: 'Skoč přes kámen!', snowman: 'Skoč přes sněhuláka!', spruce: 'Skoč přes stromek!' }, high: 'Vrána! Zůstaň dole.',
-              back: 'Zase na lyžích!', last: 'Poslední skoky!', best: 'Mistr sjezdu!', oops: 'Bác!', won: ['Jste dole. Ostrov je kousek!', 'Jsi dole. Ostrov je kousek!'] } },
+              back: 'Zase na lyžích!', last: 'Poslední skoky!', best: 'Mistr sjezdu!', oops: 'Bác!', won: ['Jste dole. Ostrov je kousek!', 'Jsi dole. Ostrov je kousek!'] },
+            slalom: { gate: [52, 42], swing: [24, 38], gap: [1.8, 1.25], pairs: [0.3, 0.46, 0.66], gold: [0.36, 0.56, 0.76], edge: [14, 178], balls: 3,
+              things: { tall: ['spruce'], low: ['rock', 'snowman'] }, rows: { jump: 'log', duck: 'crow' },
+              art: { spruce: ['slope', 'spruce'], rock: ['slope', 'rock'], snowman: ['slope', 'snowman'], broken: ['slope', 'snowman2'], crow: ['slope', 'crow'], log: ['slope', 'log'] },
+              say: { start: 'Šipkami zatáčíš a skrčíš se, Skok skáče.', gate: 'Projeď brankou!', path: 'Jeď po stopě!', jump: 'Skoč přes kmen!', duck: 'Vrány! Skrč se.',
+                low: { rock: 'Kámen přeskoč, nebo ho objeď!', snowman: 'Sněhuláka přeskoč, nebo ho objeď!' }, tall: 'Stromek objeď!', heart: 'Jeď pro srdíčko!',
+                pair: 'Každý svou brankou!', gold: 'Zlatá branka! Trefíš ji?', half: 'Půlka trati!', last: 'Poslední branky!', best: 'Mistr slalomu!',
+                ride: 'Házej sněhové koule!', back: 'Zase na lyžích!', oops: 'Bác!', won: ['Jste dole. Ostrov je kousek!', 'Jsi dole. Ostrov je kousek!'] } } },
           talk: [['', 'Z Klínovce vede sjezdovka dolů k Ostrovu.'], ['', ['Někdo tam dole na vás čeká!', 'Někdo tam dole na tebe čeká!']],
-            ['hero', ['Na lyže! Sjedeme to až dolů.', 'Na lyže! Sjedu to až dolů.']],
-            ['', 'Kámen, sněhuláka i stromek přeskoč. Pod vránou zůstaň dole.'],
+            ['hero', ['Na lyže! Sjedeme to slalomem.', 'Na lyže! Sjedu to slalomem.']],
+            ['', ['Šipkami zatáčíte. Projeďte každou brankou.', 'Šipkami zatáčíš. Projeď každou brankou.']],
+            ['', ['Přes kmen skočte, pod vránami se skrčte a stromky objeďte.', 'Přes kmen skoč, pod vránami se skrč a stromky objeď.']],
+            ['', ['Kde jsou dvě branky vedle sebe, jeďte každý svou: Kellyn růžovou, Kendrick modrou.', 'Ve sněhu je stopa. Když nevíš kudy, jeď po ní.']],
             ['', ['Když někomu dojdou srdíčka, svezete se spolu.', 'Pozor na srdíčka! Když dojdou, jedeš znovu.']]] },
         // Her cellar on Christmas morning (play 'flat', like Byt): she went down for the Christmas decorations, everything
         // stored came down, and she is shut in her slatted compartment behind it. The cellar is seen like Byt's
