@@ -756,6 +756,14 @@
       if (sn.took && t < sn.took.t + (course.copVal(cfg.gap, sn.mode) || 0.9)) return false;
       return sn.cops.some((c) => c.ph === 'go' && t >= course.cop(cfg, c, t, sn.mode).due);
     }
+    // Official i sets off at `at[i]` exactly (a phone draws him from then on, before the room has ticked: see game.js
+    // copsUpdate), so he is added the moment the clock passes it: on a tick, or on a tap that serves him first.
+    function copsCome(sc, sn, t) {
+      const cfg = sc.tower.officers, M = sn.mode, list = course.copVal(cfg.at, M), cap = course.copVal(cfg.cap, M) || Infinity;
+      let changed = false;
+      while (sn.cops.length < list.length && t >= list[sn.cops.length] && sn.taken < cap) { sn.cops.push({ id: sn.cops.length, ph: 'go', at: list[sn.cops.length], from: -1, got: 0, ate: false, hold: false }); changed = true; }
+      return changed;
+    }
     // Pergola: the officials come and go by the clock. Official i sets off up the steps `at[i]` seconds into the game.
     // With nothing built yet he waits by the terrace with his clipboard (`hold`) till a piece lands, and then reaches
     // up at once (see 'drop'). At the end of his round he takes the newest piece off, back onto the pile, and goes away;
@@ -766,9 +774,8 @@
     // A flag whose piece he took is gone too.
     function copsTick(sc, sn) {
       const cfg = sc.tower.officers, t = (now() - sn.startAt) / 1000; if (t < 0) return false;
-      const M = sn.mode, pick = (v) => course.copVal(v, M), list = pick(cfg.at), cap = pick(cfg.cap) || Infinity, built = () => sn.floors.length - 1;
-      let changed = false;
-      while (sn.cops.length < list.length && t >= list[sn.cops.length] && sn.taken < cap) { sn.cops.push({ id: sn.cops.length, ph: 'go', at: list[sn.cops.length], from: -1, got: 0, ate: false, hold: false }); changed = true; }
+      const M = sn.mode, pick = (v) => course.copVal(v, M), cap = pick(cfg.cap) || Infinity, built = () => sn.floors.length - 1;
+      let changed = copsCome(sc, sn, t);
       for (const c of sn.cops) {
         if (c.ph === 'go' && !c.hold && built() <= 0 && t >= c.at) { const r = course.cop(cfg, c, t, M); if (r.sub === 'reach' || r.sub === 'take') { c.hold = true; changed = true; continue; } }
         if (c.ph === 'done' || t < course.cop(cfg, c, t, M).due) continue;
@@ -1230,7 +1237,8 @@
         // on his round he gets his káva and goes to sit at the table; sat down there, his baklava keeps him `eat` s longer.
         // Walking to his chair, already eaten, away or gone: nothing (a second tap of a quick double tap is not a baklava).
         if (m.e === 'coffee' && sc.tower.officers && !sn.endAt) {
-          const cfg = sc.tower.officers, c = sn.cops.find((q) => q.id === (m.id | 0)), t = (now() - sn.startAt) / 1000;
+          const cfg = sc.tower.officers, t = (now() - sn.startAt) / 1000; if (t >= 0) copsCome(sc, sn, t);
+          const c = sn.cops.find((q) => q.id === (m.id | 0));
           const may = !two || who === 'kel' || t - (sn.kelAt || 0) >= (course.copVal(cfg.idle, sn.mode) || 15);
           if (two && who === 'kel') sn.kelAt = Math.max(0, t);
           if (may && c && t >= 0 && t >= c.at) {

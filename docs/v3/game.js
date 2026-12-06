@@ -7691,7 +7691,7 @@
     const PILE = GY + 2, pileY = (k) => PILE - k * SH * 0.8;
     const DECK = 95, KX = 50, LX = 78;                                              // the deck's far end; where Kendrick and Kellyn stand on it
     const s = { t: 0, over: false, lost: false, crane: sn.crane, cv: 0, mateCrane: sn.crane, cx: sn.crane, px: sn.crane, v: 0, amp: CALM, lag: 0, lagV: 0,
-      sent: 0, told: 0, fxAt: 0, cam: 0, fall: null, seen: sn.last ? sn.last.n : 0, target: null, lifts: sn.lifts, liftAt: -9, grabbed: true, pend: null,
+      sent: 0, told: 0, wire: {}, craneFx: sn.crane, craneEv: sn.crane, fxAt: 0, cam: 0, fall: null, seen: sn.last ? sn.last.n : 0, target: null, lifts: sn.lifts, liftAt: -9, grabbed: true, pend: null,
       bits: [], bump: -9, knock: -9, shake: -9, openAt: -9, flagAt: -9, flagK: 0, litLast: -9, litX: 0, said: '', saidUntil: 0, saidIn: '', state: '', stateAt: 0, painted: '',
       // the two of them acting it out (see draw): the arrow held, which way the crane goes, a finger pointed at, the
       // button pressed (or refused), the hook's clunk, a landing, a perfect one, the roof, the end; which way each faces
@@ -7704,7 +7704,7 @@
     // often the tips were said; what the room had last (so a phone opened in the middle replays nothing)
     if (CREW) Object.assign(s, { copsNow: [], mem: {}, cups: [], backs: [], pours: {}, yank: null, pourAt: -9, helpAt: -9, shrugAt: -9, yankAt: -9, sitAt: -9, nobodyAt: -9, endT: null,
       screws: 0, knockN: 0, eatN: 0, hurryAt: -9, ateSaid: !!sn.ate, homeSaid: false, helpSaid: false, keyOn: null, keyPic: '',
-      tookN: sn.took ? sn.took.n : 0, cops: (sn.cops || []).map((c) => ({ ...c })), takes: {}, bangs: {}, knocks: {} });
+      tookN: sn.took ? sn.took.n : 0, cops: (sn.cops || []).map((c) => ({ ...c })), takes: {}, bangs: {}, knocked: Object.fromEntries((sn.cops || []).map((c) => [c.id, true])) });
     let live = sn;
     const view = stage('<span class="lives"></span><span class="count"></span><span class="meter flags"><i></i></span>', '');
     view.tip.classList.add('low');
@@ -7846,10 +7846,24 @@
       const was = s.crane;
       s.crane = clamp(x, 12, 168);
       if (s.crane !== x && Math.abs(s.cv) > 30) s.knock = s.t;                       // the end of the arm: a little knock
-      if (s.crane === was) return;
+      if (s.crane !== was) tellCrane();
+    }
+    // The crane's place: to the other phone often (fx, every 60 ms), to the room now and then (ev, every 140 ms). Only a
+    // few of each are on their way at once (fx 3, ev 1; one unanswered for 3 s counts as lost), and the newest place
+    // goes as soon as one is answered (also once the crane has stopped: see update). On a slow line the crane then never
+    // takes up all of an old phone's six connections to the server, so a pick, a drop or a káva goes at once instead of
+    // queueing behind it (with 600 ms each way they piled up till the browser dropped them). A quick line: as before.
+    function tellCrane() {
       const now = Net.now();
-      if (now - s.sent > 60) { s.sent = now; Net.send({ type: 'fx', k: 'crane', x: s.crane }); }
-      if (now - s.told > 140) { s.told = now; Net.send({ type: 'ev', e: 'crane', x: s.crane }); }
+      if (s.craneFx !== s.crane && now - s.sent > 60 && wire('fx', 3, { type: 'fx', k: 'crane', x: s.crane })) { s.sent = now; s.craneFx = s.crane; }
+      if (s.craneEv !== s.crane && now - s.told > 140 && wire('ev', 1, { type: 'ev', e: 'crane', x: s.crane })) { s.told = now; s.craneEv = s.crane; }
+    }
+    function wire(k, most, m) {
+      const t = Date.now(), w = (s.wire[k] = (s.wire[k] || []).filter((at) => t - at < 3000));
+      if (w.length >= most) return false;
+      w.push(t);
+      Promise.resolve(Net.send(m)).catch(() => {}).then(() => { s.wire[k] = s.wire[k].filter((at) => at !== t); });
+      return true;
     }
     // a line of whole pixels from (x0, y0) to (x1, y1)
     function line(x0, y0, x1, y1, c) {
@@ -7977,6 +7991,15 @@
       if (r.sub === 'leave') { const [x, y] = along([from, [176, TERR], [188, 236], [206, 236]], u); return { x, y, pose: 'leave', flip: false }; }
       return null;                                                                          // gone
     }
+    // Those setting off up the steps by now whom the room has not listed yet: official i sets off at `at[i]` exactly
+    // (room.js copsCome), and is drawn from then on, not from the room's next tick (up to a quarter of a second later,
+    // and later still with a slow line); a tap on him already serves him (the room adds him first).
+    function setting(ct) {
+      const O = cfg.officers, M = modeOf(), at = Room.course.copVal(O.at, M) || [], cap = Room.course.copVal(O.cap, M) || Infinity, out = [];
+      if (s.endT !== null || live.endAt || (live.taken | 0) >= cap) return out;
+      for (let i = (live.cops || []).length; i < at.length && ct >= at[i]; i++) out.push({ id: i, ph: 'go', at: at[i], from: -1, got: 0, ate: false, hold: false });
+      return out;
+    }
     // Every frame: where each official is drawn (eased, so a change of plan never jumps; back from away he comes in from
     // the street), whether he is on a round now (`coming`), what a tap on him gives now (`want`: káva on his round,
     // baklava once he sits at his cup), how long till something happens (`left`: he takes a piece, or gets up) and his
@@ -7985,7 +8008,7 @@
     function copsUpdate(dt) {
       const ct = s.endT === null ? s.t : s.endT, list = [], M = modeOf(), O = cfg.officers, g = Room.course.copVal(O.go, M);
       let screws = 0;
-      for (const c of live.cops || []) {
+      for (const c of [...(live.cops || []), ...setting(ct)]) {
         const r = Room.course.cop(O, c, ct, M), mem = s.mem[c.id] || (s.mem[c.id] = { x: STEPS[0][0], y: STEPS[0][1], from: null, gone: true });
         const w = copPlace(c, r, mem);
         if (!w) { mem.gone = true; continue; }
@@ -7994,8 +8017,8 @@
         const want = s.endT === null && ct >= c.at ? r.want || null : null, walk = c.from >= 0 ? g[0] / 2 : g[0];
         const left = want === 'kava' ? (r.hold ? g[2] + g[3] : Math.max(0, r.due - ct)) : want === 'baklava' ? Math.max(0, r.due - ct) : null;
         const frac = want === 'kava' ? (r.hold ? (g[2] + g[3]) / (walk + g[1] + g[2] + g[3]) : (r.due - ct) / Math.max(0.1, r.due - c.at)) : want === 'baklava' ? (r.due - ct) / Math.max(0.1, r.due - c.at - 1.2) : null;
-        // a knock as he sets off up the steps (who should give him káva said only the first two times)
-        if (coming && s.knocks[c.id]) { delete s.knocks[c.id]; beep(300, 300); if (s.knockN++ < 2) say(role() === 'serve' ? T.come.serve : !two() ? T.come.solo : T.come.build(), 3); }
+        // a knock as he first sets off up the steps (who should give him káva said only the first two times)
+        if (coming && !s.knocked[c.id]) { s.knocked[c.id] = true; beep(300, 300); if (s.knockN++ < 2) say(role() === 'serve' ? T.come.serve : !two() ? T.come.solo : T.come.build(), 3); }
         // sat at his cup: baklava! (said only the first two times, alone or on Kellyn's phone)
         if (want === 'baklava' && !mem.asked) { mem.asked = true; if ((role() === 'serve' || !two()) && s.eatN++ < 2) say(role() === 'serve' ? T.eat.serve : T.eat.solo, 3); }
         if (want !== 'baklava') mem.asked = false;
@@ -8032,8 +8055,8 @@
     function copSync(n) {
       const prev = new Map(s.cops.map((c) => [c.id, c]));
       for (const c of n.cops || []) {
-        const p = prev.get(c.id), mem = s.mem[c.id];
-        if (!p) { s.knocks[c.id] = true; continue; }                                 // (the knock comes once he sets off: see copsUpdate)
+        // one new to the room was drawn setting off already (see setting): a serve to him may come with him
+        const p = prev.get(c.id) || { ph: 'go', at: (Room.course.copVal(cfg.officers.at, n.mode || modeOf()) || [])[c.id], ate: false }, mem = s.mem[c.id];
         const kava = c.ph === 'sit' && (p.ph !== 'sit' || p.at !== c.at), bakl = c.ph === 'sit' && c.ate && (!p.ate || kava);
         for (const what of [...(kava ? ['kava'] : []), ...(bakl ? ['baklava'] : [])]) {
           // this phone's own serve, whatever he got for it (a baklava tap that reached the room just after he got up is
@@ -8193,6 +8216,7 @@
         if (!steers() && Net.now() - s.fxAt > 300) s.mateCrane = n.crane;             // the room hears the crane less often than the phone does
         if (CREW) copSync(n);
         live = n; paint();
+        if (CREW && s.ran) copsUpdate(0);                                            // a tap before the next frame goes by what the room says now (no serve to one just served)
       },
       fx(m) {
         if (m.k === 'crane' && !steers()) { s.mateCrane = m.x; s.fxAt = Net.now(); }
@@ -8217,7 +8241,7 @@
       move(x, y) { if (!s.over && steers()) s.target = x; },
       update(dt) {
         s.t = clock(live);
-        if (CREW) copsUpdate(dt);
+        if (CREW) { copsUpdate(dt); s.ran = true; }
         if (!s.over) {
           // the crane speeds up and slows down rather than jumping: it heads for the finger (or the end of the arm, while an arrow is held)
           if (steers()) {
@@ -8226,6 +8250,7 @@
             if (Math.abs(s.cv) > 0.3) steer(s.crane + s.cv * dt); else s.cv = 0;
             if ((s.crane <= 12 && s.cv < 0) || (s.crane >= 168 && s.cv > 0)) s.cv = 0;
             if (s.target !== null && Math.abs(s.target - s.crane) < 0.5 && Math.abs(s.cv) < 4) s.target = null;
+            tellCrane();                                                               // where it stopped, if not told yet
           } else s.cx += (s.mateCrane - s.cx) * Math.min(1, dt * 14);                // the partner's crane, smoothed between messages
           // the swing: driving pumps it up, standing still lets it calm down; the load trails a moving crane and swings past when it stops
           const c = crane(), v = dt > 0 ? (c - s.px) / dt : 0; s.px = c;
