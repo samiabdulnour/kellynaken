@@ -1,6 +1,7 @@
 // Builds the site: the game from game/ into docs/, ready for server.mjs (or any web host) to serve.
 //   node build.mjs
 // docs/       the game, played by the two of them together, each on their own device
+// docs/v2/    the same two-phone game with every level open: its own room on the server, its own save on the phones
 // docs/v3/    the same game for trying levels out: played alone on one device, every level open, its own save
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -26,7 +27,7 @@ const gamePage = (extra) => {
   return page;
 };
 // The web app manifest: what a phone needs to put the game on its home screen and open it full screen from there.
-// Its addresses are relative, so the front page and /v3/ each open as their own app; its icons carry the version too.
+// Its addresses are relative, so the front page, /v2/ and /v3/ each open as their own app; its icons carry the version too.
 const manifest = (extra) => JSON.stringify({ ...JSON.parse(read('game/app.webmanifest').replace(/"(assets\/icons\/[\w.-]+\.png)"/g, `"$1?v=${BUILD}"`)), ...extra }, null, 2) + '\n';
 fs.rmSync(here + 'docs', { recursive: true, force: true });       // docs/ is only ever what this build makes
 fs.cpSync(here + 'game', here + 'docs', { recursive: true });
@@ -34,10 +35,15 @@ fs.writeFileSync(here + 'docs/index.html', gamePage());
 fs.writeFileSync(here + 'docs/game.css', gameCss);
 fs.writeFileSync(here + 'docs/app.webmanifest', manifest());
 fs.writeFileSync(here + 'docs/.nojekyll', '');                    // GitHub Pages: serve the files as they are
+fs.cpSync(here + 'game', here + 'docs/v2', { recursive: true });
+fs.writeFileSync(here + 'docs/v2/index.html', gamePage(" window.OPEN = true; window.ROOM = 'v2';").replace('<title>Kellyn a Ken</title>', '<title>Kellyn a Ken · v2</title>')
+  .replace('content="Kellyn a Ken">', 'content="K a K v2">'));
+fs.writeFileSync(here + 'docs/v2/game.css', gameCss);
+fs.writeFileSync(here + 'docs/v2/app.webmanifest', manifest({ name: 'Kellyn a Ken · v2', short_name: 'K a K v2' }));
 fs.cpSync(here + 'game', here + 'docs/v3', { recursive: true });
 fs.writeFileSync(here + 'docs/v3/index.html', gamePage(' window.INSPECT = true;').replace('<title>Kellyn a Ken</title>', '<title>Kellyn a Ken · zkušební verze</title>')
   .replace('content="Kellyn a Ken">', 'content="K a K zkouška">'));
 fs.writeFileSync(here + 'docs/v3/game.css', gameCss);
 fs.writeFileSync(here + 'docs/v3/app.webmanifest', manifest({ name: 'Kellyn a Ken · zkušební verze', short_name: 'K a K zkouška' }));
 
-console.log(`Built docs/ and docs/v3/ (version ${BUILD})`);
+console.log(`Built docs/, docs/v2/ and docs/v3/ (version ${BUILD})`);
