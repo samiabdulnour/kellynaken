@@ -9,8 +9,8 @@
   color-scheme:dark;
 }
 /* The font is Pixelify Sans with C, c and Z drawn again so they cannot be read as O, o and 2 (tools/font.py), under its own name. */
-@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Regular.woff2?v=28304c1e61) format('woff2');font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Bold.woff2?v=28304c1e61) format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Regular.woff2?v=87f20f09c7) format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Kellyn Pixel';src:url(assets/fonts/KellynPixel-Bold.woff2?v=87f20f09c7) format('woff2');font-weight:700;font-style:normal;font-display:swap}
 *{box-sizing:border-box}
 /* The page never scrolls or bounces, not even on an iPhone: it is pinned to the window, and nothing in it reaches past. */
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
@@ -356,6 +356,7 @@ button{font:inherit;color:inherit}
 /* The kitchen: the recipe card (the dish, what goes in, what else the steps use, the steps, each underlined in its owner's
    colour with two), the Pomoz! over the other one's close-up (taps go through to it), and its tips along the bottom, by the table at the front
    (learning: the grown-up's face and words on the left, clear of Ven!) or between Pustit and Pracuj (serving). */
+.card.kcard{inset:3.25em 1em auto}                                 /* just under the bar: the whole card ends above the grown-up's line */
 .card .kdish{line-height:0}
 .card .kdish canvas,.card .kfoods canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 .card .kfoods{display:flex;gap:.9em;justify-content:center;flex-wrap:wrap}

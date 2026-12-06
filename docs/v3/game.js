@@ -6286,10 +6286,11 @@
       return { look, x0, x1, top, bot, h, sw, sl, lines: Array.from({ length: need }, (_, i) => { const x = x1 - (i + 1) * sw; return { x1: x + sl, y1: top - 1, x2: x - sl, y2: bot + 1 }; }) };
     };
     const SLICECOL = { veka: ['#C98A3A', '#E2B26A', '#F6E3B4'], sterilka: ['#556B22', '#6B7A2E', '#A8B860'], okurka: ['#3E8A2E', '#4E9A3A', '#B8DC8A'], eidam: ['#E6B83A', '#FFD45A', '#FFE58A'], rajce: ['#B8302A', '#E0412F', '#F08070'], vysocina: ['#8A2E34', '#B8434A', '#E8A0A0'] };
-    // spread: the cells over the slice's soft middle (kSlice at twice its size), in rows: the finger covers only the row it
-    // goes along (Kellyn's a little wider), so the slice takes strokes back and forth; what is on shows darker, edged
+    // spread: the cells over the slice's soft middle (kSlice at twice its size), in rows: Kendrick's finger covers only the
+    // row it goes along, so his slice takes strokes back and forth; Kellyn's covers a cell within 5 (10 game px) of its
+    // middle each way, a target as big as her others; what is on shows darker, edged
     const cellsOf = (n) => Array.from({ length: n }, (_, i) => { const c = i % 4, r = Math.floor(i / 4); return { x: -12 + c * 6, y: -2 + r * 4, w: 6, h: 4, cx: -9 + c * 6, cy: r * 4 }; });
-    const onCell = (c, lx, ly) => Math.abs(lx - c.cx) <= c.w / 2 + (who === 'kel' ? 2 : 1) && Math.abs(ly - c.cy) < c.h / 2 + (who === 'kel' ? 0.5 : 0);
+    const onCell = (c, lx, ly) => (who === 'kel' ? Math.abs(lx - c.cx) <= c.w / 2 + 2 && Math.abs(ly - c.cy) <= c.h / 2 + 3 : Math.abs(lx - c.cx) <= c.w / 2 + 1 && Math.abs(ly - c.cy) < c.h / 2);
     const SPREADCOL = { salat: ['#E3CF7A', '#E0862E', '#4E9A3A'], pomazanka: ['#F2CF4A', '#FFFFFF', '#D9A400'], maslo: ['#FFE07A', '#FFF6C0', '#F2C94A'] };
     // sprinkle: the three jars on the shelf of the panel (shuffled by the seed), the rings round the dish
     const JARX = [-12, 0, 12], JARY = -6;
