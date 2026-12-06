@@ -72,6 +72,11 @@ for (const id of ['babi-klinovec', 'australia-sea']) {
     check(S, 'exactly 1 heart', count('heart') === 1, `${tag}: ${count('heart')}`);
     check(S, sc.pickup ? 'exactly 1 boomerang' : 'no pick-up on the snow', count('pick') === (sc.pickup ? 1 : 0), `${tag}: ${count('pick')}`);
     check(S, 'the halfway banner once, at T/2', count('half') === 1 && near(rows.find((o) => o.k === 'half').at, T / 2), tag);
+    { // its flags (`show`): at T/2, or up to 3 s later, clear of rows to jump or duck (0.6 s), gates (0.38 s), things and pick-ups
+      const hf = rows.find((o) => o.k === 'half'), sh = hf.show, ROOM = { jump: 0.6, duck: 0.6, gate: 0.38, pair: 0.38, gold: 0.38, thing: 0.2, heart: 0.25, pick: 0.25 };
+      const clear = rows.every((o) => o === hf || Math.abs(o.at - sh) >= ROOM[o.k] - 1e-9);
+      check(S, 'the halfway flags drawn at T/2 or up to 3 s after, clear of rows (0.6 s), gates (0.38 s), things', sh >= T / 2 - 1e-9 && sh <= T / 2 + 3 && clear, `${tag}: show ${sh}`);
+    }
     check(S, 'rows sorted by at and numbered by i', rows.every((o, i) => o.i === i && (i === 0 || rows[i - 1].at <= o.at)), tag);
     check(S, 'c is a or b on every gate, alternating as laid out', G.every((g) => g.c === 'a' || g.c === 'b'), tag);
     check(S, 'gate widths shrink from start to end', G.every((g) => near(g.w, Math.round(P.gate[0] + (P.gate[1] - P.gate[0]) * Math.min(1, g.at / T)), 0)), tag);
@@ -346,8 +351,14 @@ const S3 = 'room';
   check(S3, 'finish: sent 5 s before the end: ignored', d.sn.phase === 'play' && !d.sn.fin.ken && !d.sn.finAt, () => J([d.sn.phase, d.sn.fin]));
   const e = ski(); e.out('kel', 0); e.to(e.T); e.ev('kel', { e: 'finish' });
   check(S3, 'finish: the one riding along is not "there"', !e.sn.fin.kel && e.sn.phase === 'play', () => J(e.sn.fin));
+  check(S3, 'finish: but the rider\'s word starts the 1.5 s wait (finAt)', e.sn.finAt === e.clock.t, () => J([e.sn.finAt, e.clock.t]));
   e.ev('ken', { e: 'finish' });
   check(S3, 'finish: the carrier there, the rider along: won', e.sn.phase === 'won', () => e.sn.phase);
+  const e2 = ski(); e2.out('kel', 0); e2.to(e2.T); e2.ev('kel', { e: 'finish' }); e2.tick(1600);
+  check(S3, 'finish: the carrier\'s phone gone quiet at the end, the rider there: won 1.5 s on', e2.sn.phase === 'won', () => e2.sn.phase);
+  const e3 = ski(), G3 = e3.gates(), hit3 = e3.out('kel', 0), after = G3.filter((q) => q.i > hit3[2].i).slice(0, 4), before = G3.filter((q) => q.i < hit3[2].i).slice(0, 2);
+  e3.to(e3.T); e3.ev('kel', { e: 'finish', g: [...before.map((q) => q.i), after[0].i, after[1].i], m: [after[2].i] });
+  check(S3, 'finish from one riding along: only the gates from before the fall', J(e3.sn.gok.kel) === J(before.map((q) => q.i)) && e3.sn.gmiss.kel.length === 0, () => J([e3.sn.gok.kel, e3.sn.gmiss.kel]));
   const f = ski({ two: false }); f.to(f.T); f.ev('ken', { e: 'finish' });
   check(S3, 'finish alone: won at once', f.sn.phase === 'won', () => f.sn.phase);
   const g = ski(), G = g.gates(); g.to(g.T); g.ev('kel', { e: 'finish', g: [G[0].i, G[1].i, G[2].i], m: [G[3].i, G[4].i] }); g.ev('kel', { e: 'finish', g: [G[0].i, G[1].i, G[2].i], m: [G[3].i, G[4].i] });
@@ -397,6 +408,20 @@ const S3 = 'room';
   check(S3, 'retry from halfway: the course clock starts at T/2 - 2.6 s', near((d.clock.t - d.sn.startAt) / 1000 + d.sn.from, d.T / 2 - 2.6), () => (d.clock.t - d.sn.startAt) / 1000 + d.sn.from);
   const g = d.gates().find((q) => q.at > d.T / 2 + 1); d.to(g.at); d.ev('ken', { e: 'gate', i: g.i, ok: true });
   check(S3, 'retry from halfway: its gates count on the course clock', d.sn.gok.ken.includes(g.i), () => J(d.sn.gok));
+  check(S3, 'retry from halfway on the snow: nothing to pick up', !d.sn.picked, () => J(d.sn.picked));
+  const sw = sea({ two: false }), pk = sw.rows().find((o) => o.k === 'pick'); sw.out('ken', sw.T / 2 + 0.5); sw.act('ken', { type: 'retry' });
+  check(S3, 'retry from halfway at sea: the boomerang (before halfway) is theirs from the start', pk.at < sw.T / 2 && sw.sn.from === sw.T / 2 && sw.sn.picked === true, () => J([pk.at, sw.sn.from, sw.sn.picked]));
+  const sb = sea({ two: false }); sb.out('ken', 0); sb.act('ken', { type: 'retry' });
+  check(S3, 'retry before halfway at sea: the boomerang lies there again', sb.sn.from === 0 && sb.sn.picked === false, () => J([sb.sn.from, sb.sn.picked]));
+  // `half` is passing the flags (drawn at `show`, T/2 or a little after): lost between T/2 and them, from the start
+  const hs = seedWith(SKI, (rows) => rows.find((o) => o.k === 'half').show > SKI.run.seconds / 2 + 0.5);
+  for (const [name, lateBy, want] of [['lost after T/2 but before the flags (drawn later there): from the start', 0.25, false], ['lost just past the flags: from halfway', 1, true]]) {
+    const hh = ski({ two: false, seed: hs }), flag = hh.rows().find((o) => o.k === 'half'), at = lateBy < 1 ? hh.T / 2 + (flag.show - hh.T / 2) * 0.5 : flag.show + 0.1;
+    const hurt = hh.hurtable(), two = hurt.filter((o) => o.at < hh.T / 2 - 1).slice(-2), third = hurt.find((o) => o.at > two[1].at && o.at <= at + 1.5);
+    for (const o of two) { hh.to(o.at); hh.ev('ken', { e: 'hurt', i: o.i }); }
+    hh.to(at); hh.ev('ken', { e: 'hurt', i: third.i });
+    check(S3, name, hh.sn.phase === 'lost' && hh.sn.half === want, () => J([hh.T / 2, flag.show, at, hh.sn.phase, hh.sn.half]));
+  }
 }
 {
   // the old side view: a scene with `mode: 'side'` still plays by the old rules

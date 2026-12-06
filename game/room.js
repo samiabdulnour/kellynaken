@@ -78,7 +78,7 @@
     //                         where it only catches one who swings too wide). A fin slides to and fro (`move`).
     //   jump  {kind}          across the whole width (a trunk, a wave): Skok over it
     //   duck  {kind, n}       a row of n birds at head height: ▼ under them
-    //   heart {x}, pick {x}   on the line, to ride into; half {}   the halfway banner (looks only)
+    //   heart {x}, pick {x}   on the line, to ride into; half {show}   the halfway banner (looks only; drawn at `show`)
     // The gates: four to learn on, the main part (ever closer, ever further out), a quick finale. Between two gates
     // (from the fourth on) one thing at most: first the pick-up, the heart and the gold gates; then each new kind once,
     // on its own (a tree outside a gate, a row of birds, a row to jump, a low thing on the line); then a mix. A
@@ -210,7 +210,16 @@
         if (swap) { rows.splice(rows.indexOf(G.row), 1); G.mixed = false; }
         put(G, o);
       }
-      rows.push(...gates, { k: 'half', at: T / 2 });
+      // the halfway banner: what counts is T/2 (a lost run past it starts again there); its flags are drawn there too
+      // (`show`), or a little later, at the first moment (in steps of 0.05 s, 3 s at most) clear of a row to jump or duck
+      // under by 0.6 s (the flags would look like one more thing to duck under), of a gate by 0.38 s, and of a thing or
+      // something to ride into by 0.2-0.25 s (they would be lost in each other)
+      const ROOM = { jump: 0.6, duck: 0.6, gold: 0.38, thing: 0.2, heart: 0.25, pick: 0.25 };
+      const busy = (at) => rows.some((o) => Math.abs(o.at - at) < ROOM[o.k]) || gates.some((g) => Math.abs(g.at - at) < 0.38);
+      let show = T / 2;
+      while (busy(show) && show < T / 2 + 3) show = ms(show + 0.05);
+      if (busy(show)) show = T / 2;
+      rows.push(...gates, { k: 'half', at: T / 2, show });
       rows.sort((p, q) => p.at - q.at); rows.forEach((o, i) => { o.i = i; });
       return { rows, T, gates: gates.length, finale: finFrom };
     },
@@ -1254,19 +1263,26 @@
           sn.hit[who].push(i); sn.hurts++;
           if (--sn.hp[who] <= 0) {
             sn.out[who] = true; sn.outs++; sn.ride[who] = 0; sn.outAt[who] = i; sn.balls[who] = 0;
-            if (team.every((w) => sn.out[w])) { sn.phase = 'lost'; sn.half = courseClock(sn) >= sc.run.seconds / 2; }   // past halfway: a retry starts there
+            if (team.every((w) => sn.out[w])) {                                    // past the halfway banner: a retry starts at T/2, just before it
+              const half = C.rows.find((o) => o.k === 'half');
+              sn.phase = 'lost'; sn.half = courseClock(sn) >= (half ? half.show : sc.run.seconds / 2);
+            }
           }
         }
         const knockable = !!row && ((row.k === 'thing' && (row.kind === 'fin' || row.kind === 'snowman')) || row.k === 'duck');
         const may = sc.pickup ? sn.picked : (sc.run.slalom.balls && sn.out[who] && sn.balls[who] < sc.run.slalom.balls);
         if (m.e === 'ko' && knockable && may && !sn.ko.includes(i)) { sn.ko.push(i); if (!sc.pickup) sn.balls[who]++; }
         if (m.e === 'heal' && sc.run.heart && !sn.out[who] && !sn.healed[who]) { sn.healed[who] = true; sn.hp[who] = Math.min(sn.max, sn.hp[who] + 1); }   // each may catch the heart once
-        // at the finish (not before the course is nearly over): with the gates this phone saw, in case a word was lost.
-        // Won once everyone still riding on their own is there, or 1.5 s after the first (clockTick).
+        // at the finish (not before the course is nearly over): with the gates this phone saw, in case a word was lost
+        // (one riding along: only those from before the fall, as `gate` would). Won once everyone still riding on their
+        // own is there, or 1.5 s after the first word from either (clockTick): the one riding along is at the finish with
+        // the carrier, on the same clock, so the carrier's phone gone quiet at the very end does not hold the run up.
         if (m.e === 'finish' && courseClock(sn) + 1.5 >= sc.run.seconds) {
-          for (const j of (Array.isArray(m.g) ? m.g : []).slice(0, 64)) record(who, j | 0, true);
-          for (const j of (Array.isArray(m.m) ? m.m : []).slice(0, 64)) record(who, j | 0, false);
-          if (!sn.out[who]) { sn.fin[who] = true; sn.finAt = sn.finAt || now(); }
+          const mine = (j) => !sn.out[who] || j <= sn.outAt[who];
+          for (const j of (Array.isArray(m.g) ? m.g : []).slice(0, 64)) if (mine(j | 0)) record(who, j | 0, true);
+          for (const j of (Array.isArray(m.m) ? m.m : []).slice(0, 64)) if (mine(j | 0)) record(who, j | 0, false);
+          if (!sn.out[who]) sn.fin[who] = true;
+          sn.finAt = sn.finAt || now();
           if (team.some((w) => !sn.out[w]) && team.every((w) => sn.out[w] || sn.fin[w])) sn.phase = 'won';
         }
         return;                                                                        // the old run's rules below are the side view's
@@ -1609,8 +1625,12 @@
       else if (m.type === 'retry' && sn && sn.phase === 'lost') start(sn.index, true);
       // the tower, lost and started again: on from its last flag
       if (m.type === 'retry' && S.scene !== sn && sc && sc.play === 'tower' && sn.check) Object.assign(S.scene, { floors: sn.floors.slice(0, sn.check + 1), check: sn.check, from: sn.check });
-      // the slalom, lost past halfway and started again: the same course, from halfway (two stars at most)
-      if (m.type === 'retry' && S.scene !== sn && sc && sc.play === 'run' && sc.run.mode === 'slalom' && sn.half) Object.assign(S.scene, { seed: sn.seed, from: sc.run.seconds / 2 });
+      // the slalom, lost past halfway and started again: the same course, from halfway (two stars at most). The boomerang
+      // lies before halfway, where nobody rides any more: they start with it (3 throws each, as when one grabs it).
+      if (m.type === 'retry' && S.scene !== sn && sc && sc.play === 'run' && sc.run.mode === 'slalom' && sn.half) {
+        const T = sc.run.seconds, pick = sc.pickup && rowsOf(sn, sc).rows.find((o) => o.k === 'pick');
+        Object.assign(S.scene, { seed: sn.seed, from: T / 2 }, pick && pick.at < T / 2 ? { picked: true, caughtAt: now() } : {});
+      }
       push();
     }
 
