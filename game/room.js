@@ -32,14 +32,17 @@
 
   // A song's parts, as written in world.js. A lead sheet ('A4:2 C5 ...': a note and its octave, then its length in
   // beats when it is not one; the bars between | are only there to read it by) becomes [beat, midi, length], one
-  // note after another. A drum tab (bar by bar: where in the bar and what is hit there, '0:kh 1:sh') becomes [beat, kind].
+  // note after another. A run ('C#5^D5^E5^D5', its length written as usual) is one note and one tap: its pitches share
+  // its length, the first picked and the others hammered on or pulled off. It becomes [beat, midi, length, run]:
+  // `midi` is where it lands (that sets its lane), `run` every pitch (for the sound). A drum tab (bar by bar: where in
+  // the bar and what is hit there, '0:kh 1:sh') becomes [beat, kind].
   const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, KIT = { k: 'kick', s: 'snare', h: 'hat', t: 'tom', c: 'cymbal' };
   function sheet(text) {
     const out = []; let b = 0;
     for (const tok of text.split(/[\s|]+/)) {
-      const m = /^([A-G])(#?)(\d)(?::([\d.]+))?$/.exec(tok); if (!m) continue;
-      const len = m[4] ? +m[4] : 1;
-      out.push([b, 12 * (+m[3] + 1) + STEP[m[1]] + (m[2] ? 1 : 0), len]); b += len;
+      const m = /^([A-G]#?\d(?:\^[A-G]#?\d)*)(?::([\d.]+))?$/.exec(tok); if (!m) continue;
+      const len = m[2] ? +m[2] : 1, run = m[1].split('^').map((p) => 12 * (+p[p.length - 1] + 1) + STEP[p[0]] + (p[1] === '#' ? 1 : 0));
+      out.push(run.length > 1 ? [b, run[run.length - 1], len, run] : [b, run[0], len]); b += len;
     }
     return out;
   }
@@ -303,41 +306,74 @@
     },
     // The song at the concert (world.js: the scene's drums.song). As "Start!" goes, Alan counts it in with four clicks
     // of his sticks; then the band plays it. Every note keeps its pitch, its length and its part ('guitar' or 'bass').
-    // With two, Kendrick plays the guitar on the left two lanes and Kellyn the easy bass on the right one; alone
-    // (`lead`: who it is), you play your own instrument on all three lanes and the other one's part comes back as
-    // `auto`, for the game to play. Kellyn alone plays the full bass, but a quick note played twice in a row (two
-    // eighths of the same pitch) is one longer note for her to play: she is six. The lane follows the tune: within
-    // each phrase of two bars the lowest notes go left and the highest right. The last note is big (alone, down the
-    // middle). A note's `who` says whose it is (null: one playing alone has all of them). `kit` is Alan's drums, the
-    // count-in first.
+    // Each phone shows only its own instrument, on lanes of its own (`lanes`: Kendrick's guitar five, Kellyn's bass two,
+    // or as the scene's drums.lanes says; Kendrick 1-5, Kellyn 1-3). With two, Kendrick plays the guitar and Kellyn the
+    // easy bass; alone (`lead`: who it is), you play your own instrument and the other one's part comes back as `auto`,
+    // for the game to play. Kellyn alone plays the full bass, but a quick note played twice in a row (two eighths of the
+    // same pitch) is one longer note for her to play: she is six. The lane follows the tune: within each phrase of two
+    // bars the higher notes go further right and the same note always to the same lane; a phrase of fewer notes than
+    // lanes still reaches both ends, and leaves a lane out where the tune leaps furthest; one note all phrase long goes
+    // down the middle. Never more than two lanes over in under 0.3 s. The last note is big: it lies across all of a
+    // phone's lanes. A note's `who` says whose it is (alone too). A run (see sheet) keeps its pitches in `run`. `kit` is
+    // Alan's drums, the count-in first. Both phones and the room make exactly the same lists (the phones tell each other
+    // which note was hit by its place in `notes`).
     drums(seed, sc, two, lead) {
       const song = sc.drums.song, beat = 60 / song.bpm, n = song.beats, start = 0.6 + 4 * beat, end = start + n * beat;
-      const at = (b) => start + b * beat, last = Math.ceil(n / 8) - 1;
+      const at = (b) => start + b * beat, last = Math.ceil(n / 8) - 1, phrase = (b) => Math.min(Math.floor(b / 8), last);
+      const asked = { ken: 5, kel: 2, ...(sc.drums.lanes || {}) }, lanes = { ken: clamp(asked.ken | 0, 1, 5), kel: clamp(asked.kel | 0, 1, 3) };
       const notes = [], auto = [];
-      // a part on lanes first .. first + k - 1, by pitch within its phrase
-      const lay = (part, name, who, first, k, calm) => {
+      // a part on lanes 0 .. k - 1, by pitch within its phrase
+      const lay = (part, name, who, k, calm) => {
         const list = sheet(song[name]).reduce((out, q) => { const p = out[out.length - 1];                  // calm: the same note twice, quickly, played once
           if (calm && p && p[2] === 0.5 && q[2] === 0.5 && p[1] === q[1] && p[0] % 1 === 0) p[2] = 1; else out.push(q.slice()); return out; }, []);
-        const phrase = (b) => Math.min(Math.floor(b / 8), last);
-        for (const [b, midi, len] of list) {
-          const tune = [...new Set(list.filter((q) => phrase(q[0]) === phrase(b)).map((q) => q[1]))].sort((x, y) => x - y);
-          const lane = first + Math.min(k - 1, Math.floor((tune.indexOf(midi) + 0.5) * k / tune.length)), big = b >= n;
-          notes.push({ at: at(b), lane: big && !two ? 1 : lane, who, big, part, midi, len: len * beat, beat: b });
+        const laneOf = (b, midi) => {
+          const tune = [...new Set(list.filter((q) => q[0] < n && phrase(q[0]) === phrase(b)).map((q) => q[1]))].sort((x, y) => x - y), N = tune.length, r = tune.indexOf(midi);
+          if (N >= k) return Math.min(k - 1, Math.floor((r + 0.5) * k / N));                     // enough notes: every lane, the lowest left
+          if (N === 1) return Math.floor(k / 2);                                              // one note all phrase long: the middle
+          const leaps = tune.slice(1).map((x, i) => ({ i, d: x - tune[i], c: Math.abs(i + 0.5 - (N - 1) / 2) })).sort((a, b) => b.d - a.d || a.c - b.c || b.i - a.i);
+          let lane = r;                                                                       // fewer: both ends, a lane left out at each widest leap
+          for (let j = 0; j < k - N; j++) if (leaps[j % leaps.length].i < r) lane++;
+          return lane;
+        };
+        let prev = null;
+        for (const [b, midi, len, run] of list) {
+          const big = b >= n; let lane = big ? Math.floor(k / 2) : laneOf(b, midi);
+          if (!big && prev && (b - prev.b) * beat < 0.3 && Math.abs(lane - prev.lane) > 2) lane = prev.lane + Math.sign(lane - prev.lane) * 2;   // never too far too fast
+          notes.push({ at: at(b), lane, who, big, part, midi, len: len * beat, beat: b, ...(run ? { run } : {}) });
+          prev = { b, lane };
         }
       };
-      if (two) { lay('guitar', 'guitar', 'ken', 0, 2); lay('bass', 'easy', 'kel', 2, 1); }
+      if (two) { lay('guitar', 'guitar', 'ken', lanes.ken); lay('bass', 'easy', 'kel', lanes.kel); }
       else {
-        const mine = lead === 'kel' ? 'bass' : 'guitar', theirs = mine === 'bass' ? 'guitar' : 'bass';
-        lay(mine, mine, null, 0, 3, mine === 'bass');
-        for (const [b, midi, len] of sheet(song[theirs])) auto.push({ at: at(b), part: theirs, midi, len: len * beat, beat: b });
+        const me = lead === 'kel' ? 'kel' : 'ken', mine = me === 'kel' ? 'bass' : 'guitar', theirs = mine === 'bass' ? 'guitar' : 'bass';
+        lay(mine, mine, me, lanes[me], mine === 'bass');
+        for (const [b, midi, len, run] of sheet(song[theirs])) auto.push({ at: at(b), part: theirs, midi, len: len * beat, beat: b, ...(run ? { run } : {}) });
       }
-      notes.sort((a, b) => a.at - b.at || a.lane - b.lane);
+      notes.sort((a, b) => a.at - b.at || (a.who === b.who ? a.lane - b.lane : a.who === 'ken' ? -1 : 1));   // the same order on both phones
       const kit = [0, 1, 2, 3].map((k) => ({ at: at(k - 4), kind: 'stick', count: k + 1 }));
       for (const [b, kind] of tab(song.drums)) kit.push({ at: at(b), kind, beat: b });
       const sections = song.sections.map(([b, name, cheer]) => ({ at: at(b), beat: b, name, cheer: cheer || '' }));
-      // the pick-up falls between two notes, about a third of the way in: down the middle, or with two down Kellyn's lane
-      return { notes, auto, kit, sections, beat, start, end, title: song.title, big: at(song.big || n),
-        pick: sc.pickup ? { lane: two ? 2 : 1, at: at(Math.floor(n * 0.3) + 0.5) } : null };
+      // the pick-up falls between two notes, about a third of the way in: to Kellyn with two, else to the one playing; on
+      // a lane with none of their notes near it, within reach of the notes around it, as near the middle as can be.
+      // Kellyn's (she is six) is never squeezed in between her notes: it falls on the beat or half beat nearest that
+      // with none of her notes within half a second, on the lane of her next note or the one beside it nearer the middle
+      let pick = null;
+      if (sc.pickup) {
+        const who = two ? 'kel' : lead === 'kel' ? 'kel' : 'ken', k = lanes[who], own = notes.filter((q) => q.who === who && !q.big), side = (l) => Math.abs(l - (k - 1) / 2);
+        let t = at(Math.floor(n * 0.3) + 0.5);
+        if (who === 'kel') {
+          const roomy = [...Array(2 * n).keys()].map((i) => i / 2).filter((x) => own.every((q) => Math.abs(q.at - at(x)) >= 0.5 - 1e-9));
+          if (roomy.length) t = at(roomy.reduce((a, x) => (Math.abs(x - n * 0.3) < Math.abs(a - n * 0.3) ? x : a)));
+        }
+        const before = own.filter((q) => q.at < t).pop(), after = own.find((q) => q.at > t);
+        const free = (l) => !own.some((q) => q.lane === l && Math.abs(q.at - t) < 0.6);
+        const reach = (l) => [before, after].every((q) => !q || Math.abs(q.at - t) >= 0.6 || Math.abs(l - q.lane) <= 2);
+        const order = who === 'kel' && after ? [after.lane, after.lane - 1, after.lane + 1].filter((l) => l >= 0 && l < k).sort((a, b) => side(a) - side(b))
+          : [...Array(k).keys()].sort((a, b) => side(a) - side(b) || b - a);
+        const lane = order.find((l) => free(l) && reach(l)) ?? order.find(free) ?? order[0];
+        pick = { who, lane, at: t };
+      }
+      return { notes, auto, kit, sections, beat, start, end, lanes, title: song.title, big: at(song.big || n), pick };
     },
     // Koalas in the trees: which of the scene's hiding places are used (as many as are to be found), and when each
     // one peeks out.
@@ -807,12 +843,14 @@
       // the beach: when the first wave comes (seconds into the walk), and the pieces the seagulls have taken and let fall
       if (sc.play === 'platform' && sc.platform.waves) sn.wave0 = null;
       if (sc.play === 'platform' && sc.platform.note) Object.assign(sn, { stolen: {}, dropped: {} });
-      // With two, only a third of Kellyn's notes go into what is needed: Kendrick drumming well wins it even on a day
-      // she misses them all, and every note she does hit still helps. `by`: what each has drummed; `notes`: how many.
-      // `marks`: how many hits win (one star), and earn two and three stars: most of the whole song, the two of them.
+      // With two, only a third of Kellyn's notes go into what is needed: Kendrick playing well wins it even on a day she
+      // misses them all, and every note she does hit still helps. Alone, a share of one's own notes. `by`: what each has
+      // played; `notes`: how many. `marks`: how many hits win (one star), and earn two and three stars: most of the whole
+      // song, the two of them.
       if (sc.play === 'drums') {
         sn.lead = two ? null : S.online.kel && !S.online.ken ? 'kel' : 'ken';              // alone: whose instrument is played (see course.drums)
-        const song = course.drums(sn.seed, sc, two, sn.lead), all = song.notes.length, hers = song.notes.filter((q) => q.who === 'kel').length, need = Math.ceil((all - hers * 2 / 3) * ((sn.lead === 'kel' && sc.drums.passKel) || sc.drums.pass || 0.6));   // Kellyn alone (she is six) may need a little less
+        const song = course.drums(sn.seed, sc, two, sn.lead), his = song.notes.filter((q) => q.who === 'ken').length, hers = song.notes.filter((q) => q.who === 'kel').length, all = his + hers;
+        const need = Math.ceil((two ? his + hers / 3 : all) * ((sn.lead === 'kel' && sc.drums.passKel) || sc.drums.pass || 0.6));   // Kellyn alone (she is six) may need a little less
         Object.assign(sn, { two, hits: 0, by: { ken: 0, kel: 0 }, notes: all, need, marks: [need, Math.max(need + 1, Math.ceil(all * 0.68)), Math.max(need + 2, Math.ceil(all * 0.8))] });
       }
       // The kitchen. Serving: the orders open now (`orders`, at most `tickets`), what lies on each station (`st`) and in

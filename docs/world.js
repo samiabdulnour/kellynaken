@@ -23,9 +23,10 @@
 //           `skin: 'ski'`: the same run on skis down a snowy slope (Klínovec): `art` per kind (rock, snowman, spruce, high), `say` its own words
 //           `mode: 'slalom'`: seen from above, steered with ◀ ▶ through gates, Skok over what lies across, ▼ under birds
 //           (game.js Slalom, room.js course.slalom); `slalom` holds its course numbers, `art` and `say`
-//   drums   the concert: the band plays a song (`song`), its notes fall down three lanes: tap each as it reaches the line
-//           and it sounds. Alan plays the drums; with two, Kendrick plays the guitar on the left two lanes and Kellyn
-//           the bass on the right one; alone, your own instrument on all three, and the other's part plays itself
+//   drums   the concert: the band plays a song (`song`). Each phone shows only its own instrument, its notes falling down
+//           its own lanes (`lanes`: Kendrick's guitar 5, Kellyn's bass 2 or 3): tap each as it reaches the line and it
+//           sounds. Alan plays the drums; with two, Kendrick plays the guitar and Kellyn the easy bass; alone, your own
+//           instrument, and the other's part plays itself. `crowd`: friends cheering at the sides; `winter`: fans in hats
 //   echo    a rhythm is played on four drums and has to be played back, one stroke longer each round; each of them has two of the drums
 //   find    koalas peek out of the trees: tap them while they show; drag to look around a wide picture
 //   salon   customers want washing, cutting, dyeing, drying and paying: lead them from place to place and work there
@@ -65,7 +66,8 @@
 // the boomerang to Australia. The drumstick is for hitting: in a dash the hero whacks whatever comes at them for a few
 // seconds; at the concert it flies to Alan, who plays a fill with it, and for a while every hit counts twice.
 // The boomerang is for throwing: in a dash it gives three throws that fly ahead, knock out the next thing in the way
-// (for both of them) and come back.
+// (for both of them) and come back. At a concert either one is caught on the line and flies to Alan: `acc` is its name
+// as it is caught ("Chyť paličku!"), `drums` what is said then.
 // Texts are drafts. The story of who or what is behind it all is still open.
 const TRY = typeof window !== 'undefined' && !!window.INSPECT;   // the zkušební verze (/v3/) tries new things first
 window.WORLD = {
@@ -78,8 +80,8 @@ window.WORLD = {
     kel: { name: 'Kellyn', shirt: '#BFE8D0', legs: '#F6C1D0', badge: '#F08BA0', hair: '#9A6535', tie: '#F3A6C0' },
   },
   items: {
-    drumstick: { name: 'Palička', art: ['strahov', 'sticks'], use: 'hit', dash: 'Palička! Chvíli praštíš do všeho, co ti stojí v cestě.', shot: 'Palička! Každá rána je dvojitá.', drums: 'Alan má paličku! Každá trefa dvakrát.' },
-    boomerang: { name: 'Bumerang', art: ['aussie', 'boomerang'], use: 'throw', dash: 'Bumerang! Klepni na Hoď.', shot: 'Bumerang! Každá rána se vrací.' },
+    drumstick: { name: 'Palička', acc: 'paličku', art: ['strahov', 'sticks'], use: 'hit', dash: 'Palička! Chvíli praštíš do všeho, co ti stojí v cestě.', shot: 'Palička! Každá rána je dvojitá.', drums: 'Alan má paličku! Každá trefa dvakrát.' },
+    boomerang: { name: 'Bumerang', acc: 'bumerang', art: ['aussie', 'boomerang'], use: 'throw', dash: 'Bumerang! Klepni na Hoď.', shot: 'Bumerang! Každá rána se vrací.', drums: 'Alan má bumerang! Každá trefa dvakrát.' },
   },
   // The things to find, as in the Polda games: one in every level but the last, kept in the bag. Each opens the level
   // after the one it is found in: that level waits at its lock (`lock` says what is shut) until the thing is taken out
@@ -103,6 +105,7 @@ window.WORLD = {
     plany: { name: 'Plány domu', lock: 'Jak má ten dům vypadat? Chybí plány.' },
     seznam: { name: 'Seznam nábytku', lock: 'Co všechno do bytu potřebujete? Chybí seznam.' },
     klicbyt: { name: 'Klíč od bytu', lock: 'Byt je zamčený.' },
+    visacky: { name: 'Visačky na pódium', lock: 'Na pódium pustí jen s visačkou.' },
     // Ostrov, a story of its own: these open only each other's levels.
     receptar: { name: 'Dalalin sešit s recepty', lock: 'Co se tu vařilo? Bez sešitu s recepty to nevíte.' },
     zastera: { name: 'Zástěra', lock: 'Do kuchyně se bez zástěry nechodí!' },
@@ -111,6 +114,7 @@ window.WORLD = {
     kucharka: { name: 'Kuchařka prababi Marušky', lock: 'Jak se dělají chlebíčky? Chybí kuchařka.' },
     fotka: { name: 'Fotka z tábora', lock: 'Kde byl ten tábor? Bez staré fotky ho nenajdete.' },
     stetec: { name: 'Pradědův štětec', lock: 'Bez štětce se malovat nedá.' },
+    zpevnik: { name: 'Zpěvník prababi Marušky', lock: 'Alan čeká na náměstí. Bez zpěvníku nevíte, co hrát.' },
   },
   // People the story only remembers (they speak, or are spoken of, but are not rescued): their names for the lines.
   people: { vaclav: 'Praděda Václav', dalal: 'Prababi Dalal', maruska: 'Prababi Maruška' },
@@ -454,7 +458,7 @@ window.WORLD = {
           talk: [['', 'Pod tribunou je zkušebna. A v ní někdo bubnuje!'], ['alan', 'Večer hraju na stadionu a kapela nikde. Zahrajete to se mnou?'], ['alan', 'Nejdřív zkouška. Já zahraju, vy to po mně zopakujete. A pokaždé přidám jeden úder.']] },
         // The band plays a song of its own: Alan the drums, Kendrick the guitar, Kellyn the bass.
         { id: 'strahov-concert', name: 'Koncert', at: [42, 125], label: 'right', bg: 'strahov-concert', play: 'drums', code: 'PODIUM', thing: { id: 'letenky', at: [16, 132] }, pickup: 'drumstick', cast: ['alan'],
-          drums: { pass: 0.6, passKel: 0.55, song: {                // the share of the notes that wins; Kellyn alone a little less
+          drums: { pass: 0.6, passKel: 0.55, lanes: { ken: 5, kel: 2 }, song: {   // the share of the notes that wins (Kellyn alone a little less); Kellyn's easy bass has two notes a phrase: two lanes
             // "Hrajeme spolu!" in C major. The hook is Kendrick's rising "la la do, ti ti re, do do mi" over F G C G:
             // heard slowly in the intro, plainly in the first chorus, with quick answers in the second and once more
             // at the end. Kellyn's easy bass (played when they are two) is only the root of each chord: once a bar,
@@ -648,8 +652,8 @@ window.WORLD = {
         // it is drawn (of its picture in the furniture or kerb sheet), which way round it must stand (1 as drawn, -1
         // turned round, 0 either way; shown by its silhouette) and which piece must be down first. The rug ('rugroll',
         // rolled up in the heap) lies flat; the sofa and the coffee table stand on it. Two get a fifth more time.
-        { id: 'sydney-flat', name: 'Byt', at: [80, 240], label: 'below', bg: 'sydney-flat', play: 'flat', code: 'BYT', cast: ['sami', 'zofia'], ground: 274,
-          flat: { seconds: 120, heavy: ['bed', 'sofa', 'shelf'],   // with two, these are carried together, one end each
+        { id: 'sydney-flat', name: 'Byt', at: [80, 240], label: 'below', bg: 'sydney-flat', play: 'flat', code: 'BYT', cast: ['sami', 'zofia'], ground: 274, thing: { id: 'visacky', win: true, from: [170, 240], after: 1800 },
+          flat: { seconds: 120, heavy: ['bed', 'sofa', 'shelf'], say: { won: ['Nastěhováno!', 'Žofia dává visačky na koncert.'] },   // with two, these are carried together, one end each
             places: [['bed', 50, 114, 0.62, 1], ['shelf', 104, 100, 0.55, 0], ['chair', 153, 124, 0.42, 0],
               ['rugroll', 98, 251, 0.62, 0], ['sofa', 98, 239, 0.45, 0, 'rugroll'], ['table', 98, 252, 0.4, 0, 'rugroll'],
               ['lamp', 62, 236, 0.42, 0], ['armchair', 141, 247, 0.42, 0], ['plant', 25, 254, 0.36, -1]] },
@@ -657,6 +661,76 @@ window.WORLD = {
             ['', ['Postel, gauč a knihovna jsou těžké. Chyťte je oba, každý z jedné strany, a neste spolu.', 'Postel, gauč a knihovna jsou těžké, ale ty je zvládneš.']]] },
       ],
       done: [['sami', 'Díky! Dům stojí a byt je zařízený. Sám bych to nikdy nezvládl.'], ['zofia', 'Juchůů! Zachránili jste nás, postavili mrakodrap a ještě nás nastěhovali!']],
+    },
+    // Sydney again, one evening: Alan plays by the harbour, and again his band has not come. A place of its own after
+    // Austrálie, so whoever has finished Austrálie gets it as the next level, and nothing of theirs moves. Opened by the
+    // visačky that come with winning Byt.
+    {
+      id: 'pristav', name: 'Koncert u moře', region: 'australia',
+      saves: [],
+      look: { sky: '#3A2A5E', far: '#D9622B', far2: '#C98A4B', ground: '#5A4030', line: '#3A2A20' },
+      scenes: [
+        { id: 'sydney-concert', name: 'Koncert', at: [114, 222], label: 'right', bg: 'sydney-concert', play: 'drums', code: 'KLOKAN', pickup: 'boomerang', cast: ['alan', 'sami', 'zofia'],
+          drums: { pass: 0.6, passKel: 0.55, lanes: { ken: 5, kel: 3 }, crowd: ['sami', 'zofia'], song: {
+            // "Klokaní skok" in A: a surf verse in A minor (Am G F E, the toms galloping), a bright A major chorus
+            // whose hook jumps up a fifth on "Hop, hop!", a two-bar wave over F and G that climbs across all the
+            // lanes, and the last chorus with leaps. Kellyn's easy bass is only the root of each chord (once a bar,
+            // twice, then every beat); her full bass is straight root eighths with fifths, pub-rock style.
+            title: 'Klokaní skok', bpm: 112, beats: 104,
+            sections: [[0, 'Intro'], [16, 'Sloka'], [32, 'Refrén', 'Hop, hop!'], [48, 'Sloka 2', 'Teď víc not!'], [64, 'Refrén 2', 'Refrén!'],
+              [80, 'Vlna', 'Vlna!'], [88, 'Finále', 'Klokaní skok!']],
+            big: 88,
+            guitar: 'A4:2 C5 E5 | D5:2 B4 G4 | F4:2 C5 A4 | E4:2 G#4 B4 |' +
+              'E5 E5 C5 A4 | D5 D5 G4 B4 | C5 C5 A4 F4 | B4 B4 G#4 E4 |' +
+              'A4 E5 C#5:.5 C#5:.5 E5 | F#5:2 G#4 B4 | A4 E5 C#5:.5 E5:.5 A5 | F#5:2 E5 B4 |' +
+              'E5:.5 E5:.5 C5 A4:.5 C5:.5 E5 | D5:.5 D5:.5 B4 G4:.5 B4:.5 D5 | C5:.5 C5:.5 A4 F4:.5 A4:.5 C5 | B4:.5 B4:.5 G#4 E4:.5 G#4:.5 B4 |' +
+              'A4 E5 C#5:.5 C#5:.5 E5 | F#5:2 E5:.5 B4:.5 G#4:.5 E4:.5 | A4 E5 C#5:.5 E5:.5 A5 | F#5 D5 E5:.5 B4:.5 G#4:.5 E4:.5 |' +
+              'F4:.5 A4:.5 C5:.5 F5:.5 A5 F5 | G4:.5 B4:.5 D5:.5 G5:2.5 | A4 E5 C#5:.5 C#5:.5 E5:.5 A5:.5 | F#5:2 E5:.5 B4:.5 G#4:.5 E4:.5 |' +
+              'A4 E5 C#5:.5 E5:.5 A5 | F#5 D5 E4:.5 G#4:.5 B4:.5 E5:.5 | A5:4 |',
+            bass: 'A2:2 E2:2 | G2:2 D2:2 |' +
+              'F2:2 C3:2 | E2:2 B1:2 |' +
+              'A2 A2:.5 A2:.5 E2 A2 | G2 G2:.5 G2:.5 D2 G2 |' +
+              'F2 F2:.5 F2:.5 C3 F2 | E2 E2:.5 E2:.5 B1 E2 |' +
+              'A2:.5 A2:.5 A2:.5 A2:.5 A2:.5 A2:.5 E3:.5 E3:.5 | D3:.5 D3:.5 D3:.5 D3:.5 E3:.5 E3:.5 B2:.5 B2:.5 |' +
+              'A2:.5 A2:.5 A2:.5 A2:.5 A2:.5 A2:.5 E3:.5 E3:.5 | D3:.5 D3:.5 D3:.5 D3:.5 E3:.5 E3:.5 B2:.5 B2:.5 |' +
+              'A2:.5 A2:.5 A2:.5 A2:.5 E2:.5 E2:.5 A2 | G2:.5 G2:.5 G2:.5 G2:.5 D2:.5 D2:.5 G2 |' +
+              'F2:.5 F2:.5 F2:.5 F2:.5 C3:.5 C3:.5 F2 | E2:.5 E2:.5 E2:.5 E2:.5 B1:.5 B1:.5 E2 |' +
+              'A2:.5 A2:.5 A2:.5 A2:.5 A2:.5 A2:.5 E3:.5 E3:.5 | D3:.5 D3:.5 D3:.5 D3:.5 E3:.5 E3:.5 B2:.5 B2:.5 |' +
+              'A2:.5 A2:.5 A2:.5 A2:.5 A2:.5 A2:.5 E3:.5 E3:.5 | D3:.5 D3:.5 D3:.5 D3:.5 E3:.5 E3:.5 B2:.5 B2:.5 |' +
+              'F2:.5 F2:.5 C3:.5 C3:.5 F3:.5 F3:.5 C3:.5 C3:.5 | G2:.5 G2:.5 D3:.5 D3:.5 G3:2 |' +
+              'A2:.5 A2:.5 A2:.5 A2:.5 A3:.5 A3:.5 E3:.5 E3:.5 | D3:.5 D3:.5 A2:.5 A2:.5 E3:.5 E3:.5 B2:.5 B2:.5 |' +
+              'A2:.5 A2:.5 A2:.5 A2:.5 A3:.5 A3:.5 E3:.5 E3:.5 | D3:.5 D3:.5 A2:.5 A2:.5 E3:.5 E3:.5 B2:.5 B2:.5 |' +
+              'A1:4 |',
+            easy: 'A2:4 | G2:4 | F2:4 | E2:4 |' +
+              'A2:2 A2:2 | G2:2 G2:2 | F2:2 F2:2 | E2:2 E2:2 |' +
+              'A2:2 A2:2 | D3:2 E3:2 | A2:2 A2:2 | D3:2 E3:2 |' +
+              'A2 A2 A2 A2 | G2 G2 G2 G2 | F2 F2 F2 F2 | E2 E2 E2 E2 |' +
+              'A2 A2 A2 A2 | D3 D3 E3 E3 | A2 A2 A2 A2 | D3 D3 E3 E3 |' +
+              'F2 F2 F2 F2 | G2 G2 G2 G2 | A2 A2 A2 A2 | D3 D3 E3 E3 |' +
+              'A2 A2 A2 A2 | D3 D3 E3 E3 | A2:4 |',
+            drums: '0:kc 1:t 1.5:t 2:k 3:t 3.5:t | 0:k 1:t 1.5:t 2:k 3:t 3.5:t |' +
+              '0:k 1:t 1.5:t 2:k 3:t 3.5:t | 0:k 1:t 1.5:t 2:k 2.5:t 3:s 3.25:s 3.5:s 3.75:s |' +
+              '0:khc .5:h 1:sh 1.5:h 2:kh 2.5:h 3:sh 3.5:h | 0:kh .5:h 1:sh 1.5:h 2:kh 2.5:h 3:sh 3.5:h |' +
+              '0:kh .5:h 1:sh 1.5:h 2:kh 2.5:h 3:sh 3.5:h | 0:kh .5:h 1:sh 1.5:h 2:kh 2.5:h 3:t 3.5:t |' +
+              '0:khc .5:h 1:ksh 1.5:h 2:kh 2.5:kh 3:sh 3.5:h | 0:kh .5:h 1:sh 1.5:h 2:kh 2.5:kh 3:sh 3.5:h |' +
+              '0:khc .5:h 1:ksh 1.5:h 2:kh 2.5:kh 3:sh 3.5:h | 0:kh .5:h 1:sh 1.5:h 2:kh 2.5:kh 3:s 3.5:t 3.75:t |' +
+              '0:khc .5:h 1:sh 1.5:h 2:kh 2.5:kh 3:sh 3.5:h | 0:kh .5:h 1:sh 1.5:h 2:kh 2.5:kh 3:sh 3.5:h |' +
+              '0:kh .5:h 1:sh 1.5:h 2:kh 2.5:kh 3:sh 3.5:h | 0:kh .5:h 1:sh 1.5:h 2:kh 2.5:kh 3:t 3.25:t 3.5:t 3.75:t |' +
+              '0:khc .5:h 1:ksh 1.5:kh 2:kh 2.5:kh 3:sh 3.5:h | 0:kh .5:h 1:sh 1.5:kh 2:kh 2.5:kh 3:sh 3.5:h |' +
+              '0:khc .5:h 1:ksh 1.5:kh 2:kh 2.5:kh 3:sh 3.5:h | 0:kh .5:h 1:sh 1.5:kh 2:kh 2.5:kh 3:s 3.25:s 3.5:t 3.75:t |' +
+              '0:kc .5:t 1:t 1.5:t 2:kt 2.5:t 3:t 3.5:t | 0:kc 1:s 1.5:s 2:ks 2.5:s 3:s 3.25:s 3.5:s 3.75:s |' +
+              '0:khc .5:h 1:ksh 1.5:kh 2:kh 2.5:kh 3:sh 3.5:h | 0:khc .5:h 1:sh 1.5:kh 2:kh 2.5:kh 3:sh 3.5:h |' +
+              '0:khc .5:h 1:ksh 1.5:kh 2:kh 2.5:kh 3:sh 3.5:h | 0:khc .5:t 1:st 1.5:t 2:kt 2.5:t 3:s 3.25:s 3.5:t 3.75:t |' +
+              '0:kc |',
+          } },
+          say: { won: ['Celé Sydney tančí!', 'Hop, hop! I klokani by tleskali.'] },
+          talk: [['', 'Večer v Sydney. U moře stojí pódium a celé město svítí.'],
+            ['alan', ['Ahoj, parťáci! Přiletěl jsem hrát do Sydney a kapela zase nedorazila.', 'Ahoj! Přiletěl jsem hrát do Sydney a kapela zase nedorazila.']],
+            ['zofia', 'Pódium navrhl Sami! My dva budeme tancovat úplně vepředu.'],
+            ['alan', 'Zahrajeme si spolu? Kendricku, ty vezmi kytaru. Kellyn, ty basu!'],
+            ['alan', 'Nová písnička se jmenuje Klokaní skok. Hop, hop! Raz, dva, tři, čtyři!']] },
+      ],
+      done: [['alan', 'Díky, parťáci! Bez vás by to nešlo.'], ['zofia', 'Juchů! Kde zahrajete příště?']],
     },
     // ---- Ostrov (region 'ostrov', opens on Christmas morning) ----
     // Jáchymov: the family's small hotel, the blue house under the spruce hill, where prababi Dalal cooked Lebanese
@@ -803,7 +877,7 @@ window.WORLD = {
     },
     // Praděda Václav, the same Václav as in Australia's film, came back and lived in Ostrov with prababi Maruška, who
     // cooked Czech food, and for the kids' summer camp in Manětín too. He painted. Both are remembered, not met.
-    // The place ends with Christmas evening at Babi Monika's (its `done` lines).
+    // The place ends with the Christmas concert on the square, and then Christmas evening at Babi Monika's (its `done` lines).
     {
       id: 'vaclav', name: 'Praděda a prababi', area: 'Ostrov', region: 'ostrov',
       saves: [],
@@ -845,7 +919,7 @@ window.WORLD = {
         // Kellyn has the big easy parts (the upper sky, the big mountain, the mist, the snow), Kendrick the fiddly ones.
         // Trees are tapped onto the snow (`trees.band`, rows of the canvas) and tapped again to grow: `need` alone and
         // with two, `most` at most, `gap` apart. The painting is kept in the save (S.save.paint) and hangs at the end.
-        { id: 'vaclav-malovani', name: 'Malování', at: [128, 180], label: 'right', bg: 'maruska-flat', play: 'paint', code: 'OBRAZ', cast: ['monika'],
+        { id: 'vaclav-malovani', name: 'Malování', at: [128, 180], label: 'right', bg: 'maruska-flat', play: 'paint', code: 'OBRAZ', thing: { id: 'zpevnik', win: true }, cast: ['monika'],
           paint: { canvas: [8, 26, 176, 176], cell: 4, enough: 0.6, auto: 0.92, gold: 0.85, horizon: 108, split: 54,
             // back to front: the far mountain, the big one on the left, the little near one; right of a ridge is in the light
             mountains: [{ poly: [[60, 108], [96, 62], [108, 56], [124, 46], [146, 64], [176, 74], [176, 108]], ridge: [[124, 46], [128, 64], [124, 84], [131, 108]] },
@@ -869,15 +943,108 @@ window.WORLD = {
               { k: 'cabin', name: 'Chaloupka', colors: ['#8A5A34', '#FFD27A'], r: [4, 4, 5],
                 tip: ['Chaloupka! Namaluj ji. Kellyn klepne na okno a na komín.', 'Klepni na okýnko, ať svítí. Pak na komín.', 'Chaloupka! Namaluj ji, pak klepni na okno a na komín.'] },
             ] },
+          say: { won: ['Obraz je hotový!', 'Babi Monika ho pověsí na zeď. A dává zpěvník na koncert!'] },   // the zpěvník flies into the bag just before (thing.win)
           talk: [['', 'Praděda Václav rád maloval.', 'vaclav'],
             ['', 'Malovat se dá i mokrou barvou do mokré. Barvy se pak na plátně samy míchají.', 'vaclav'],
             ['monika', ['Namalujete spolu zimní krajinu? Předkreslila jsem vám ji tužkou.', 'Namaluješ zimní krajinu? Předkreslila jsem ti ji tužkou.']],
             ['hero', ['Jasně! Každý jedním štětcem.', 'Jasně, to zvládnu!']],
             ['monika', 'Pěkně pomalu, vrstvu po vrstvě. Nikam nespěcháme.'],
             ['', ['Táhněte prstem po plátně. Kde se vaše barvy potkají, samy se smíchají.', 'Táhni prstem po plátně. Barvy se samy smíchají.']]] },
+        // Christmas evening on the square in Ostrov: the band plays a carol (play 'drums', as at Strahov), and then the
+        // place ends with the finale at Babi Monika's. Opened by prababi Maruška's zpěvník, won at Malování.
+        { id: 'vaclav-koncert', name: 'Vánoční koncert', at: [102, 152], label: 'right', bg: 'ostrov-concert', play: 'drums', code: 'KOLEDA', pickup: 'drumstick', cast: ['alan', 'monika'],
+          drums: { pass: 0.55, passKel: 0.5, lanes: { ken: 5, kel: 3 }, crowd: ['monika', 'fadi', 'kladis'], winter: true, song: {   // a little easier than Strahov: the carol is denser
+            // "Půjdem spolu do Betléma", a Czech carol (traditional, public domain), in G major. The guitar plays the tune
+            // as it is sung, in the game's 4-beat bars (two sung 2/4 bars to a |). A note written X^Y (a run) is one tap:
+            // one pick, the other pitches hammered on or pulled off, sharing its length (room.js sheet()). The carol's
+            // quick sixteenths ("duj-daj", "Je-žíš-ku", "bu-du") sound true without a tap every 0.16 s.
+            title: 'Půjdem spolu do Betléma', bpm: 92, beats: 96,
+            // [beat, what the section is, what is cheered as it comes]
+            sections: [[0, 'Předehra'], [8, 'Sloka', 'Zpívejte s námi!'], [16, 'Refrén', 'Refrén!'], [32, 'Sloka 2', 'Rolničky!'], [40, 'Refrén 2', 'Refrén!'], [56, 'Sloka 3', 'A teď basa!'], [64, 'Refrén 3'], [80, 'Ještě jednou!', 'Ještě jednou!'], [92, 'Finále', 'Finále!']],
+            big: 80,                                      // the last refrain: a note on a bar's first beat sends the kids up in the air
+            // předehra; three stanzas (verse, refrain); the refrain once more; "ko-lé-bat" broadened, the last held
+            guitar:
+              'G4 D4 B4 G4 | C#5^D5^E5^D5 C#5^D5^E5^D5 C#5^D5^E5^C#5 D5 |' +
+              'G4:.5 G4:.5 D4:.5 D4:.5 B4:.5 B4:.5 G4:.5 G4:.5 | C#5^D5^E5^D5 C#5^D5^E5^D5 C#5^D5^E5^C#5 D5 |' +
+              'C5:.5 C5^E5:.5 A4 B4:.5 B4^D5:.5 G4 | A4:.5 A4:.5 G4^F#4^E4^D4 G4:.5 B4:.5 G4:.5 B4:.5 |' +
+              'C5:.5 C5^E5:.5 A4 B4:.5 B4^D5:.5 G4 | A4:.5 A4:.5 G4^F#4^E4^D4 G4:.5 B4:.5 G4 |' +
+              'G4:.5 G4:.5 D4:.5 D4:.5 B4:.5 B4:.5 G4:.5 G4:.5 | C#5^D5^E5^D5 C#5^D5^E5^D5 C#5^D5^E5^C#5 D5 |' +
+              'C5:.5 C5^E5:.5 A4 B4:.5 B4^D5:.5 G4 | A4:.5 A4:.5 G4^F#4^E4^D4 G4:.5 B4:.5 G4:.5 B4:.5 |' +
+              'C5:.5 C5^E5:.5 A4 B4:.5 B4^D5:.5 G4 | A4:.5 A4:.5 G4^F#4^E4^D4 G4:.5 B4:.5 G4 |' +
+              'G4:.5 G4:.5 D4:.5 D4:.5 B4:.5 B4:.5 G4:.5 G4:.5 | C#5^D5^E5^D5 C#5^D5^E5^D5 C#5^D5^E5^C#5 D5 |' +
+              'C5:.5 C5^E5:.5 A4 B4:.5 B4^D5:.5 G4 | A4:.5 A4:.5 G4^F#4^E4^D4 G4:.5 B4:.5 G4:.5 B4:.5 |' +
+              'C5:.5 C5^E5:.5 A4 B4:.5 B4^D5:.5 G4 | A4:.5 A4:.5 G4^F#4^E4^D4 G4:.5 B4:.5 G4 |' +
+              'C5:.5 C5^E5:.5 A4 B4:.5 B4^D5:.5 G4 | A4:.5 A4:.5 G4^F#4^E4^D4 G4:.5 B4:.5 G4:.5 B4:.5 |' +
+              'C5:.5 C5^E5:.5 A4 B4:.5 B4^D5:.5 G4 | A4:.5 A4:.5 G4^F#4^E4^D4 G4 B4 |' +
+              'G4:4 |',
+            // Kellyn alone: roots and fifths, G held under "dujdaj" like the bagpipes' drone; twins in stanza 2, all twins in stanza 3
+            bass:
+              'G2:2 D2:2 | G2:2 A2 D2 |' +
+              'G2 D2 G2 D2 | G2:2 A2 D2 |' +
+              'A2 D2 G2 E2 | A2 D2 G2 E2 |' +
+              'A2 D2 G2 E2 | A2 D2 G2 D2 |' +
+              'G2 D2:.5 D2:.5 G2 D2 | G2 G2:.5 G2:.5 A2 D2 |' +
+              'A2 D2:.5 D2:.5 G2 E2 | A2 D2:.5 D2:.5 G2 E2 |' +
+              'A2 D2:.5 D2:.5 G2 E2 | A2 D2 G2 D2 |' +
+              'G2:.5 G2:.5 D2:.5 D2:.5 G2:.5 G2:.5 D2:.5 D2:.5 | G2:.5 G2:.5 G2:.5 G2:.5 A2:.5 A2:.5 D2 |' +
+              'A2:.5 A2:.5 D2:.5 D2:.5 G2:.5 G2:.5 E2:.5 E2:.5 | A2:.5 A2:.5 D2:.5 D2:.5 G2:.5 G2:.5 E2:.5 E2:.5 |' +
+              'A2:.5 A2:.5 D2:.5 D2:.5 G2:.5 G2:.5 E2:.5 E2:.5 | A2:.5 A2:.5 D2:.5 D2:.5 G2 D2 |' +
+              'A2 D3 G2 E2:.5 E2:.5 | A2 D3 G2 E2:.5 E2:.5 |' +
+              'A2 D3 G2 E2:.5 E2:.5 | A2 D3 G2:2 |' +
+              'G1:4 |',
+            // Kellyn with two: only the root. Stanza 1 once a sung bar, then the refrains every beat, stanza 3 all every beat
+            easy:
+              'G2:4 | G2:2 A2 D3 |' +
+              'G2:2 G2:2 | G2:2 A2 D3 |' +
+              'A2:2 G2:2 | A2:2 G2:2 |' +
+              'A2:2 G2:2 | A2:2 G2:2 |' +
+              'G2:2 D3:2 | G2:2 A2 D3 |' +
+              'A2 D3 G2 E2 | A2 D3 G2 E2 |' +
+              'A2 D3 G2 E2 | A2 D3 G2:2 |' +
+              'G2 D3 G2 D3 | G2 G2 A2 D3 |' +
+              'A2 D3 G2 E2 | A2 D3 G2 E2 |' +
+              'A2 D3 G2 E2 | A2 D3 G2 D3 |' +
+              'A2 D3 G2 E2 | A2 D3 G2 E2 |' +
+              'A2 D3 G2 E2 | A2 D3 G2:2 |' +
+              'G2:4 |',
+            // Alan: hi-hat eighths for sleigh bells, a polka "um-pa"; the bells shaken in stanza 2, the kick doubled in stanza 3, crashes at the end
+            drums:
+              '0:khc .5:h 1:h 1.5:h 2:kh 2.5:h 3:h 3.5:h |' +
+              '0:kh .5:h 1:h 1.5:h 2:kh 2.5:h 3:t 3.5:t |' +
+              '0:khc .5:h 1:sh 1.5:h 2:kh 2.5:h 3:sh 3.5:h |' +
+              '0:kh .5:h 1:sh 1.5:h 2:kh 2.5:h 3:s 3.5:t |' +
+              '0:khc .5:h 1:sh 1.5:h 2:kh 2.5:h 3:sh 3.5:h |' +
+              '0:kh .5:h 1:sh 1.5:h 2:kh 2.5:h 3:sh 3.5:h |' +
+              '0:kh .5:h 1:sh 1.5:h 2:kh 2.5:h 3:sh 3.5:h |' +
+              '0:kh .5:h 1:sh 1.5:h 2:kh 2.5:h 3:s 3.25:s 3.5:t 3.75:t |' +
+              '0:khc .5:h .75:h 1:sh 1.5:h 1.75:h 2:kh 2.5:h 2.75:h 3:sh 3.5:h 3.75:h |' +
+              '0:kh .5:h .75:h 1:sh 1.5:h 1.75:h 2:kh 2.5:h 3:s 3.5:t |' +
+              '0:khc .5:h .75:h 1:sh 1.5:h 1.75:h 2:kh 2.5:h 2.75:h 3:sh 3.5:h 3.75:h |' +
+              '0:kh .5:h .75:h 1:sh 1.5:h 1.75:h 2:kh 2.5:h 2.75:h 3:sh 3.5:h 3.75:h |' +
+              '0:kh .5:h .75:h 1:sh 1.5:h 1.75:h 2:kh 2.5:h 2.75:h 3:sh 3.5:h 3.75:h |' +
+              '0:kh .5:h 1:sh 1.5:h 2:kh 2.5:h 3:s 3.25:s 3.5:t 3.75:t |' +
+              '0:khc .5:kh 1:sh 1.5:h 2:kh 2.5:kh 3:sh 3.5:h |' +
+              '0:kh .5:kh 1:sh 1.5:h 2:kh 2.5:kh 3:s 3.5:t |' +
+              '0:khc .5:kh 1:sh 1.5:h 2:kh 2.5:kh 3:sh 3.5:h |' +
+              '0:kh .5:kh 1:sh 1.5:h 2:kh 2.5:kh 3:sh 3.5:h |' +
+              '0:kh .5:kh 1:sh 1.5:h 2:kh 2.5:kh 3:sh 3.5:h |' +
+              '0:kh .5:kh 1:sh 1.5:h 2:kh 2.5:kh 3:t 3.25:t 3.5:t 3.75:t |' +
+              '0:khc .5:h .75:h 1:sh 1.5:kh 2:kh 2.5:kh 2.75:h 3:sh 3.5:h 3.75:h |' +
+              '0:khc .5:h .75:h 1:sh 1.5:kh 2:kh 2.5:kh 2.75:h 3:sh 3.5:h 3.75:h |' +
+              '0:khc .5:h .75:h 1:sh 1.5:kh 2:kh 2.5:kh 2.75:h 3:sh 3.5:h 3.75:h |' +
+              '0:khc .5:h 1:sh 1.5:h 2:kc 3:ks 3.25:s 3.5:t 3.75:t |' +
+              '0:kc |',
+          } },
+          say: { won: ['Celé náměstí zpívá s vámi!', 'Takové Vánoce Ostrov dlouho neviděl.'] },
+          talk: [['', 'Večer na náměstí v Ostrově. Svítí velký vánoční strom a padá sníh.'],
+            ['alan', ['Veselé Vánoce, parťáci! Mám tu koncert, a zase bez kapely!', 'Veselé Vánoce! Mám tu koncert, a zase bez kapely!']],
+            ['hero', ['My jsme tvoje kapela!', 'Já budu tvoje kapela!']],
+            ['monika', 'Tuhle koledu zpívala prababi Maruška každé Vánoce. Je v jejím zpěvníku.'],
+            ['alan', 'Bubny nechte mně. Kendricku, ty vezmi kytaru. Kellyn, ty basu!'],
+            ['alan', ['Naše koleda se jmenuje Půjdem spolu do Betléma. Hrajte noty, až dojedou na čáru. Raz, dva, tři, čtyři!', 'Naše koleda se jmenuje Půjdem spolu do Betléma. Hraj noty, až dojedou na čáru. Raz, dva, tři, čtyři!']]] },
       ],
       // The end of Ostrov: Christmas evening at Babi Monika's flat (`finale`: its picture), with the painting on her wall.
-      done: [['', 'Vánoční večer u Babi Moniky. Svítí stromeček a voní cukroví.'],
+      done: [['', 'Po koncertě jdou všichni k Babi Monice. Svítí stromeček a voní cukroví.'],
         ['monika', ['Váš obraz už visí na zdi. Krásnější dárek jsem ještě nedostala!', 'Tvůj obraz už visí na zdi. Krásnější dárek jsem ještě nedostala!']],
         ['hero', 'Veselé Vánoce, Babi!'], ['monika', ['Veselé Vánoce, děti!', 'Veselé Vánoce!']]],
       finale: 'monika-flat',
