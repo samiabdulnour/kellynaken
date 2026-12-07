@@ -26,7 +26,7 @@ together: it has a room of its own on the server and its own save on the phones,
 | Domov (Praha 5, home) | nobody: someone is missing | shooting off the locks the kids were locked in with, a dash down the street after the trail |
 | Kadeřnictví (Praha 5) | Mamka (Leila) | pexeso with hairdressing things in front of the locked salon (one turns the first card, the other the second; under the last pair is the key), running the salon together (wash, cut, dye, dry, take the money) |
 | Strahov (Praha 6) | Alan | a dash up the hill, the locks on the stadium gate, repeating Alan's rhythms in the rehearsal room, the concert; the drumstick is this saga's item |
-| Australia, where both great-grandfathers lived (Václav, who came on a refugee ship after the war, worked two years in the interior, became an Australian citizen and then lived in Brisbane, and Georges) | Sami and Žofia, who came to see where Václav lived | a short film of Václav's story, the torn message on Bondi, surfing with the boomerang (a slalom between buoys), koalas hidden in the bush, the lifebuoys at the shark reef, building Sami's house in Sydney with the crane |
+| Australia, where both great-grandfathers lived (Václav, who came on a refugee ship after the war, worked two years in the interior, became an Australian citizen and then lived in Brisbane, and Georges) | Sami and Žofia, who came to see where Václav lived | a short film of Václav's story, the torn message on Bondi, surfing with the boomerang (a slalom between buoys), koalas hidden in the bush, the lifebuoys at the shark reef, building Sami's house in Sydney with the crane, then a concert with Alan by the harbour (Koncert u moře, opened by the stage passes from the flat) |
 | Ostrov, Karlovy Vary, Jáchymov | later | opens on Christmas Day at 8:00 Prague time; until then its pin on the map of Czechia is a Christmas tree with presents and falling snow, counting down on the room's clock |
 | Zimní stadion (Praha 7, Sparta) | later | on the map of Prague, locked |
 | Cyprus, Lebanon, Thailand | later | on the planet, locked |
@@ -35,6 +35,12 @@ Kendrick shoots a puck with his hockey stick; Kellyn throws her white bunny and 
 Some scenes hold an item to pick up, like a power-up. The drumstick is for hitting: in a dash the hero whacks whatever
 comes at them for a few seconds, and in the drums every hit counts twice. The boomerang is for throwing: in a dash it gives
 three throws that fly ahead, knock out the first thing in the way and come back.
+
+The concerts come back: Strahov, Koncert u moře in Sydney and the Christmas concert on the square in Ostrov (the last
+Ostrov level, opened by prababi Maruška's songbook from Malování, with the carol "Půjdem spolu do Betléma") are the same
+game (`play: 'drums'`). Alan drums, and each phone shows only its own instrument: Kendrick's guitar on 5 lanes, Kellyn's
+bass on 2 at Strahov and 3 at the later concerts (`drums.lanes` on the scene). The partner is seen playing on the stage.
+A new concert is a scene with its own song in `game/world.js`; its picture prompt goes into `art/CHATGPT-KONCERTY.md`.
 
 The walking levels (Ulice, Do kopce, Pláž Bondi, Nábytek) are about jumping and doing things together. The kids jump
 onto benches, awnings, scaffolding, roofs and rocks. ▼, between the arrows, crouches: a bird flying low at head height

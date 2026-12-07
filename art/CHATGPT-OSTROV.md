@@ -394,6 +394,8 @@ The two kitchens and the painting level open with a short remembered film. Dalal
 | P38 | Kitchen helpers (jars, slicer, tray, pan from above) | Landscape | both close-up kitchens |
 | P39 | Food in the making (bread pieces, puffed placka, peeled egg) | Landscape | both close-up kitchens |
 
+The Christmas concert on the square (S30) and prababi Maruška's songbook (P40) are in art/CHATGPT-KONCERTY.md, with the other concerts.
+
 ## Sending me pictures
 
 - Send files in a normal message or as a zip, named by code. Pictures sent while I am in the middle of working do not reach me as files.
