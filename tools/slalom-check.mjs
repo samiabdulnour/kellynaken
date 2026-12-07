@@ -90,7 +90,7 @@ for (const id of ['babi-klinovec', 'australia-sea']) {
     for (const g of G) for (const x of doorsOf(g)) if (x < E0 + g.w / 2 + 10 - 1e-9 || x > E1 - g.w / 2 - 10 + 1e-9) outOf = `${g.at}: x ${x} w ${g.w}`;
     check(S, 'every gap between gates at least 1.2 s', !small, `${tag}: ${small}`);
     check(S, 'every gate (each door of a pair) inside the piste', !outOf, `${tag}: ${outOf}`);
-    check(S, 'every gate within a six-year-old\'s reach of the one before (each door)', !far, `${tag}: ${far}`);
+    check(S, 'every gate within a young child\'s reach of the one before (each door)', !far, `${tag}: ${far}`);
     const pk = G.map((g, k) => (g.k === 'pair' ? k : -1)).filter((k) => k >= 0);
     check(S, 'pair gates: in the main part, never side by side, doors at 66 and 126', pk.every((k) => !G[k].learn && !G[k].fin && G[k].x === 96 && J(G[k].xs) === J([66, 126])) && pk.every((k, j) => j === 0 || k - pk[j - 1] > 1), `${tag}: ${pk}`);
     // what lies between the gates

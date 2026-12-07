@@ -418,7 +418,7 @@
   // A lock whose thing was not picked up in the level before it sends the two of them here ('look'), not back into that
   // level: only its place, with no story, no game, no clock and nothing to lose. The thing glints, bobs and has a ring
   // round it, the picture darker round it, and after a few seconds (or at once after a tap beside it) a hand
-  // points at it. One tap on it, anywhere near it (a six-year-old's finger is big), and it flies into the bag on both
+  // points at it. One tap on it, anywhere near it (a child's finger is big), and it flies into the bag on both
   // phones; a moment later the room takes both back to the lock, to use it there. Back goes to the lock too.
   const Look = (place, index) => {
     const sc = place.scenes[index], th = sc.thing || {}, id = th.id, GY = sc.ground || GROUND, PX = 18;   // a little bigger than it was hidden (12) or lay on the way (14)
@@ -3896,7 +3896,7 @@
   // breaking wave), ▼ (held) ducks under a row of birds; single things are steered round, and a low one may be jumped.
   // The speed down the slope is the room's clock (D), so both phones agree where everything is; the speed across is
   // each one's own. Each phone judges only its own rider, as a row crosses the riders' line (Y0), and tells the room,
-  // again every 1.5 s until the room lists it (the room counts each once). Kellyn (six) gets a gentler hand: slower to
+  // again every 1.5 s until the room lists it (the room counts each once). Kellyn (the younger) gets a gentler hand: slower to
   // swing, a gate 8 px wider, a smaller hit box, a pull into the gate, the old tracks to follow, the key to press in
   // green (a hand over it the first time) and signs on the picture. With two, the partner rides on the same clock a
   // little way up the screen (BEHIND), drawn from where their phone says they were that moment ago.
@@ -9510,7 +9510,7 @@
     grownUp(LOOKS.officer, x, y, pose, t, flip, 1, id);
   }
 
-  // The tower: Sami's house in Sydney goes up storey by storey. Kendrick drives the crane along its arm (◀ ▶, or a
+  // The tower: the building Sami designed in Sydney goes up storey by storey. Kendrick drives the crane along its arm (◀ ▶, or a
   // finger on the picture), and Kellyn works the hook (the big button, or a tap anywhere): down to the pile for a storey,
   // and over the house she lets it go. On one device, one player does both. The storey swings on its rope: driving
   // makes it swing harder, a crane that stands still lets it calm down, so the driver can steady it for the one who

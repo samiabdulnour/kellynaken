@@ -85,7 +85,7 @@
     // The gates: four to learn on, the main part (ever closer, ever further out), a quick finale. Between two gates
     // (from the fourth on) one thing at most: first the pick-up, the heart and the gold gates; then each new kind once,
     // on its own (a tree outside a gate, a row of birds, a row to jump, a low thing on the line); then a mix. A
-    // six-year-old (80 px/s sideways after 0.4 s to react) can reach every gate from the one before. The room keeps
+    // young child (80 px/s sideways after 0.4 s to react) can reach every gate from the one before. The room keeps
     // the rows (never in the state it sends round); both phones make exactly the same from the seed.
     slalom(seed, sc) {
       const R = sc.run, C = R.slalom, r = rng(seed), T = R.seconds, MID = 96, [E0, E1] = C.edge;
@@ -310,7 +310,7 @@
     // or as the scene's drums.lanes says; Kendrick 1-5, Kellyn 1-3). With two, Kendrick plays the guitar and Kellyn the
     // easy bass; alone (`lead`: who it is), you play your own instrument and the other one's part comes back as `auto`,
     // for the game to play. Kellyn alone plays the full bass, but a quick note played twice in a row (two eighths of the
-    // same pitch) is one longer note for her to play: she is six. The lane follows the tune: within each phrase of two
+    // same pitch) is one longer note for her to play: she is the younger. The lane follows the tune: within each phrase of two
     // bars the higher notes go further right and the same note always to the same lane; a phrase of fewer notes than
     // lanes still reaches both ends, and leaves a lane out where the tune leaps furthest; one note all phrase long goes
     // down the middle. Never more than two lanes over in under 0.3 s. The last note is big: it lies across all of a
@@ -355,7 +355,7 @@
       const sections = song.sections.map(([b, name, cheer]) => ({ at: at(b), beat: b, name, cheer: cheer || '' }));
       // the pick-up falls between two notes, about a third of the way in: to Kellyn with two, else to the one playing; on
       // a lane with none of their notes near it, within reach of the notes around it, as near the middle as can be.
-      // Kellyn's (she is six) is never squeezed in between her notes: it falls on the beat or half beat nearest that
+      // Kellyn's (she is the younger) is never squeezed in between her notes: it falls on the beat or half beat nearest that
       // with none of her notes within half a second, on the lane of her next note or the one beside it nearer the middle
       let pick = null;
       if (sc.pickup) {
@@ -550,7 +550,7 @@
   // station twice as quick) and stations that cook by themselves (and burn what is left in them too long: good for
   // KEEP seconds, then smoking for WARN, then burnt). WORK is how long each takes. In the learn mode: how many taps
   // (board, pound), turns of the spoon (bowl) or strokes of the rolling pin (roll) a step takes, alone and with two;
-  // and the cook bar, COOKLEN seconds long, with its green part (Kellyn's a little wider: she is six).
+  // and the cook bar, COOKLEN seconds long, with its green part (Kellyn's a little wider: she is the younger).
   const KITCHEN = {
     HAND: ['board', 'bowl', 'pound', 'roll', 'crumb'], COOK: ['pot', 'pan', 'oven'],
     WORK: { board: 3, bowl: 2.5, pound: 3, roll: 3, crumb: 2.5, pot: 7, pan: 6, oven: 9 }, KEEP: 8, WARN: 6,
@@ -850,7 +850,7 @@
       if (sc.play === 'drums') {
         sn.lead = two ? null : S.online.kel && !S.online.ken ? 'kel' : 'ken';              // alone: whose instrument is played (see course.drums)
         const song = course.drums(sn.seed, sc, two, sn.lead), his = song.notes.filter((q) => q.who === 'ken').length, hers = song.notes.filter((q) => q.who === 'kel').length, all = his + hers;
-        const need = Math.ceil((two ? his + hers / 3 : all) * ((sn.lead === 'kel' && sc.drums.passKel) || sc.drums.pass || 0.6));   // Kellyn alone (she is six) may need a little less
+        const need = Math.ceil((two ? his + hers / 3 : all) * ((sn.lead === 'kel' && sc.drums.passKel) || sc.drums.pass || 0.6));   // Kellyn alone (the younger) may need a little less
         Object.assign(sn, { two, hits: 0, by: { ken: 0, kel: 0 }, notes: all, need, marks: [need, Math.max(need + 1, Math.ceil(all * 0.68)), Math.max(need + 2, Math.ceil(all * 0.8))] });
       }
       // The kitchen. Serving: the orders open now (`orders`, at most `tickets`), what lies on each station (`st`) and in

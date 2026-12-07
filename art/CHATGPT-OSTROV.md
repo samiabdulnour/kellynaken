@@ -115,7 +115,7 @@ Same pixel-art style and palette as set up. No people, no text.
 ### S25. Maruška's kitchen (making chlebíčky)
 
 ```text
-S25, a Czech family kitchen from the 1970s, in winter. Portrait, 2:3 (1024x1536).
+S25, an old-fashioned Czech family kitchen, in winter. Portrait, 2:3 (1024x1536).
 
 A small, spotless, homely kitchen seen straight from the front. On the back wall: cream wall cupboards with rounded handles, a white enamel stove with an oven door, tiles with a simple brown-and-orange flower border, a shelf of tins for flour, sugar and cookies, a row of enamel pots with flower patterns, a wooden spoon rack, a round wall clock, and a window with a white lace net curtain and snow falling outside. On the wall hangs one framed oil painting of a snowy mountain landscape with spruces, painted with soft, misty, wet-on-wet colours.
 
@@ -127,7 +127,7 @@ Same pixel-art style and palette as set up. No people, no text.
 ### S26. The summer camp in Manětín (a memory)
 
 ```text
-S26, a children's summer camp in the Czech countryside, long ago. Portrait, 2:3 (1024x1536).
+S26, a children's summer camp in the Czech countryside. Portrait, 2:3 (1024x1536).
 
 A sunny summer day. In the back, a green meadow with a row of canvas tents on wooden platforms, a forest of spruces and birches behind them, a wooden flagpole with a plain flag, and soft hills under a blue sky with puffy clouds. In front of the meadow stands an open field kitchen under a simple wooden roof: a big wood-fired iron stove with a chimney pipe and two enormous pots, a stack of firewood, an enamel bucket and a hand water pump. Long wooden tables and benches stand to the sides.
 
@@ -299,7 +299,7 @@ Draw them in exactly the style of the attached character sheet: the same proport
 
 Top row: six different hotel guests in winter clothes, as tall as the adults on the sheet, seen from the side and facing right, the same size, evenly spaced, feet on one straight line: a skier in a red jacket with goggles on her hat; an old man with a white beard and a knitted jumper; a young woman with a bobble hat and a long scarf; a big hungry man in a checked shirt; a grandma with a fur hat; a teenager with a snowboard jacket.
 
-Bottom row: six different children at a summer camp long ago, two thirds as tall as the adults, the same view and spacing: a boy in shorts and a striped T-shirt; a girl with two plaits and a summer dress; a small boy with a cap; a girl in a red neckerchief; a freckled boy holding an enamel mug; a girl with short hair and a straw hat.
+Bottom row: six different children at a summer camp, two thirds as tall as the adults, the same view and spacing: a boy in shorts and a striped T-shirt; a girl with two plaits and a summer dress; a small boy with a cap; a girl in a red neckerchief; a freckled boy holding an enamel mug; a girl with short hair and a straw hat.
 
 No shadows, no ground, no text, no labels, nothing cut off at the edges.
 ```
@@ -373,7 +373,7 @@ The two kitchens and the painting level open with a short remembered film. Dalal
 | S22 | The hotel restaurant | Portrait | Hotel plný hostů |
 | S23 | Klínovec, the ski slope | Landscape, start and finish | Klínovec |
 | S24 | Babi Monika's cellar | Portrait, two levels | Sklep |
-| S25 | Maruška's 1970s kitchen | Portrait | Maruščina kuchyně |
+| S25 | Maruška's kitchen | Portrait | Maruščina kuchyně |
 | S26 | The summer camp in Manětín | Portrait | Tábor v Manětíně |
 | S27 | Václav and Maruška's living room | Portrait | Malování |
 | S28 | Christmas Eve at Babi Monika's | Portrait | the finale |
@@ -394,7 +394,7 @@ The two kitchens and the painting level open with a short remembered film. Dalal
 | P38 | Kitchen helpers (jars, slicer, tray, pan from above) | Landscape | both close-up kitchens |
 | P39 | Food in the making (bread pieces, puffed placka, peeled egg) | Landscape | both close-up kitchens |
 
-The Christmas concert on the square (S30) and prababi Maruška's songbook (P40) are in art/CHATGPT-KONCERTY.md, with the other concerts.
+The Christmas concert on the square (S30) and the songbook (P40) are in art/CHATGPT-KONCERTY.md, with the other concerts.
 
 ## Sending me pictures
 
