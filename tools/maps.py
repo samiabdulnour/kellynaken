@@ -9,7 +9,7 @@
     australia-map  Australia from the real coast (art/source/geo/australia.json): the red centre, the green coasts,
                    the Great Barrier Reef, and Sydney under a magnifying glass with the harbour and Bondi.
     ostrov-map     Babi Monika's corner of Czechia in winter, as a picture map: Klínovec and its slopes, Jáchymov
-                   with the family's blue hotel, Ostrov's estate with Babi Monika's and praděda Václav's blocks, the
+                   with the family's blue hotel, Ostrov with Babi Monika's and praděda Václav's blocks, the
                    Ohře and Karlovy Vary, and the summer camp in Manětín as an old photo lying on the snow.
 
     python3 tools/maps.py            draw all four and list them with the rest of the art
@@ -386,8 +386,8 @@ def australia():
 # ----------------------------------------------------------------- Ostrov ----
 # A winter picture map of Babi Monika's corner of Czechia, not to scale: the snowy ridge of the Ore Mountains along the
 # top with Klínovec, its stone lookout tower and the ski slopes; Jáchymov in its valley below, with the family's
-# small blue hotel; the road down to Ostrov, where Babi Monika and praděda Václav lived in two blocks of flats on the
-# same estate; the Ohře along the bottom with Karlovy Vary; and the summer camp in Manětín, far away to the south-east,
+# small blue hotel; the road down to Ostrov, where Babi Monika lives and praděda Václav lived, each in a block of flats
+# in the town; the Ohře along the bottom with Karlovy Vary; and the summer camp in Manětín, far away to the south-east,
 # as an old summer photo lying on the map. Pins: the hotel (three levels), the slope, the two houses, the photo.
 SNOW = dict(snow=(238, 243, 249), snow2=(222, 232, 243), snow3=(206, 220, 236), shade=(190, 206, 226), spruce=(46, 104, 74),
             spruce2=(34, 82, 60), road=(176, 172, 176), road2=(150, 146, 152), ice=(150, 196, 232), ice2=(196, 224, 244),
@@ -476,7 +476,7 @@ def ostrov():
     d.rectangle([hx - 1, hy - 3, hx + 1, hy], fill=S['brown2'])
     d.rectangle([hx - 14, hy + 1, hx + 4, hy + 2], fill=S['white'] if 'white' in S else (250, 250, 250))
     for xx in range(hx - 14, hx + 5, 2): px[xx, hy + 1] = (250, 250, 250)
-    # Ostrov: the old square with its church, the white château in its park with a frozen pond, and the 1950s estate:
+    # Ostrov: the old square with its church, the white château in its park with a frozen pond, and blocks of flats:
     # long blocks with red roofs under snow; Babi Monika's has a little gable on top, praděda Václav's is the long one.
     d.ellipse([18, 196, 46, 212], fill=S['ice']); d.ellipse([22, 199, 40, 208], fill=S['ice2'])
     house(34, 190, 16, 6, (244, 240, 230)); px[34, 181] = S['tile']

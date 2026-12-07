@@ -46,7 +46,7 @@ the children, and their own photos.
 ## Step C0: style setup (paste first, with the three reference pictures attached)
 
 ```text
-I'm making a pixel-art adventure game for two children, Kendrick (10) and Kellyn (7). Their family appears in the game as characters. I'll send you photos of a family member and ask for two character sheets of that person, one at a time.
+I'm making a pixel-art adventure game for two children, Kendrick (10) and his sister Kellyn, who is a bit younger. Their family appears in the game as characters. I'll send you photos of a family member and ask for two character sheets of that person, one at a time.
 
 REFERENCE. The first attached picture is the game's character sheet: it is the style guide. The second and third pictures show one finished grown-up: a row of five standing figures, and a sheet of eight figures in two rows. Every new person must look as if the same artist drew them, at the same pixel size, and their two sheets must follow exactly these two layouts.
 

@@ -65,7 +65,7 @@ Same pixel-art style and palette as set up. No text, no letters, no numbers on t
 |---|---|---|---|
 | S29 | The harbour stage at dusk | Portrait | Koncert u moře |
 | S30 | The Christmas stage on the square | Portrait | Vánoční koncert |
-| P40 | Stage passes; prababi Maruška's songbook | Landscape | found in Byt and in Malování |
+| P40 | Stage passes; a songbook | Landscape | found in Byt and in Malování |
 
 ## Sending me pictures
 

@@ -601,7 +601,7 @@ def scale2x(img):
 # ---- the grown-ups: a sheet each of eight figures on a transparent background, from art/source/people/<id>.webp ----
 PEOPLE = os.path.join(SOURCE, 'people')
 PEOPLE_POSES = ['front', 'three', 'side', 'back', 'walk', 'run', 'cheer', 'act']    # top row: from four sides; bottom row: walking, running, a jump for joy, their own thing
-PEOPLE_HEIGHT = {'sami': 146, 'alan': 146, 'vaclav': 138, 'leila': 131, 'zofia': 131, 'monika': 131, 'kladis': 128, 'dalal': 122, 'fadi': 140}   # standing height in sprite pixels: Sami and Alan the biggest, then prastrýc Fadi, then Václav, then Mamka, Žofia and Monika, then prateta Kladis and Dalal, a small great-grandmother; all well above the heroes
+PEOPLE_HEIGHT = {'sami': 146, 'alan': 146, 'vaclav': 138, 'leila': 131, 'zofia': 131, 'monika': 131, 'kladis': 128, 'dalal': 122, 'fadi': 140}   # standing height in sprite pixels: Sami and Alan the biggest, then prastrýc Fadi, then Václav, then Mamka, Žofia and Monika, then prateta Kladis and Dalal; all well above the heroes
 GRADE = set()                                    # sheets whose colours need lifting to the heroes' (the first, darker sheets did)
 
 

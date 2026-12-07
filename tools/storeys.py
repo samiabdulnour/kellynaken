@@ -1,4 +1,4 @@
-"""Sami's house in Sydney, one storey at a time: a contemporary glass tower (game/assets/sprites/storeys.png).
+"""The building Sami designed in Sydney, one storey at a time: a contemporary glass tower (game/assets/sprites/storeys.png).
 
 Drawn here rather than cut from a picture, so every storey is exactly as wide as the next and they stack cleanly.
 They are drawn at the characters' fine detail, two drawn pixels to a game pixel: a storey is 80 x 50 here and
