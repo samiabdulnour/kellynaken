@@ -806,7 +806,7 @@
     let seek = null; const seekAfter = LEVELS.findIndex((l) => l.sc === sc) === 0 ? 4 : 12;   // a word for whoever has not spotted it yet: soon on the very first level, later after that
     // For the story screen (draw): the lines on which a grown-up shows something (their act: Sami holds out his plans,
     // Žofia points at the kerb, Alan plays, Mamka reads out the jobs), and Žofia's line giving out the crane jobs.
-    const SHOWS = /^(Navrhl jsem|Seznam máte|V Sydney lidi|Nejdřív zkouška|Trefujte noty|Bubny nechte mně|Naše písnička|Umýt, ostříhat)/;
+    const SHOWS = /^(Navrhl jsem|Seznam máte|V Sydney lidi|Nejdřív zkouška|Trefujte noty|Bubny nechte mně|Naše písnička|Zahrajeme si spolu|Nová písnička|Naše koleda|Umýt, ostříhat)/;
     const crane = sc.play === 'tower' ? sc.talk.findIndex((l) => /řídit jeřáb/.test(l[1])) : -1;
     // The crane's remote held at the hands (a yellow box, its stick on top, an antenna with a blinking tip, as in the
     // tower game), and Kellyn's button on a post (a grey post, a yellow cap at her hands).
@@ -924,8 +924,8 @@
         const said = sn.phase === 'talk' && sc.talk[sn.line], key = said ? said[0] : '', u = t - saidAt, cast = sc.cast || [], speaks = cast.indexOf(key);
         cast.forEach((id, i) => {
           if (rock) return K.figure(id, rock.x - 10 + i * 20, rock.y - 4 - Math.round(Math.abs(Math.sin(t * 4 + i * 1.7)) * 3), 'cheer', t, true, 0.31);
-          const x = 146 + i * 26, talking = i === speaks, bob = talking && u < 0.8 ? Math.floor(u / 0.12) % 2 : 0;
-          K.figure(id, x, gy - bob, talking ? (u < 0.4 && SHOWS.test(said[1]) ? 'act' : 'front') : 'stand', t, speaks < 0 || talking || 146 + speaks * 26 < x);
+          const x0 = cast.length > 2 ? 124 : 146, dx = cast.length > 2 ? 24 : 26, x = x0 + i * dx, talking = i === speaks, bob = talking && u < 0.8 ? Math.floor(u / 0.12) % 2 : 0;
+          K.figure(id, x, gy - bob, talking ? (u < 0.4 && SHOWS.test(said[1]) ? 'act' : 'front') : 'stand', t, speaks < 0 || talking || x0 + speaks * dx < x);
         });
         // The two of them come in from the left as the scene opens (with the stick and the bunny where they play with
         // them, on the board at sea), land with a squash, and rest, breathing out of step; at a line of theirs they
@@ -1019,9 +1019,11 @@
     return {
       hud, tip,
       end(won, title, text) {
+        // Czech typesetting: a one-letter word (s, v, k, z, o, u, a, i) never ends a line; it stays with the word after it
+        const vlna = (t) => String(t).replace(/(^|[\s(])([ksvzouaiKSVZOUAI]) +/g, '$1$2\u00a0');
         tip.remove(); quit.remove(); K.ui.querySelectorAll('.pad, .card.pause').forEach((p) => p.remove());
         const stars = won && st() && st().scene && st().scene.stars, left = won ? leftBehind() : '';   // how well it went, from the room; a thing left behind
-        const card = add(`<div class="card"><h2>${esc(title)}</h2>${stars ? `<p class="stars" aria-label="${stars} ${stars === 1 ? 'hvězda' : 'hvězdy'} ze 3">${starText(stars)}</p>` : ''}<p>${esc(text)}</p>${left ? `<p class="left">${esc(left)}</p>` : ''}${won ? '<p class="saved">✓ Uloženo</p>' : ''}<div class="two"><button class="btn" data-a="${won ? 'cont' : 'retry'}">${won ? 'Dál' : 'Znovu'}</button><button class="btn" data-a="map">Mapa</button></div></div>`);   // Dál: straight on to the next level (or its lock)
+        const card = add(`<div class="card"><h2>${vlna(esc(title))}</h2>${stars ? `<p class="stars" aria-label="${stars} ${stars === 1 ? 'hvězda' : 'hvězdy'} ze 3">${starText(stars)}</p>` : ''}<p>${vlna(esc(text))}</p>${left ? `<p class="left">${esc(left)}</p>` : ''}${won ? '<p class="saved">✓ Uloženo</p>' : ''}<div class="two"><button class="btn" data-a="${won ? 'cont' : 'retry'}">${won ? 'Dál' : 'Znovu'}</button><button class="btn" data-a="map">Mapa</button></div></div>`);   // Dál: straight on to the next level (or its lock)
         const shownAt = Date.now();                                                         // a finger still tapping away at the game does not press Dál by accident
         card.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || Date.now() - shownAt < 700) return; beep(520, 660); Net.send({ type: b.dataset.a === 'map' ? 'back' : b.dataset.a }); });
         beep(...(won ? [520, 660, 780, 1040] : [220, 160]));
@@ -4596,51 +4598,68 @@
   }
 
   // The concert: the band plays a song (world.js), Alan on the drums, Kendrick on the guitar, Kellyn on the bass.
-  // Their notes come out from under the stage and slide down three lanes to the strings at the bottom: tap a lane as
+  // Each phone shows only its own instrument: its notes come out from under the stage and slide down its own lanes
+  // (Kendrick's guitar five, Kellyn's bass two or three, as the scene says) to the strings at the bottom: tap a lane as
   // its note reaches the line and that note sounds, at its own pitch, at once; a note let through stays silent, and
-  // the song has a hole in it. Alan counts in with four clicks of his sticks, then plays the song's drums, laid out a
-  // moment ahead on the sound's own clock from the shared game clock, so the song keeps its time. With two, Kendrick
-  // plays the guitar (left two lanes) and Kellyn the bass (right), each phone sounding its own instrument loud and the
-  // partner's part quietly in time (the two phones lie side by side); alone, you play your own instrument on all three
-  // lanes and the other's part plays itself. Every tap moves its player on the stage. Notes in a row light up the
-  // stage and get the crowd going. A tap close to a note never costs anything; only banging away at nothing does,
-  // and then only one's own hits.
+  // the song has a hole in it. The last note lies across all the lanes. Alan counts in with four clicks of his sticks,
+  // then plays the song's drums, laid out a moment ahead on the sound's own clock from the shared game clock, so the
+  // song keeps its time. With two, Kendrick plays the guitar and Kellyn the bass, each phone sounding its own
+  // instrument loud and the partner's part quietly in time (the two phones lie side by side); the partner is seen only
+  // on the stage. Alone, you play your own instrument and the other's part plays itself. Every tap moves its player
+  // on the stage. Notes in a row light up the stage and get the crowd going. A tap close to a note never costs
+  // anything; only banging away at nothing does, and then only one's own hits.
   function Drums(sc, place, sn) {
-    const who = me(), LANE = W / 3, LINE = 230, PAD = 236;
+    const who = me(), LINE = 230, PAD = 236;
     const LIFT = 70, FLOOR = 111, NTOP = 121;           // the picture is drawn higher, so the stage sits up top, clear of the notes; where the band stands; where notes come out
-    const LEAD = 1.6, FALL = (LINE - NTOP) / LEAD, WINDOW = 0.17, NEAR = 0.3, LOOK = 0.3, GRACE = 0.4;   // how long a note is seen; how close a tap must be to hit it; how close costs nothing; how far ahead sounds are laid out; how long the partner's news may take
+    const LEAD = 1.6, FALL = (LINE - NTOP) / LEAD, WINDOW = 0.17, NEAR = 0.3, LOOK = 0.3, GRACE = 1.6;   // how long a note is seen; how close a tap must be to hit it; how close costs nothing; how far ahead sounds are laid out; how long the partner's news may take (a phone 600 ms slow each way: up to 1.3 s)
     // The mix: your own instrument at full, the partner's part quietly (their own phone, beside yours, plays it loud;
     // Kendrick's guitar a little less quietly on Kellyn's phone, so the tune is still heard over the drums there, under
     // her bass), the part nobody plays (alone) by the game, a little under yours (the guitar more, so Kellyn hears her
     // bass, and still hears the tune), and Alan's kit under it all. engine.js balances the instruments themselves.
     const MATE = { guitar: 0.3, bass: 0.22 }, AUTO = { guitar: 0.6, bass: 0.8 }, KIT = { kick: 0.9, snare: 0.9, hat: 0.6, tom: 0.8, cymbal: 0.6 };
-    const COLOUR = { guitar: '#D8322B', bass: '#2F6FD6' }, LIGHT = { guitar: '#FF8D73', bass: '#8EC0FF' }, DARK = { guitar: '#7E1813', bass: '#163C7A' };
+    const COLOUR = { guitar: '#D8322B', bass: '#2F6FD6' };                              // the instruments' own colours, for the stage (the "that is you" arrow)
     const SPOT = { ken: 46, kel: 146 }, ALAN = 96, BAND = 0.45;                         // where each stands; Alan's kit a little smaller, so his sticks stay under the board
     const two = !!sn.two, song = Room.course.drums(sn.seed, sc, two, sn.lead || who), { notes, beat, pick } = song;
     const mine = who === 'kel' ? 'bass' : 'guitar', BEATS = Math.round((song.end - song.start) / beat);
-    const ours = (lane) => !two || (who === 'ken' ? lane < 2 : lane === 2);
-    const partOf = (lane) => (two ? (lane < 2 ? 'guitar' : 'bass') : mine);
+    // This phone's lanes, across the whole width: where each starts, its middle, which one a finger is on, and how far
+    // into the next one a tap still counts for a note of this one (only when that one has none in time).
+    const NL = song.lanes[who], edge = (i) => Math.round(i * W / NL), laneW = (i) => edge(i + 1) - edge(i);
+    const mid = (i) => Math.round((edge(i) + edge(i + 1)) / 2), SLACK = Math.round(W / NL / 8);
+    const laneAt = (x) => { let i = 0; while (i < NL - 1 && x >= edge(i + 1)) i++; return i; };
+    const NW = [0, 64, 56, 44, 36, 30][NL], NH = NL >= 4 ? 10 : 14;                    // a note's size: bigger on fewer lanes
+    // Each lane's colours [colour, light, dark]: Kendrick's red, orange, green, pink, purple (fewer lanes: spread over
+    // them), Kellyn's blues and violet. No yellow lane: gold is the drumstick's.
+    const KEN = [['#E04434', '#FF8D73', '#7E1813'], ['#F08A24', '#FFC27A', '#8A4A0C'], ['#3FAE4A', '#9BE7A2', '#1C5E28'], ['#E8559E', '#FFA6CF', '#84204F'], ['#8E5BD8', '#C6A8FF', '#45237A']];
+    const DEEP = ['#2F5FD6', '#8EB4FF', '#163C7A'], VIOLET = ['#7A62E0', '#BDAEFF', '#3A2A86'], SKY = ['#2EB8E0', '#A2EBFF', '#11607A'];
+    const C = who === 'ken' ? [...Array(NL).keys()].map((i) => KEN[NL === 1 ? 2 : Math.round(i * 4 / (NL - 1))]) : [[DEEP], [DEEP, SKY], [DEEP, VIOLET, SKY]][NL - 1];
+    const ours = (q) => !two || q.who === who;                                          // a note (or the drumstick) of this phone's player
     const player = (part) => (part === 'guitar' ? 'ken' : 'kel');                     // who plays it on the stage
     const PRAISE = { 5: 'Dobře!', 10: 'Super!', 20: 'Paráda!', 30: 'Skvělé!', 50: 'Jsi hvězda!', 75: 'Úžasné!', 100: 'Neuvěřitelné!' };
+    // A note's sound: one pitch, or a run's pitches one after another within its length (the first picked, the others
+    // hammered on, a little softer). `when` 0: at once.
+    const sound = (n, when, vol) => {
+      if (!n.run) return K.band[n.part](n.midi, when, vol, n.len);
+      const d = n.len / n.run.length, t0 = when || K.band.now();
+      n.run.forEach((m, i) => K.band[n.part](m, t0 + i * d, i ? vol * 0.8 : vol, d));
+    };
     // What the game plays by itself, in time: Alan's kit (the count-in first), and the other part: alone, the one
     // nobody plays; with two, the partner's, quietly.
     const plan = [...song.kit.map((k) => ({ ...k, vol: k.kind === 'stick' ? (k.count === 1 ? 1 : 0.75) : KIT[k.kind] })),
       ...song.auto.map((n) => ({ ...n, vol: AUTO[n.part], auto: true })),
-      ...(two ? notes.filter((n) => !ours(n.lane)).map((n) => ({ at: n.at, part: n.part, midi: n.midi, len: n.len, vol: MATE[n.part] })) : [])].sort((a, b) => a.at - b.at);
+      ...(two ? notes.filter((n) => !ours(n)).map((n) => ({ at: n.at, part: n.part, midi: n.midi, len: n.len, run: n.run, vol: MATE[n.part] })) : [])].sort((a, b) => a.at - b.at);
     const clicks = song.kit.filter((k) => k.kind === 'stick');
-    K.band.hush(); K.band.warm([...new Set([...notes, ...song.auto].filter((n) => n.part === 'guitar').map((n) => n.midi))]);
+    K.band.hush(); K.band.warm([...new Set([...notes, ...song.auto].filter((n) => n.part === 'guitar').flatMap((n) => n.run || [n.midi]))]);
     const kid = () => ({ taps: 0, at: -9, miss: -9, pose: '', poseAt: -9, poseLen: 0, drop: -9, high: 0 });
     const s = { t: 0, over: false, won: false, wonAt: 0, notes, pick, counted: 0, taps: 0, combo: 0, best: 0, mateCombo: 0, heat: 0, parts: [], tunes: [], stray: [], slots: new Set(), missed: 0, told: 0, stars: 0,
-      press: [-9, -9, -9], hint: [-9, -9, -9], shake: [-9, -9, -9], ring: [-9, -9, -9], bad: [-9, -9, -9], good: [-9, -9, -9],
+      press: Array(NL).fill(-9), hint: Array(NL).fill(-9), shake: Array(NL).fill(-9), ring: Array(NL).fill(-9), bad: Array(NL).fill(-9), good: Array(NL).fill(-9), guide: who === 'kel' ? 3 : 1,
       kid: { ken: kid(), kel: kid() }, alan: { hit: -9, kick: -9, crash: -9, click: -9, joy: -9 }, fly: null, next: 0, seen: 0, off: null, far: 0, settle: 0, epoch: K.band.epoch, paused: false, fresh: true,
       tapAt: -9, cheerAt: -9, mateCheer: -9, flash: -9, lost: -9, asked: false, first: true, saidPick: false, saidPower: false, saidEnd: false, cheered: new Set(), shouts: [], shoutAt: -9, tipUntil: 1e9, sent: 0 };
     let live = sn;
     // the bar: hits out of what is needed, and three stars that light up as they are earned (the first one wins it)
-    const advice = two ? (who === 'ken' ? 'Tvoje je kytara: dvě levé dráhy.' : 'Tvoje je basa: modrá dráha.') : who === 'ken' ? 'Tvoje je kytara. Hraj noty na čáře.' : 'Tvoje je basa. Hraj noty na čáře.';
+    const advice = who === 'ken' ? 'Tvoje je kytara. Hraj noty na čáře.' : 'Tvoje je basa. Hraj noty na čáře.';
     const view = stage('<span class="count"></span><span class="meter"><i></i></span><span class="starbar"><i></i><i></i><i></i></span>', advice);
     view.tip.classList.add('up', 'roof');                                               // just under the bar, clear of the board on the stage roof
     s.base = view.tip.textContent;                                                       // the opening advice: it stays until the first hit
-    if (two) for (let i = 0; i < 3; i++) add(`<span class="owner" style="${pinAt([i * LANE + LANE - 20, PAD + 4])}">${face(i < 2 ? 'ken' : 'kel', 3, 1)}</span>`);   // whose strings they are
     const powered = () => Net.now() < live.power;
     const paint = () => {
       const [count, meter, stars] = view.hud.children, got = (live.marks || [live.need]).filter((k) => live.hits >= k).length;
@@ -4650,14 +4669,16 @@
       s.stars = got;
     };
     const say = (text, secs) => { view.tip.textContent = text; s.tipUntil = secs ? s.t + secs : 1e9; };   // a tip for `secs`, then the advice is back
-    const mid = (lane) => lane * LANE + LANE / 2;
+    // A ▼ pointing down, its top at y, with an ink edge one pixel all round (k: half its width); a box with its corners cut round.
+    const arrow = (x, y, c, k = 6) => { for (let j = -1; j <= k; j++) rect(x - k + j, y + j, 2 * (k - j) + 1, 1, INK); for (let j = 0; j < k; j++) rect(x - k + 1 + j, y + j, 2 * (k - j) - 1, 1, c); };
+    const pill = (x, y, w, h, c, r) => { for (let j = 0; j <= r; j++) rect(x + r - j, y + j, w - 2 * (r - j), h - 2 * j, c); };
     const beatAt = (t) => (t - song.start) / beat;
     // A handful of pixels flying off from where something was hit (`life`: how long they last).
     const burst = (x, y, c, n, up, life) => { for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2 + Math.random() * 0.5, v = 40 + Math.random() * 45; s.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7 - (up || 35), c, at: s.t, life: life || 0.45 }); } };
     // A note let through crumbles on the line: grey bits dropping away.
     const crumble = (n) => {
-      const x = mid(n.lane), y = Math.min(PAD, LINE + (s.t - n.at) * FALL), w = n.big ? 46 : 30;
-      for (let k = 0; k < 9; k++) s.parts.push({ x: x - w / 2 + 2 + Math.random() * (w - 4), y: y - 3 + Math.random() * 6, vx: (Math.random() - 0.5) * 40, vy: -25 + Math.random() * 20, c: k % 3 ? '#7A6F6A' : DARK[n.part], at: s.t, life: 0.55 });
+      const x = n.big ? W / 2 : mid(n.lane), y = Math.min(PAD, LINE + (s.t - n.at) * FALL), w = n.big ? W - 16 : NW;
+      for (let k = 0; k < (n.big ? 18 : 9); k++) s.parts.push({ x: x - w / 2 + 2 + Math.random() * (w - 4), y: y - 3 + Math.random() * 6, vx: (Math.random() - 0.5) * 40, vy: -25 + Math.random() * 20, c: k % 3 ? '#7A6F6A' : C[n.lane][2], at: s.t, life: 0.55 });
     };
     const shout = (text) => { s.shouts.push(text); };                                  // big praise, one at a time (see update)
     const breakStreak = () => { if (!s.combo) return; if (s.combo >= 5) s.lost = s.t; s.combo = 0; Net.send({ type: 'fx', k: 'streak', c: 0 }); };
@@ -4680,8 +4701,8 @@
     // Digits for the board on the stage roof, three pixels by five; and the letters of the song's name.
     const DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001011001111', '101101111001001', '111100111001111', '111100111101111', '111001001010010', '111101111101111', '111101111001111'];
     const digits = (text, cx, y, k, c) => { let x = Math.round(cx - (text.length * 4 - 1) * k / 2); for (const ch of text) { const g = DIGITS[+ch]; for (let i = 0; i < 15; i++) if (g[i] === '1') rect(x + (i % 3) * k, y + Math.floor(i / 3) * k, k, k, c); x += 4 * k; } };
-    const LETTERS = { A: '010101111101101', E: '111100110100111', H: '101101111101101', J: '001001001101010', L: '100100100100111', M: '1000111011101011000110001', O: '010101101101010', P: '110101110100100', R: '110101110101101', S: '011100010001110', U: '101101101101111', '!': '11101', ' ': '0000000000' };
-    const TITLE = song.title.toUpperCase(), wide = [...TITLE].reduce((a, ch) => a + (LETTERS[ch] || LETTERS[' ']).length / 5 + 1, 0);
+    const LETTERS = { A: '010101111101101', B: '110101110101110', D: '110101101101110', E: '111100110100111', H: '101101111101101', I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111', M: '1000111011101011000110001', N: '10011101101110011001', O: '010101101101010', P: '110101110100100', R: '110101110101101', S: '011100010001110', T: '111010010010010', U: '101101101101111', '!': '11101', ' ': '0000000000' };
+    const TITLE = song.title.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), wide = [...TITLE].reduce((a, ch) => a + (LETTERS[ch] || LETTERS[' ']).length / 5 + 1, 0);
     const letters = (x, y, c) => { for (const ch of TITLE) { const g = LETTERS[ch] || LETTERS[' '], w = g.length / 5; for (let i = 0; i < g.length; i++) if (g[i] === '1') rect(x + (i % w), y + Math.floor(i / w), 1, 1, c); x += w + 1; } };
     // The crowd: fans in the stands beside and above the stage, more of them up and jumping the longer the streak.
     const fans = (() => {
@@ -4709,20 +4730,22 @@
           s.saidPower = true;
           const t = clock(live);                                                         // (sync may come before the first update)
           if (powered() && t - caught() < 1) {                                           // not news of a catch long gone (the page loaded again after it)
-            s.flash = t; s.fly = { x: pick ? mid(pick.lane) : ALAN, y: LINE, at: Math.min(t, caught()), done: false };
-            shout('Palička!'); say(WORLD.items[sc.pickup].drums, 2.5);
+            const [fx, fy] = !pick ? [ALAN, LINE] : ours(pick) ? [mid(pick.lane), LINE] : [SPOT[pick.who], FLOOR - 56];
+            s.flash = t; s.fly = { x: fx, y: fy, at: Math.min(t, caught()), done: false };
+            const thing = WORLD.items[sc.pickup]; shout(thing.name + '!'); say(thing.drums, 2.5);
           }
         }
       },
-      // The other phone's taps: seen, never heard (their part plays here quietly, in time). A note they hit pops here
-      // too, their player strums, and their streak warms the crowd.
+      // The other phone's taps: never seen on the lanes (their notes are on their phone) and never heard (their part
+      // plays here quietly, in time). A note they hit is marked played, their player strums, their streak warms the crowd.
+      // A note they let through ('let') is gone at once, and their player flinches now, not when GRACE runs out.
       fx(m) {
         if (m.k === 'streak') { s.mateCombo = m.c | 0; return; }
+        if (m.k === 'let') { const n = notes[m.i]; if (n && n.who === mate() && !n.hit && !n.gone) { n.gone = s.t; s.kid[n.who].miss = s.t; } return; }
         if (m.k !== 'tap') return;
-        const l = clamp(m.lane | 0, 0, 2), n = notes[m.i], w = mate();
-        s.press[l] = s.t;
-        const hit = Number.isInteger(m.i) && !!n && !ours(n.lane);
-        if (hit && !n.hit) { n.hit = s.t; s.good[l] = s.t; burst(mid(l), LINE, COLOUR[n.part], 5); }
+        const n = notes[m.i], w = mate();
+        const hit = Number.isInteger(m.i) && !!n && n.who === w;
+        if (hit && !n.hit) n.hit = s.t;
         strum(w, hit);
         if (hit && bigNote(n)) pose(w, 'leap');
         if (Number.isFinite(m.c)) { if (PRAISE[m.c] && m.c > s.mateCombo) { s.mateCheer = s.t; streakPose(w, m.c); } s.mateCombo = m.c | 0; }
@@ -4731,46 +4754,51 @@
       over(won) {
         s.over = true; s.won = won; s.wonAt = s.t; paint();
         const [a, b] = (sc.say && sc.say.won) || ['To je rytmus!', 'Dveře povolily.'];
-        view.end(won, won ? a : 'Skoro!', won ? b : `Máte ${live.hits} z ${live.need} potřebných. Zkuste to ještě jednou.`);
-        K.ui.querySelectorAll('.owner').forEach((e) => e.remove());
+        view.end(won, won ? a : 'Skoro!', won ? b : two ? `Máte ${live.hits} z ${live.need} potřebných. Zkuste to ještě jednou.` : `Máš ${live.hits} z ${live.need} potřebných. Zkus to ještě jednou.`);
         const card = [...K.ui.querySelectorAll('.card')].pop(); if (card) card.classList.add('low');        // under the stage: the band is seen celebrating
       },
       down(x) {
         if (s.over) return;
-        const lane = clamp(Math.floor(x / LANE), 0, 2), t = s.t;
-        if (!ours(lane)) { s.shake[lane] = t; K.band.scratch(mine, 0.4); say(who === 'ken' ? 'Tohle hraje Kellyn.' : 'Tohle hraje Kendrick.', 1.6); return; }   // the other one's strings: a shake and a word
+        const lane = laneAt(x), t = s.t;
         s.press[lane] = t; s.taps++; s.tapAt = t;
         const slot = Math.round(beatAt(t)), onBeat = Math.abs(beatAt(t) - slot) * beat <= 0.15;   // the beat the tap is on, if it is in time
-        let best = null;
-        for (const n of notes) if (n.lane === lane && !n.hit && Math.abs(n.at - t) <= WINDOW && (!best || Math.abs(n.at - t) < Math.abs(best.at - t))) best = n;
-        // caught the drumstick on the line; it falls close to a note, so it takes the tap only when it is the nearer one
-        if (pick && !live.picked && !s.asked && lane === pick.lane && Math.abs(pick.at - t) <= 0.25 && (!best || Math.abs(pick.at - t) < Math.abs(best.at - t))) {
+        // the note it plays: the nearest of one's own in this lane in time (the last note is in every lane); when this lane
+        // has none, one in the lane next door, for a finger within SLACK of the edge between them
+        const find = (l) => { let best = null; for (const n of notes) if (ours(n) && !n.hit && (n.lane === l || n.big) && Math.abs(n.at - t) <= WINDOW && (!best || Math.abs(n.at - t) < Math.abs(best.at - t))) best = n; return best; };
+        let best = find(lane);
+        if (!best && lane > 0 && x - edge(lane) < SLACK) best = find(lane - 1);
+        if (!best && lane < NL - 1 && edge(lane + 1) - x <= SLACK) best = find(lane + 1);
+        // caught the pick-up on the line; it falls on a lane with none of one's notes near it (Kellyn's at least half a
+        // second from all of hers), so a tap there is for it
+        if (pick && ours(pick) && !live.picked && !s.asked && lane === pick.lane && Math.abs(pick.at - t) <= 0.25 && (!best || Math.abs(pick.at - t) < Math.abs(best.at - t))) {
           s.asked = true; beep(660, 880, 1100); burst(mid(lane), LINE, '#FFD43A', 14, 60); s.flash = t; strum(who, true);
-          Net.send({ type: 'fx', k: 'tap', lane, i: -1, c: s.combo });
+          Net.send({ type: 'fx', k: 'tap', i: -1, c: s.combo });
           return Net.send({ type: 'ev', e: 'pick' });
         }
         if (best) {                                                                      // a hit: the note sounds, pops and counts at once, before the room hears of it
-          const dbl = powered();
-          K.band[best.part](best.midi, 0, 1, best.len);
-          best.hit = t; if (onBeat) s.slots.add(slot); s.good[lane] = t; s.combo++; s.best = Math.max(s.best, s.combo); s.missed = 0;
+          const dbl = powered(), bx = best.big ? x : mid(best.lane);
+          sound(best, 0, 1);
+          best.hit = t; if (onBeat) s.slots.add(slot); s.combo++; s.best = Math.max(s.best, s.combo); s.missed = 0;
+          if (best.big) s.good.fill(t); else { s.good[best.lane] = t; if (s.guide > 0) s.guide--; }
           strum(who, true); if (bigNote(best)) { pose(who, 'leap'); if (!two) pose(player(mine === 'guitar' ? 'bass' : 'guitar'), 'leap'); }
-          burst(mid(lane), LINE, COLOUR[best.part], best.big ? 16 : 8); if (dbl || best.big) burst(mid(lane), LINE, '#FFF8E7', 8, 70);
-          plus(dbl ? '+2' : '+1', mid(lane), LINE - 9, dbl ? '#FFD43A' : '#FFF8E7');
+          if (best.big) for (let i = 0; i < NL; i++) burst(mid(i), LINE, C[i][0], 10); else burst(bx, LINE, C[best.lane][0], 8);
+          if (dbl || best.big) burst(bx, LINE, '#FFF8E7', 8, 70);
+          plus(dbl ? '+2' : '+1', bx, LINE - 9, dbl ? '#FFD43A' : '#FFF8E7');
           Net.send({ type: 'ev', e: 'hit', n: dbl ? 2 : 1 });
-          Net.send({ type: 'fx', k: 'tap', lane, i: notes.indexOf(best), c: s.combo });
+          Net.send({ type: 'fx', k: 'tap', i: notes.indexOf(best), c: s.combo });
           if (PRAISE[s.combo]) { shout(PRAISE[s.combo]); s.cheerAt = t; streakPose(who, s.combo); if (!two) streakPose(player(mine === 'guitar' ? 'bass' : 'guitar'), s.combo); }
           if (s.first) { s.first = false; s.base = ''; if (s.tipUntil > 1e8) say(''); }
           return;
         }
         strum(who, false);                                                               // no note there: the strings muted and scratched
-        Net.send({ type: 'fx', k: 'tap', lane, i: -1, c: s.combo });
+        Net.send({ type: 'fx', k: 'tap', i: -1, c: s.combo });
         // No harm done: in the count-in; once for each note close by (a little early or late, or the lane next to it, which
         // then lights up); and once each beat for a tap in time with it, so playing along with the music never costs.
         // Banging away does: taps off the beat, more than one a beat, or more than one at a note.
-        const near = notes.find((n) => ours(n.lane) && !n.hit && !n.near && Math.abs(n.at - t) <= NEAR);
+        const near = notes.find((n) => ours(n) && !n.hit && !n.near && Math.abs(n.at - t) <= NEAR);
         if (near || (onBeat && !s.slots.has(slot)) || t < song.start - NEAR) {
           K.band.scratch(mine, 0.45); s.ring[lane] = t; if (onBeat) s.slots.add(slot);
-          if (near) { near.near = true; if (near.lane !== lane) s.hint[near.lane] = t; }
+          if (near) { near.near = true; if (!near.big && near.lane !== lane) s.hint[near.lane] = t; }
           return;
         }
         s.stray = s.stray.filter((u) => t - u < 1.2); s.stray.push(t);
@@ -4810,7 +4838,7 @@
           if (s.epoch !== K.band.epoch) { s.epoch = K.band.epoch; s.next = plan.findIndex((e) => e.at > s.t - 0.02); if (s.next < 0) s.next = plan.length; }
           while (s.next < plan.length && plan[s.next].at < s.t + LOOK) {
             const e = plan[s.next++]; if (e.at < s.t - 0.03) continue;                    // too late now: left out, never played late
-            if (e.kind) K.band.kit(e.kind, e.at + s.off, e.vol); else K.band[e.part](e.midi, e.at + s.off, e.vol, e.len);
+            if (e.kind) K.band.kit(e.kind, e.at + s.off, e.vol); else sound(e, e.at + s.off, e.vol);
           }
         }
         // ...and what is seen of them, as it sounds: Alan's sticks, and the player nobody plays (alone) strumming
@@ -4830,15 +4858,16 @@
         }
         for (const n of notes) {
           if (n.at > s.t) break;
-          if (n.hit || n.gone || s.t - n.at <= WINDOW + (ours(n.lane) ? 0 : GRACE)) continue;
-          n.gone = s.t; crumble(n);                                                      // let through: it crumbles, its player flinches
-          if (ours(n.lane)) { breakStreak(); s.missed++; s.kid[who].miss = s.t; } else s.kid[mate()].miss = s.t;
+          if (n.hit || n.gone || s.t - n.at <= WINDOW + (ours(n) ? 0 : GRACE)) continue;
+          n.gone = s.t;                                                                  // let through: its player flinches, and one's own crumbles
+          if (ours(n)) { crumble(n); breakStreak(); s.missed++; s.kid[who].miss = s.t; if (two && s.t - n.at <= WINDOW + GRACE) Net.send({ type: 'fx', k: 'let', i: notes.indexOf(n) }); }   // the other phone hears of it at once (not one older: after a stall the other phone has let it go already)
+          else s.kid[mate()].miss = s.t;                                                 // the partner's, when their news never came (GRACE: a message lost)
         }
-        if (s.missed >= 4 && s.told < 2) { s.told++; s.missed = 0; say('Ťukni tam, kde to svítí.', 3); }
+        if (s.missed >= 4 && s.told < 2) { s.told++; s.missed = 0; s.guide = Math.max(s.guide, 2); say('Ťukni tam, kde to svítí.', 3); }
         for (const sec of song.sections) if (sec.cheer && !s.cheered.has(sec.beat) && s.t >= sec.at - LEAD) { s.cheered.add(sec.beat); shout(sec.cheer); }
         if (s.shouts.length && Net.now() - s.shoutAt > 850) { s.shoutAt = Net.now(); cheer(s.shouts.shift()); }
         if (!s.saidEnd && s.t >= song.end - LEAD) { s.saidEnd = true; say(two ? 'Poslední tón spolu!' : 'Velký tón na konec!', LEAD + 0.6); }
-        if (pick && !live.picked && !s.saidPick && s.t >= pick.at - LEAD) { s.saidPick = true; say(ours(pick.lane) ? 'Chyť paličku!' : `Paličku chytá ${heroName(mate())}!`, LEAD + 0.4); }
+        if (pick && !live.picked && !s.saidPick && s.t >= pick.at - LEAD) { s.saidPick = true; const it = WORLD.items[sc.pickup], acc = it.acc || it.name.toLowerCase(); say(ours(pick) ? `Chyť ${acc}!` : acc === it.name.toLowerCase() ? `${heroName(pick.who)} chytá ${acc}!` : `${acc[0].toUpperCase() + acc.slice(1)} chytá ${heroName(pick.who)}!`, LEAD + 0.4); }   // "Kellyn chytá bumerang!": the name first where the word reads the same either way ("Bumerang chytá Kellyn" would be the boomerang catching her)
         if (s.t > s.tipUntil) say(s.base);
         if (s.t > song.end + 1.2 && Net.now() - s.sent > 1000) { s.sent = Net.now(); Net.send({ type: 'ev', e: 'finish' }); }   // said again each second until the room has heard both
       },
@@ -4852,8 +4881,15 @@
           if (f.th > 0.12 + heat * 0.9 && !s.won) continue;
           const jump = Math.round(pulse * (1 + 2.5 * heat) * (f.th < heat ? 1 : 0.4) + (wave ? 2 : 0)), y = f.y - jump, arms = s.won || wave || f.th < heat - 0.25;
           rect(f.x - 1, y - 3, 3, 3, f.shirt); rect(f.x - 1, y - 5, 3, 2, f.skin); rect(f.x - 1, y - 6, 3, 1, INK);
+          if (sc.drums.winter) { rect(f.x - 1, y - 7, 3, 2, f.shirt); rect(f.x, y - 8, 1, 1, '#FFF8E7'); }        // a winter hat with a bobble
           if (arms) { rect(f.x - 2, y - 7, 1, 3, f.skin); rect(f.x + 2, y - 7, 1, 3, f.skin); if (f.light && heat > 0.5 && Math.sin(t * 3 + f.ph) > -0.2) rect(f.x + 2, y - 9, 1, 2, '#FFF1A8'); }
         }
+        // friends at the sides of the stage (the scene's drums.crowd), cheering with the streak
+        (sc.drums.crowd || []).forEach((id, i) => {
+          if (!K.sprites[id]) return;
+          const x = [12, 180, 170, 22][i % 4], hop = Math.round(pulse * (1 + 3 * heat)) + (s.won ? Math.round(Math.abs(Math.sin(t * 6 + i)) * 4) : 0);
+          K.figure(id, x, 72 - hop, s.won || heat > 0.4 || wave ? 'cheer' : 'stand', t, x > W / 2, 0.3);
+        });
         rect(0, 0, W, NTOP, `rgba(26,20,36,${(0.4 - 0.3 * heat).toFixed(2)})`);                       // the stadium in the dark; the streak lights it up
         rect(28, 33, 136, FLOOR - 26, `rgba(20,14,30,${(0.35 * (1 - heat)).toFixed(2)})`);
         ctx.save();                                                                                // the stage lights: beams that swing and flash with the beat
@@ -4906,6 +4942,7 @@
             rect(dx + 2, dy + 1, 1, 1, '#8EC0FF'); rect(dx + 1, dy + 2, 3, 4, '#8EC0FF'); rect(dx + 1, dy + 3, 1, 1, '#FFF8E7');
           }
         }
+        if (t < song.start) arrow(SPOT[who], FLOOR - 58 + (pulse > 0.6 ? 1 : 0), COLOUR[mine], 4);   // the count-in: a ▼ over your own player, "that is you"
         // a note rising from Kellyn's bass at every note she plays
         for (const q of s.tunes) {
           const u = (t - q.at) / 0.8, x = Math.round(q.x + Math.sin(u * 6) * 2), y = Math.round(q.y - u * 16);
@@ -4924,26 +4961,29 @@
           ctx.restore();
         } else if (s.combo >= 2) digits(String(Math.min(999, s.combo)), 96, 37, 2, cheering && Math.floor(t * 10) % 2 ? INK : fresh ? '#FFF8E7' : '#FFD43A');
         else for (let k = 0; k < 5; k++) rect(84 + k * 6, 41, 2, 2, t - s.lost < 0.6 && Math.floor(t * 8) % 2 ? '#CC2233' : '#3A2F3F');
-        // the lanes: darker, with lines sliding down on every beat to show the time; the other one's lanes darker still
+        // the lanes: darker, each tinted its own colour, with lines sliding down on every beat to show the time
         rect(0, NTOP, W, H - NTOP, 'rgba(43,31,26,.5)');
         rect(0, NTOP - 1, W, 1, INK);
-        for (let i = 0; i < 3; i++) if (!ours(i)) rect(i * LANE, NTOP, LANE, PAD - NTOP, 'rgba(43,31,26,.4)');
+        ctx.save(); ctx.globalAlpha = 0.1; for (let i = 0; i < NL; i++) rect(edge(i), NTOP, laneW(i), LINE - NTOP, C[i][0]); ctx.restore();
         for (let k = Math.ceil(b); k <= b + LEAD / beat; k++) { const y = Math.round(LINE - (k - b) * beat * FALL); if (y > NTOP && k >= 0 && k <= BEATS) rect(0, y, W, 1, `rgba(255,248,231,${k % 4 ? 0.05 : 0.12})`); }
-        for (let i = 1; i < 3; i++) rect(i * LANE - 1, NTOP, 2, PAD - NTOP, 'rgba(255,248,231,.16)');
-        // how near each lane's next note of one's own is: its slot and its strings light up as it comes
-        const near = [0, 0, 0];
-        for (const n of notes) { const d = n.at - t; if (d > 0.45) break; if (d >= -WINDOW && !n.hit && ours(n.lane)) near[n.lane] = Math.max(near[n.lane], 1 - Math.max(0, d) / 0.45); }
-        if (pick && !live.picked && Math.abs(pick.at - t) < 0.45 && ours(pick.lane)) near[pick.lane] = Math.max(near[pick.lane], 1 - Math.abs(pick.at - t) / 0.45);
-        for (let i = 0; i < 3; i++) {
-          const x = mid(i), g = near[i] * near[i], lit = t - s.good[i] < 0.1, c = COLOUR[partOf(i)];
-          if (g > 0.15) { ctx.save(); ctx.globalAlpha = g * 0.6; rect(x - 20, LINE - 10, 40, 20, c); ctx.restore(); }
-          rect(x - 17, LINE - 7, 34, 14, lit ? '#FFF8E7' : g > 0.5 ? c : `rgba(255,248,231,${(0.55 + 0.3 * pulse).toFixed(2)})`);
-          rect(x - 15, LINE - 5, 30, 10, lit ? '#FFF1A8' : 'rgba(43,31,26,.8)');
+        for (let i = 1; i < NL; i++) rect(edge(i), NTOP, 1, PAD - NTOP, 'rgba(255,248,231,.18)');
+        // how near each lane's next note is: its slot and its strings light up as it comes (the last note: every lane)
+        const near = Array(NL).fill(0);
+        for (const n of notes) { const d = n.at - t; if (d > 0.45) break; if (d >= -WINDOW && !n.hit && ours(n)) for (let i = 0; i < NL; i++) if (n.lane === i || n.big) near[i] = Math.max(near[i], 1 - Math.max(0, d) / 0.45); }
+        if (pick && ours(pick) && !live.picked && Math.abs(pick.at - t) < 0.45) near[pick.lane] = Math.max(near[pick.lane], 1 - Math.abs(pick.at - t) / 0.45);
+        for (let i = 0; i < NL; i++) {
+          const x = mid(i), g = near[i] * near[i], lit = t - s.good[i] < 0.1, [c, , dark] = C[i];
+          if (g > 0.15) { ctx.save(); ctx.globalAlpha = g * 0.6; rect(x - NW / 2 - 5, LINE - NH / 2 - 5, NW + 10, NH + 10, c); ctx.restore(); }
+          rect(x - NW / 2 - 2, LINE - NH / 2 - 2, NW + 4, NH + 4, lit ? '#FFF8E7' : g > 0.5 ? c : dark);
+          if (!lit && g <= 0.5) { ctx.save(); ctx.globalAlpha = 0.15 + 0.25 * pulse; rect(x - NW / 2 - 2, LINE - NH / 2 - 2, NW + 4, NH + 4, '#FFF8E7'); ctx.restore(); }   // brighter on the beat
+          rect(x - NW / 2, LINE - NH / 2, NW, NH, lit ? '#FFF1A8' : 'rgba(43,31,26,.8)');
         }
-        // the notes, in the colour of their instrument: they grow out from under the stage and pop when played
+        // the notes, in their lane's colour (Kellyn's round, with a ♪): they grow out from under the stage and pop when
+        // played; the last one lies across all the lanes, each stretch in its lane's colour
         for (const n of notes) {
           const ahead = n.at - t; if (ahead > LEAD + 0.1) break;
-          const x = mid(n.lane), own = ours(n.lane), bw = n.big ? 46 : 30, h = n.big ? 14 : 10, c = COLOUR[n.part];
+          if (!ours(n)) continue;                                                        // the partner's notes are on their phone
+          const big = n.big, x = big ? W / 2 : mid(n.lane), bw = big ? W - 16 : NW, h = big ? 16 : NH, [c, light] = C[n.lane];
           if (n.hit) {
             const u = (t - n.hit) / 0.18; if (u >= 1) continue;
             const w = 2 * Math.round(bw * (1 + 0.5 * u) / 2);
@@ -4952,19 +4992,21 @@
           }
           if (n.gone) continue;                                                          // crumbled
           const y = Math.round(LINE - ahead * FALL); if (y < NTOP || y > PAD + 12) continue;
-          const e = 1 - (1 - Math.min(1, (y - NTOP) / 12)) ** 2, w = 2 * Math.round(bw * (0.3 + 0.7 * e) / 2);
-          ctx.save(); ctx.globalAlpha = own ? 1 : 0.55;
-          if (n.big && Math.floor(t * 8) % 2) rect(x - w / 2 - 2, y - h / 2 - 2, w + 4, h + 4, '#FFF1A8');          // the last big note blinks
-          rect(x - w / 2, y - h / 2, w, h, INK); rect(x - w / 2 + 1, y - h / 2 + 1, w - 2, h - 2, c);
-          if (w > 8) rect(x - w / 2 + 3, y - h / 2 + 2, w - 6, 2, LIGHT[n.part]);
-          if (own && powered()) { rect(x - w / 2 - 1, y - h / 2 - 1, 2, 2, '#FFD43A'); rect(x + w / 2 - 1, y - h / 2 - 1, 2, 2, '#FFD43A'); rect(x - w / 2 - 1, y + h / 2 - 1, 2, 2, '#FFD43A'); rect(x + w / 2 - 1, y + h / 2 - 1, 2, 2, '#FFD43A'); }   // worth two
-          ctx.restore();
+          const e = 1 - (1 - Math.min(1, (y - NTOP) / 12)) ** 2, w = 2 * Math.round(bw * (0.3 + 0.7 * e) / 2), r = who === 'kel' && !big && w > 8 ? 2 : 0, x0 = x - w / 2, y0 = y - h / 2;
+          if (big && Math.floor(t * 8) % 2) rect(x0 - 2, y0 - 2, w + 4, h + 4, '#FFF1A8');          // the last big note blinks
+          pill(x0, y0, w, h, INK, r);
+          if (big) for (let i = 0; i < NL; i++) { const a = x0 + 1 + Math.round((w - 2) * i / NL), z = x0 + 1 + Math.round((w - 2) * (i + 1) / NL); rect(a, y0 + 1, z - a, h - 2, C[i][0]); if (z - a > 6) rect(a + 2, y0 + 2, z - a - 4, 2, C[i][1]); }
+          else { pill(x0 + 1, y0 + 1, w - 2, h - 2, c, Math.max(0, r - 1)); if (w > 8) rect(x0 + 3, y0 + 2, w - 6, 2, light); }
+          if (r && w > 14) { const nx = x - 2, ny = y - 1; rect(nx, ny + 3, 3, 2, '#FFF8E7'); rect(nx + 2, ny - 2, 1, 5, '#FFF8E7'); rect(nx + 3, ny - 2, 2, 1, '#FFF8E7'); rect(nx + 4, ny - 1, 1, 1, '#FFF8E7'); }   // Kellyn's ♪
+          if (powered()) { rect(x0 - 1, y0 - 1, 2, 2, '#FFD43A'); rect(x0 + w - 1, y0 - 1, 2, 2, '#FFD43A'); rect(x0 - 1, y0 + h - 1, 2, 2, '#FFD43A'); rect(x0 + w - 1, y0 + h - 1, 2, 2, '#FFD43A'); }   // worth two
         }
-        // the drumstick: its lane glows gold, a ring of sparks turns round it, so nobody can miss it
+        // the pick-up: on one's own lane it glows gold, a ring of sparks turns round it, so nobody can miss it; when it is
+        // the partner's to catch, it twinkles over their head on the stage
         if (pick && !live.picked && t - pick.at <= 0.25) {
           const y = Math.round(LINE - (pick.at - t) * FALL), x = mid(pick.lane), p = 0.5 + 0.5 * Math.sin(t * 10);
-          if (y >= NTOP) {
-            ctx.save(); ctx.globalAlpha = 0.12 + 0.1 * p; rect(pick.lane * LANE + 2, NTOP, LANE - 4, PAD - NTOP, '#FFD43A');
+          if (!ours(pick)) { if (t >= pick.at - LEAD) item(sc.pickup, SPOT[pick.who], FLOOR - 56, t); }
+          else if (y >= NTOP) {
+            ctx.save(); ctx.globalAlpha = 0.12 + 0.1 * p; rect(edge(pick.lane) + 2, NTOP, laneW(pick.lane) - 4, PAD - NTOP, '#FFD43A');
             for (const [r, c] of [[11 + Math.round(2 * p), '#FFD43A'], [8, '#FFD43A'], [5, '#FFF1A8']]) { ctx.globalAlpha = 0.3 + 0.15 * p; rect(x - r + 3, y - r, 2 * r - 6, 3, c); rect(x - r, y - r + 3, 2 * r, 2 * r - 6, c); rect(x - r + 3, y + r - 3, 2 * r - 6, 3, c); }   // a round glow, brightest in the middle
             ctx.restore();
             for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2 + t * 3, r = 14 + 2 * p; rect(Math.round(x + Math.cos(a) * r) - 1, Math.round(y + Math.sin(a) * r * 0.8) - 1, 2, 2, k % 2 ? '#FFF1A8' : '#FFD43A'); }
@@ -4979,36 +5021,47 @@
         }
         const left = (live.power - Net.now()) / 1000;
         if (left > 0 && (left > 1.5 || Math.floor(t * 8) % 2)) { rect(114, 35, 16, 13, INK); rect(115, 36, 14, 11, '#FFD43A'); item(sc.pickup, 122, 41); }   // held, by the board; blinks when nearly spent
-        // the strings at the bottom: a piece of the neck of a guitar (red, six thin strings, and a pick) or of a bass
-        // (blue, four thick ones), the frets across. Pressed in, back up a touch too far, settled; struck, its strings
-        // swing and settle. The ones to play now light up; the other one's are dark.
-        for (let i = 0; i < 3; i++) {
-          const part = partOf(i), u = t - s.press[i], dy = u < 0.06 ? 3 : u < 0.13 ? 2 : u < 0.2 ? -1 : 0, bw = LANE - 12;
-          const x = i * LANE + 4 + (t - s.shake[i] < 0.3 ? Math.round(Math.sin((t - s.shake[i]) * 50) * 2) : 0), y = PAD + dy;
+        // the strings at the bottom: a piece of one neck across the whole width (Kendrick's guitar: six thin strings;
+        // Kellyn's bass: four thick ones), a cap in each lane's colour above and below, the frets on the lane edges, an
+        // inlay in each lane. A pressed lane dips (in, back up a touch too far, settled) and its stretch of strings swings
+        // and settles; the one to play now lights up and flashes; a costly bang shakes its stretch.
+        const bass = who === 'kel', strings = bass ? 4 : 6, gap = bass ? 5 : 3, th = bass ? 2 : 1;
+        rect(0, PAD, W, 44, INK);
+        for (let i = 0; i < NL; i++) {
+          const u = t - s.press[i], dy = u < 0.06 ? 3 : u < 0.13 ? 2 : u < 0.2 ? -1 : 0, sx = t - s.shake[i] < 0.3 ? Math.round(Math.sin((t - s.shake[i]) * 50) * 2) : 0;
+          const x = edge(i) + sx, w = laneW(i), y = PAD + dy, [c, light, dark] = C[i];
           const hot = Math.max(near[i] > 0.5 ? 1 : 0, t - s.hint[i] < 0.4 ? 1 : 0), wire = hot && Math.floor(t * 12) % 3 ? '#FFF8E7' : u < 0.12 ? '#FFF1A8' : '#C3BDD0';
-          rect(x, PAD, LANE - 8, 44, INK);
-          rect(x + 2, y + 2, bw, 38, COLOUR[part]); rect(x + 2, y + 2, bw, 2, LIGHT[part]); rect(x + 2, y + 37, bw, 3, DARK[part]);
-          rect(x + 2, y + 9, bw, 22, '#3A2414'); rect(x + 2, y + 10, bw, 20, hot ? '#6E4A2C' : '#5A3A22');     // the neck
-          for (const fx of [12, 26, 40]) rect(x + 2 + fx, y + 10, 1, 20, '#9C96A8');                          // frets
-          rect(x + 21, y + 19, 2, 2, '#E9DFC9'); rect(x + 35, y + 19, 2, 2, '#E9DFC9');                          // dots
-          const n = part === 'bass' ? 4 : 6, gap = part === 'bass' ? 5 : 3, th = part === 'bass' ? 2 : 1, y0 = y + 11 + Math.round((18 - (n - 1) * gap - th) / 2);
-          const amp = u < 0.4 ? 2 * (1 - u / 0.4) : 0;
-          for (let k = 0; k < n; k++) for (let sx = 0; sx < bw; sx += 4) {
-            const wob = amp ? Math.round(Math.sin(t * 55 + k * 1.7) * amp * Math.sin(Math.PI * (sx + 2) / bw)) : 0;
-            rect(x + 2 + sx, y0 + k * gap + wob, Math.min(4, bw - sx), th, wire);
+          rect(x, y + 2, w, 7, hot ? light : c);                                          // the cap above
+          rect(x, y + 9, w, 24, '#3A2414'); rect(x, y + 10, w, 22, hot ? '#6E4A2C' : '#5A3A22');   // the wood
+          rect(x, y + 33, w, 9, dark);                                                    // the cap below
+          const k = bass ? 5 : 3; rect(mid(i) + sx - (k >> 1), y + 21 - (k >> 1), k, k, c);   // the inlay
+          const y0 = y + 11 + Math.round((20 - (strings - 1) * gap - th) / 2), amp = u < 0.4 ? 2 * (1 - u / 0.4) : 0;
+          for (let q = 0; q < strings; q++) for (let px = 0; px < w; px += 4) {
+            const wob = amp ? Math.round(Math.sin(t * 55 + q * 1.7) * amp * Math.sin(Math.PI * (px + 2) / w)) : 0;
+            rect(x + px, y0 + q * gap + wob, Math.min(4, w - px), th, wire);
           }
-          if (part === 'guitar') { const px = x + bw - 8, py = y + 31; rect(px, py, 8, 3, '#FFD43A'); rect(px + 1, py + 3, 6, 2, '#FFD43A'); rect(px + 2, py + 5, 4, 1, '#FFD43A'); rect(px + 1, py, 2, 1, '#FFF1A8'); }   // the pick
-          if (!ours(i)) rect(x, PAD, LANE - 8, 44, 'rgba(43,31,26,.55)');
         }
+        for (let i = 1; i < NL; i++) rect(edge(i) - (bass ? 1 : 0), PAD + 10, bass ? 2 : 1, 22, '#9C96A8');   // the frets, on the lane edges
         // what just happened at the line: a ring for a tap near a note, a red cross for banging at nothing, sparks for a hit
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < NL; i++) {
           const x = mid(i), ur = (t - s.ring[i]) / 0.2, ub = t - s.bad[i];
-          if (ur < 1) { const r = Math.round(17 + ur * 6), q = Math.round(7 + ur * 4); ctx.save(); ctx.globalAlpha = 1 - ur; rect(x - r, LINE - q, 2 * r, 1, '#FFF8E7'); rect(x - r, LINE + q, 2 * r, 1, '#FFF8E7'); rect(x - r, LINE - q, 1, 2 * q, '#FFF8E7'); rect(x + r - 1, LINE - q, 1, 2 * q, '#FFF8E7'); ctx.restore(); }
+          if (ur < 1) { const r = Math.round(NW / 2 + 2 + ur * 6), q = Math.round(NH / 2 + 2 + ur * 4); ctx.save(); ctx.globalAlpha = 1 - ur; rect(x - r, LINE - q, 2 * r, 1, '#FFF8E7'); rect(x - r, LINE + q, 2 * r, 1, '#FFF8E7'); rect(x - r, LINE - q, 1, 2 * q, '#FFF8E7'); rect(x + r - 1, LINE - q, 1, 2 * q, '#FFF8E7'); ctx.restore(); }
           if (ub < 0.35) for (let k = -4; k <= 4; k++) { rect(x - 1 + k, LINE + k, 2, 2, '#CC2233'); rect(x - 1 + k, LINE - k, 2, 2, '#CC2233'); }
+        }
+        // the first notes (Kendrick one, Kellyn three; two more after "Ťukni tam, kde to svítí."): a ▼ over the slot of the next one
+        if (s.guide > 0 && !s.over) {
+          const n = notes.find((q) => ours(q) && !q.hit && !q.gone && !q.big && q.at > t - WINDOW);
+          if (n && n.at - t < LEAD + 1.4) arrow(mid(n.lane), LINE - 22 + (pulse > 0.6 ? 1 : 0), '#FFF8E7');
         }
         ctx.save();
         for (const p of s.parts) { ctx.globalAlpha = Math.max(0, 1 - (t - p.at) / p.life); rect(Math.round(p.x) - 1, Math.round(p.y) - 1, 2, 2, p.c); }
         ctx.restore();
+      },
+      // For the bots in the kit (never used by the game): this phone's lanes and its own notes.
+      peek() {
+        return { t: s.t, who, two, lanes: NL, x: [...Array(NL).keys()].map(mid), edges: [...Array(NL + 1).keys()].map(edge), guide: s.guide,
+          notes: notes.map((n, i) => [n.at, n.lane, !!n.hit, !!n.big, i, n.who]).filter((q) => q[5] === who),
+          pick: pick && ours(pick) && !live.picked ? { lane: pick.lane, at: pick.at } : null };
       },
     };
   }
@@ -11753,7 +11806,7 @@
         if (!s.over && st && !drying && s.t - s.idleAt > 5 && !s.stroke) { const want = `${live.step} ${q.pct.toFixed(2)} ${live.trees.length} ${live.lit} ${live.smoke}`; if (!s.hint || s.hintFor !== want) { s.hintFor = want; s.hint = findHint(); } }
         else s.hint = null;
         s.rings = s.rings.filter((r) => s.t - r.at < 0.4);
-        if (s.over && !s.endShown && s.t - s.endAt > 2.6) { s.endShown = true; view.end(true, 'Obraz je hotový!', 'Krásná zimní krajina. Babi Monika ji pověsí na zeď.'); }
+        if (s.over && !s.endShown && s.t - s.endAt > 2.6) { s.endShown = true; const [a, b] = (sc.say && sc.say.won) || ['Obraz je hotový!', 'Krásná zimní krajina. Babi Monika ji pověsí na zeď.']; view.end(true, a, b); }
       },
       draw() {
         const pic = K.picture(sc.bg); if (!pic) return K.background(sc.bg);
