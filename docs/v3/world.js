@@ -107,14 +107,14 @@ window.WORLD = {
     klicbyt: { name: 'Klíč od bytu', lock: 'Byt je zamčený.' },
     visacky: { name: 'Visačky na pódium', lock: 'Na pódium pustí jen s visačkou.' },
     // Ostrov, a story of its own: these open only each other's levels.
-    receptar: { name: 'Dalalin sešit s recepty', lock: 'Co se tu vařilo? Bez sešitu s recepty to nevíte.' },
+    receptar: { name: 'Sešit s recepty', lock: 'Co se tu vařilo? Bez sešitu s recepty to nevíte.' },
     zastera: { name: 'Zástěra', lock: 'Do kuchyně se bez zástěry nechodí!' },
     skipas: { name: 'Skipas na Klínovec', lock: 'Na vlek na Klínovci pustí jen se skipasem.' },
     klicsklep: { name: 'Klíč od sklepa', lock: 'Dveře do sklepa jsou zamčené.' },
     kucharka: { name: 'Kuchařka prababi Marušky', lock: 'Jak se dělají chlebíčky? Chybí kuchařka.' },
     fotka: { name: 'Fotka z tábora', lock: 'Kde byl ten tábor? Bez staré fotky ho nenajdete.' },
     stetec: { name: 'Pradědův štětec', lock: 'Bez štětce se malovat nedá.' },
-    zpevnik: { name: 'Zpěvník prababi Marušky', lock: 'Alan čeká na náměstí. Bez zpěvníku nevíte, co hrát.' },
+    zpevnik: { name: 'Zpěvník', lock: 'Alan čeká na náměstí. Bez zpěvníku nevíte, co hrát.' },
   },
   // People the story only remembers (they speak, or are spoken of, but are not rescued): their names for the lines.
   people: { vaclav: 'Praděda Václav', dalal: 'Prababi Dalal', maruska: 'Prababi Maruška' },
@@ -561,7 +561,7 @@ window.WORLD = {
             ['', 'Byl to skvělý chlap. Dva roky pracoval ve vnitrozemí, získal australské občanství a pak žil v Brisbane.', null, 'photo'],
             ['', 'Na fotce je i jeho malý pejsek Filip. Bydlel s pradědou v jeho posledních letech.', null, 'photo'],
             ['', 'A nějaký čas tu žil i váš druhý praděda, Georges.', null, 'photo'],
-            ['', 'Dnes se po stopách pradědy Václava vydali dva cestovatelé. Chtěli vidět místa, kde kdysi žil.', null, 'travellers'],
+            ['', 'Kvůli pradědovi Václavovi jsou dnes v Austrálii dva cestovatelé.', null, 'travellers'],
             ['', 'Na pláži Bondi vyplavilo moře láhev se vzkazem. Papír je roztrhaný a vítr rozfoukal kousky po celé pláži.'], ['hero', 'Posbíráme je! A až přijde vlna, vylezeme nahoru.'],
             ['', ['Kousek vzkazu je na velkém kameni. Tam vylezete jen spolu: jeden druhému na hlavu, nahoře podá ruku.', 'Kousek vzkazu je na velkém kameni. Vylez tam po bedně.']]] },
         // Byron Bay: the bulge of the east coast north of Sydney, the easternmost point of the mainland
@@ -603,7 +603,7 @@ window.WORLD = {
           // while the shark drags it back at `drain` taps a second now and then. green: where the needle sends a buoy into the ring (land.x ± land.w).
           rescue: { hits: 4, lives: [4, 3], swing: [0.5, 0.95], lunge: [8, 11], pull: 36, seconds: 24, drain: 3, land: { x: 92, y: 140, w: 18 }, green: [0.18, 0.44], jetty: 206 },
           talk: [['', 'Támhle někdo mává! Na skále uprostřed moře, a kolem krouží žralok.'], ['hero', 'Hodíme jim záchranné kruhy!']] },
-        // After the rescue: Sami is an architect, and his house in Sydney is waiting to be built.
+        // After the rescue: Sami is an architect, and the building he designed in Sydney is waiting to be built.
         { id: 'australia-sydney', name: 'Sydney', at: [98, 228], label: 'left', bg: 'australia-sydney', play: 'tower', music: 'crane', code: 'JERAB', thing: { id: 'seznam', at: [16, 134] }, cast: ['sami', 'zofia'],
           // 14 storeys on the lobby (two: 16), the last one the crown; the higher, the harder (room.js: course.sway, course.slack).
           // `stack`: where the storeys wait on the ground, to be picked up one by one (clear of the picture's edge);
@@ -751,7 +751,7 @@ window.WORLD = {
         // him baklava: he stays `eat` s longer. Having taken a piece he is away `away` s; after `most` pieces he goes home,
         // and once `cap` pieces are taken in all every official does, at least `gap` s apart. With two, Kendrick may serve
         // too once Kellyn has served nothing for `idle` s. They never cost a heart, so the level always ends. `say.won`:
-        // the card for the win. Dalal's recipes lie on the kitchen window sill.
+        // the card for the win. A recipe notebook lies on the kitchen window sill.
         { id: 'jachymov-pergola', name: 'Pergola', at: [84, 102], label: 'right', bg: 'jachymov-hotel', play: 'tower', music: 'crane', code: 'PERGOLA', thing: { id: 'receptar', at: [62, 104] },
           cast: ['fadi', 'kladis'], ground: 246,
           tower: { need: 10, slack: 16, stack: 24, check: 5,
@@ -770,16 +770,16 @@ window.WORLD = {
               'Klepni na úředníka a dostane kávu. Až si sedne, klepni na něj znovu: dostane baklavu a chvíli si posedí.']],
             ['fadi', 'Káva ho zastaví, baklava ho usadí!'],
             ['hero', 'Jdeme stavět!']] },
-        // Prababi Dalal's recipes, one dish after another (play 'kitchen', mode 'learn'), with prateta Kladis reading from
-        // her notebook. It opens with a short film of Dalal in her kitchen, in old-photo colours ('dalal', game.js).
+        // Prababi Dalal's Lebanese dishes, one after another (play 'kitchen', mode 'learn'), with prateta Kladis reading from
+        // a recipe notebook. It opens with a short film of Dalal in her kitchen, in old-photo colours ('dalal', game.js).
         // TODO: the user will send two or three sentences of Dalal's story; they replace the two film lines below, which
         // say only what is known so far.
         { id: 'jachymov-dalal', name: 'Dalalina kuchyně', at: [62, 92], label: 'left', bg: 'jachymov-kitchen', play: 'kitchen', code: 'TABULE', thing: { id: 'zastera', win: true }, cast: ['kladis'],
-          kitchen: { mode: 'learn', dishes: ['hummus', 'chleb', 'ryzesmasem', 'fattus'], free: 2, jars: ['sumak', 'skorice', 'sul'], book: { acc: 'sešit prababi Dalal', from: 'ze sešitu prababi Dalal' } },
-          say: { won: ['Hostina!', 'Uvařili jste čtyři jídla ze sešitu prababi Dalal.'] },
+          kitchen: { mode: 'learn', dishes: ['hummus', 'chleb', 'ryzesmasem', 'fattus'], free: 2, jars: ['sumak', 'skorice', 'sul'], book: { acc: 'sešit s recepty', from: 'ze sešitu' } },
+          say: { won: ['Hostina!', 'Uvařili jste čtyři libanonská jídla.'] },
           talk: [['', 'Prababi Dalal vařila v malém rodinném hotelu tady v Jáchymově.', 'dalal', 'dalal'],
             ['', 'Vařila libanonská jídla. Bydlela tu s prastrýcem Fadim a pratetou Kladis.', 'dalal', 'dalal'],
-            ['kladis', 'Tohle je sešit s recepty prababi Dalal. Uvaříme podle něj čtyři její jídla!'],
+            ['kladis', 'Tohle je sešit s recepty. Uvaříme podle něj čtyři libanonská jídla!'],
             ['kladis', ['Co do jídla patří, je na poličce. Každý z vás vidí jen půlku, tak si to řekněte!', 'Co do jídla patří, je na poličce. Vyber to správné!']],
             ['kladis', ['Pak každý dělá svou práci: Kendrick vlevo, Kellyn vpravo. Kdo má hotovo, pomůže!', 'Pak uvaříš celé jídlo krok za krokem. Prstem ti ukážu jak.']]] },
         // The hotel full of guests (mode 'serve'): their orders come in from the restaurant (the bar built like a ship's
@@ -951,7 +951,7 @@ window.WORLD = {
             ['monika', 'Pěkně pomalu, vrstvu po vrstvě. Nikam nespěcháme.'],
             ['', ['Táhněte prstem po plátně. Kde se vaše barvy potkají, samy se smíchají.', 'Táhni prstem po plátně. Barvy se samy smíchají.']]] },
         // Christmas evening on the square in Ostrov: the band plays a carol (play 'drums', as at Strahov), and then the
-        // place ends with the finale at Babi Monika's. Opened by prababi Maruška's zpěvník, won at Malování.
+        // place ends with the finale at Babi Monika's. Opened by the zpěvník, won at Malování.
         { id: 'vaclav-koncert', name: 'Vánoční koncert', at: [102, 152], label: 'right', bg: 'ostrov-concert', play: 'drums', code: 'KOLEDA', pickup: 'drumstick', cast: ['alan', 'monika'],
           drums: { pass: 0.55, passKel: 0.5, lanes: { ken: 5, kel: 3 }, crowd: ['monika', 'fadi', 'kladis'], winter: true, song: {   // a little easier than Strahov: the carol is denser
             // "Půjdem spolu do Betléma", a Czech carol (traditional, public domain), in G major. The guitar plays the tune
@@ -1039,7 +1039,7 @@ window.WORLD = {
           talk: [['', 'Večer na náměstí v Ostrově. Svítí velký vánoční strom a padá sníh.'],
             ['alan', ['Veselé Vánoce, parťáci! Mám tu koncert, a zase bez kapely!', 'Veselé Vánoce! Mám tu koncert, a zase bez kapely!']],
             ['hero', ['My jsme tvoje kapela!', 'Já budu tvoje kapela!']],
-            ['monika', 'Tuhle koledu zpívala prababi Maruška každé Vánoce. Je v jejím zpěvníku.'],
+            ['monika', 'Ve zpěvníku je krásná koleda. Zahrajte nám ji!'],
             ['alan', 'Bubny nechte mně. Kendricku, ty vezmi kytaru. Kellyn, ty basu!'],
             ['alan', ['Naše koleda se jmenuje Půjdem spolu do Betléma. Hrajte noty, až dojedou na čáru. Raz, dva, tři, čtyři!', 'Naše koleda se jmenuje Půjdem spolu do Betléma. Hraj noty, až dojedou na čáru. Raz, dva, tři, čtyři!']]] },
       ],
