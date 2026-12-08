@@ -45,14 +45,16 @@
 //   flat    moving in: drag the furniture from the heap to its silhouette in the rooms, tap a piece to turn it round,
 //           before the sun goes down in the windows (Byt), or before the vánočka upstairs burns (`clock: 'oven'`, Sklep).
 //           `light`: the light is on a timer switch; in the dark nothing new can be taken up
-//   kitchen cooking from the great-grandmothers' recipes (`kitchen`, with the dishes in `cookbook` below). mode 'learn':
+//   kitchen cooking the great-grandmothers' dishes (`kitchen`, with the dishes in `cookbook` below). mode 'learn':
 //           one dish after another, seen close up: read its card, pick what goes in from the shelf (with two, each sees
 //           half of the shelf, so they have to tell each other), then cook it step by step as the recipe goes: chop,
 //           pound, stir, roll, tear, squeeze, peel, knead, slice, spread, sprinkle from the right jar, carry, pour to the
 //           line, fry pieces and turn them, take things out of the pot, pan or oven while the bar is green, lay a
 //           chlebíček's toppings. With two a step is for both, or each has a job of their own at the same time in their
 //           own close-up (Kendrick left, Kellyn right), and whoever is done may help. Never lost.
-//           `book`: the recipes they cook from, as the grown-up says it: "Otevřeme <acc>!", "Další recept <from>.".
+//           `book`: what the grown-up says before the first dish and before each next one: `open` and `next` (both);
+//           or, for a cookbook, `acc` and `from` in "Otevřeme <acc>!", "Další recept <from>.". Only a kitchen with
+//           a cookbook shows the grown-up holding it open at the card.
 //           `free`: mistakes that still earn three stars (default 1); `jars`: the three spice jars on the counter.
 //           mode 'serve': a busy kitchen, orders hang at the top; take food from a crate, carry it from station to
 //           station (the hands do the work while one stands there, Pracuj held makes it quicker; pot, pan and oven
@@ -107,7 +109,7 @@ window.WORLD = {
     klicbyt: { name: 'Klíč od bytu', lock: 'Byt je zamčený.' },
     visacky: { name: 'Visačky na pódium', lock: 'Na pódium pustí jen s visačkou.' },
     // Ostrov, a story of its own: these open only each other's levels.
-    receptar: { name: 'Sešit s recepty', lock: 'Co se tu vařilo? Bez sešitu s recepty to nevíte.' },
+    receptar: { name: 'Pytlík cizrny', lock: 'Bez cizrny hummus neuděláte.' },   // the id stays 'receptar' so old saves still have it
     zastera: { name: 'Zástěra', lock: 'Do kuchyně se bez zástěry nechodí!' },
     skipas: { name: 'Skipas na Klínovec', lock: 'Na vlek na Klínovci pustí jen se skipasem.' },
     klicsklep: { name: 'Klíč od sklepa', lock: 'Dveře do sklepa jsou zamčené.' },
@@ -118,7 +120,7 @@ window.WORLD = {
   },
   // People the story only remembers (they speak, or are spoken of, but are not rescued): their names for the lines.
   people: { vaclav: 'Praděda Václav', dalal: 'Prababi Dalal', maruska: 'Prababi Maruška' },
-  // The recipes of both kitchens (play 'kitchen'): prababi Dalal's Lebanese ones and prababi Maruška's Czech ones.
+  // The dishes of both kitchens (play 'kitchen'): prababi Dalal's Lebanese ones and prababi Maruška's Czech ones.
   // `food`: what lies on a shelf or in a crate. Until there is a picture of it (a pose of the same name on a 'food'
   // sheet), it is drawn from `look`: [colour, shape], the shapes being round, pile, tomato, berry, lemon, leaf, long,
   // jar, bag, block, drop, flat, dough, meat, fish, bottle, bowl, loaf, disc, wedge, chive, bear, cone. `short`: a
@@ -751,7 +753,7 @@ window.WORLD = {
         // him baklava: he stays `eat` s longer. Having taken a piece he is away `away` s; after `most` pieces he goes home,
         // and once `cap` pieces are taken in all every official does, at least `gap` s apart. With two, Kendrick may serve
         // too once Kellyn has served nothing for `idle` s. They never cost a heart, so the level always ends. `say.won`:
-        // the card for the win. A recipe notebook lies on the kitchen window sill.
+        // the card for the win. A little sack of chickpeas lies on the kitchen window sill.
         { id: 'jachymov-pergola', name: 'Pergola', at: [84, 102], label: 'right', bg: 'jachymov-hotel', play: 'tower', music: 'crane', code: 'PERGOLA', thing: { id: 'receptar', at: [62, 104] },
           cast: ['fadi', 'kladis'], ground: 246,
           tower: { need: 10, slack: 16, stack: 24, check: 5,
@@ -770,16 +772,16 @@ window.WORLD = {
               'Klepni na úředníka a dostane kávu. Až si sedne, klepni na něj znovu: dostane baklavu a chvíli si posedí.']],
             ['fadi', 'Káva ho zastaví, baklava ho usadí!'],
             ['hero', 'Jdeme stavět!']] },
-        // Prababi Dalal's Lebanese dishes, one after another (play 'kitchen', mode 'learn'), with prateta Kladis reading from
-        // a recipe notebook. It opens with a short film of Dalal in her kitchen, in old-photo colours ('dalal', game.js).
+        // Prababi Dalal's Lebanese dishes, one after another (play 'kitchen', mode 'learn'), with prateta Kladis showing
+        // how. It opens with a short film of Dalal in her kitchen, in old-photo colours ('dalal', game.js).
         // TODO: the user will send two or three sentences of Dalal's story; they replace the two film lines below, which
         // say only what is known so far.
         { id: 'jachymov-dalal', name: 'Dalalina kuchyně', at: [62, 92], label: 'left', bg: 'jachymov-kitchen', play: 'kitchen', code: 'TABULE', thing: { id: 'zastera', win: true }, cast: ['kladis'],
-          kitchen: { mode: 'learn', dishes: ['hummus', 'chleb', 'ryzesmasem', 'fattus'], free: 2, jars: ['sumak', 'skorice', 'sul'], book: { acc: 'sešit s recepty', from: 'ze sešitu' } },
+          kitchen: { mode: 'learn', dishes: ['hummus', 'chleb', 'ryzesmasem', 'fattus'], free: 2, jars: ['sumak', 'skorice', 'sul'], book: { open: 'Uvaříme první jídlo!', next: 'A teď další jídlo!' } },
           say: { won: ['Hostina!', 'Uvařili jste čtyři libanonská jídla.'] },
           talk: [['', 'Prababi Dalal vařila v malém rodinném hotelu tady v Jáchymově.', 'dalal', 'dalal'],
             ['', 'Vařila libanonská jídla. Bydlela tu s prastrýcem Fadim a pratetou Kladis.', 'dalal', 'dalal'],
-            ['kladis', 'Tohle je sešit s recepty. Uvaříme podle něj čtyři libanonská jídla!'],
+            ['kladis', 'Díky za cizrnu! Uvaříme spolu čtyři libanonská jídla!'],
             ['kladis', ['Co do jídla patří, je na poličce. Každý z vás vidí jen půlku, tak si to řekněte!', 'Co do jídla patří, je na poličce. Vyber to správné!']],
             ['kladis', ['Pak každý dělá svou práci: Kendrick vlevo, Kellyn vpravo. Kdo má hotovo, pomůže!', 'Pak uvaříš celé jídlo krok za krokem. Prstem ti ukážu jak.']]] },
         // The hotel full of guests (mode 'serve'): their orders come in from the restaurant (the bar built like a ship's
@@ -799,7 +801,7 @@ window.WORLD = {
               { k: 'pot', x: 176, y: 128 }, { k: 'pan', x: 176, y: 160 }, { k: 'oven', x: 176, y: 196 },
               { k: 'pound', x: 18, y: 192 }, { k: 'board', x: 40, y: 192 }, { k: 'bowl', x: 62, y: 192 }, { k: 'roll', x: 84, y: 192 },
               { k: 'counter', x: 106, y: 192 }, { k: 'counter', x: 128, y: 192 }] },
-          say: { won: ['Všichni se najedli!', 'Takovou hostinu hotel dlouho neviděl.'] },
+          say: { won: ['Všichni se najedli!', 'Hosté odcházejí spokojení.'] },
           talk: [['', 'Hotel je plný hostů a všichni mají hlad!'], ['kladis', 'Co si hosté objednali, visí nahoře. Hotové jídlo dejte na okénko.'],
             ['fadi', 'Hosté čekají! Rychle, rychle!'],
             ['', ['Kellyn bere věci z beden a připravuje je. Kendrick hlídá sporák a nosí na okénko.', 'Ber věci z beden, připrav je a nos hotové na okénko.']]] },

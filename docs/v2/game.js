@@ -6935,9 +6935,9 @@
     };
   }
 
-  // ---- the kitchen (play 'kitchen'): cooking from the great-grandmothers' recipes ----
+  // ---- the kitchen (play 'kitchen'): cooking the great-grandmothers' dishes ----
   // Prababi Dalal's in Jáchymov and prababi Maruška's in Ostrov (WORLD.cookbook). Learning, one dish at a time with a
-  // grown-up reading out the recipe (KitchenLearn), and a busy kitchen full of orders (KitchenServe); the rules are the
+  // grown-up showing how (KitchenLearn), and a busy kitchen full of orders (KitchenServe); the rules are the
   // room's (Room.kitchen). The food, the dishes and the stations have no pictures yet: they are drawn here, pixel by
   // pixel, in the colours the cookbook gives them.
   const BOOK = WORLD.cookbook, K8 = Room.kitchen;
@@ -7155,7 +7155,7 @@
     K.background(bg);
     if (kind === 'dalal') {                                                          // she comes to the counter and cooks: the pot steams
       const e = Math.min(1, u / 1.6), x = Math.round(206 - 96 * (1 - (1 - e) * (1 - e)));
-      if (K.sprites.dalal) K.figure('dalal', x, 226 - (e < 1 ? Math.round(Math.abs(Math.sin(u * 8))) : 0), e < 1 ? 'walk' : Math.floor(u / 1.4) % 2 ? 'act' : 'three', t, true);
+      if (K.sprites.dalal) K.figure('dalal', x, 226 - (e < 1 ? Math.round(Math.abs(Math.sin(u * 8))) : 0), e < 1 ? 'walk' : Math.floor(u / 1.4) % 2 ? 'side' : 'three', t, true);   // at the pot, turning to it and back (never 'act': it holds a paper)
       ctx.drawImage(img, 0, 198, W, 42, 0, 198, W, 42);                              // the counter in front of her
       const px = 70; rect(px - 10, 186, 20, 12, INK); rect(px - 9, 187, 18, 10, '#55545C'); rect(px - 11, 186, 22, 2, INK); rect(px - 8, 187, 16, 1, '#E2C27A');
       for (let k = 0; k < 4; k++) { const v = (u * 0.7 + k / 4) % 1; rect(px - 4 + Math.round(Math.sin(u * 2 + k * 1.7) * 3) + k * 2, 182 - v * 34, 2, 2, `rgba(255,248,231,${0.8 * (1 - v)})`); }
@@ -7200,7 +7200,8 @@
   // (taps on the board), pounding (in the mortar), stirring (circles in the bowl), rolling (strokes on the pastry
   // board); into the pot, pan or oven: out with a tap (or Ven!) while the bar is green. A chlebíček's toppings and the
   // crumbing bowls stay at the counter, tapped in order. Each dish made goes onto the table at the front. The grown-up
-  // of the place stands behind the counter with the recipes and says what to do; the recipe on the wall shows the steps.
+  // of the place stands behind the counter and says what to do (with the cookbook, where the level has one); the
+  // picture card on the wall shows the steps.
   function KitchenLearn(sc, place, sn) {
     const cfg = sc.kitchen, who = me(), teacher = (sc.cast || [])[0];
     const TOP = 198, SHELF = 66, TX = 84, TY = TOP, FEET = 226;          // the counter's top edge, the shelf's, the middle of the counter, where they stand behind it
@@ -7954,7 +7955,7 @@
       const btn = card.querySelector('button');
       btn.addEventListener('click', () => { if (btn.disabled || live.paused || s.over) return; beep(520, 660); s.okSent = Date.now(); Net.send({ type: 'ev', e: 'ok', d: live.dish }); cardState(); });
       s.card = card; s.okSent = 0; cardState(); beep(660, 880);
-      say(live.resumed && !s.cards ? 'Pokračujeme tam, kde jsme skončili!' : live.dish ? `Další recept ${cfg.book.from}.` : `Otevřeme ${cfg.book.acc}!`);
+      say(live.resumed && !s.cards ? 'Pokračujeme tam, kde jsme skončili!' : live.dish ? cfg.book.next || `Další recept ${cfg.book.from}.` : cfg.book.open || `Otevřeme ${cfg.book.acc}!`);
       s.cards++;
     }
     // Waiting for the other one only while the room says this one's Dál is in (or it has only just been sent): a tap
@@ -8200,9 +8201,9 @@
       draw() {
         K.background(sc.bg, 0, place.look);
         const L = learn(), st8 = live.stage, img = K.picture(sc.bg);
-        // the recipe, pinned on the wall: what goes in, ticked off as it does; during the work, its steps
+        // the picture card pinned on the wall: what goes in, ticked off as it does; during the work, its steps
         const rx = 156, ry = 30;
-        rect(rx - 1, ry - 1, 34, 64, INK); rect(rx, ry, 32, 62, '#FFF8E7'); for (let y = ry + 8; y < ry + 60; y += 6) rect(rx + 2, y, 28, 1, '#E8DCC0');
+        rect(rx - 1, ry - 1, 34, 64, INK); rect(rx, ry, 32, 62, '#FFF8E7'); if (cfg.book.acc) for (let y = ry + 8; y < ry + 60; y += 6) rect(rx + 2, y, 28, 1, '#E8DCC0');
         rect(rx + 14, ry - 3, 4, 4, '#CC2233');
         if (st8 === 'card' || st8 === 'pick') L.with.forEach((f, i) => { const y = ry + 12 + i * 16; kFood(f, rx + 11, y); if (live.in.includes(f)) { rect(rx + 22, y - 1, 2, 2, '#1FA463'); rect(rx + 24, y + 1, 2, 2, '#1FA463'); rect(rx + 26, y - 3, 2, 4, '#1FA463'); rect(rx + 28, y - 5, 2, 2, '#1FA463'); } });
         else strip(rx, ry);
@@ -8217,9 +8218,10 @@
             kFood(q.food, q.x + shake, q.y, 2);
           });
         }
-        // the grown-up with the recipes, and the two of them, behind the counter (which is drawn again in front of them)
+        // the grown-up (at the card holding the cookbook, where the level has one), and the two of them, behind the
+        // counter (which is drawn again in front of them)
         const hop = working() && !counter() ? 2 : 5;                                   // under the panels her raised hands keep clear of them
-        if (teacher && K.sprites[teacher]) K.figure(teacher, 170, FEET + 2 - (s.t - s.joy < 0.5 ? Math.round(Math.sin(((s.t - s.joy) / 0.5) * Math.PI) * hop) : 0), s.t - s.joy < 0.5 ? 'joy' : st8 === 'card' ? 'act' : 'three', s.t, true);
+        if (teacher && K.sprites[teacher]) K.figure(teacher, 170, FEET + 2 - (s.t - s.joy < 0.5 ? Math.round(Math.sin(((s.t - s.joy) / 0.5) * Math.PI) * hop) : 0), s.t - s.joy < 0.5 ? 'joy' : st8 === 'card' ? (cfg.book.acc ? 'act' : 'front') : 'three', s.t, true);
         const busy = (w) => working() && cur().some((d, p) => (!live.two || d.by === w || d.by === 'both') && d.rule !== 'rest' && stOf(p) && !stOf(p).done);   // they have a step open: they point at it
         const kid = (w, lag) => {
           const x = spot(w), u = s.t - s.press[w], flip = x > TX;
