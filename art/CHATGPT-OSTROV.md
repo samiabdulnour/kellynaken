@@ -271,7 +271,7 @@ Each level hides one of these, and it opens the next level.
 ```text
 P34, small treasures to find, for an adventure game. Landscape, 3:2 (1536x1024). Magenta background.
 
-Eight separate small objects in two rows of four, each with clear magenta space around it, drawn large and simple, seen from the front. Top row: an old notebook of handwritten recipes with a dark green cloth cover and a ribbon bookmark; a cooking apron with a pattern of little red flowers, folded; a ski pass on a blue lanyard, with no writing; a big old iron key tied with a red ribbon. Bottom row: a thick old cookbook with a red-and-white checked cover, a little worn; an old summer photograph with a white border and faded warm colours, showing tents in a meadow; an old paintbrush with blue and white paint on its bristles; a small framed painting of a snowy mountain.
+Eight separate small objects in two rows of four, each with clear magenta space around it, drawn large and simple, seen from the front. Top row: a small cloth sack of dried chickpeas, tied at the top with string, with a few chickpeas beside it; a cooking apron with a pattern of little red flowers, folded; a ski pass on a blue lanyard, with no writing; a big old iron key tied with a red ribbon. Bottom row: a thick old cookbook with a red-and-white checked cover, a little worn; an old summer photograph with a white border and faded warm colours, showing tents in a meadow; an old paintbrush with blue and white paint on its bristles; a small framed painting of a snowy mountain.
 
 Same pixel-art style and palette as set up. No text, no letters on any of them.
 ```

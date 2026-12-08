@@ -1,7 +1,7 @@
 """Stand-in pictures for the kitchen levels (play 'kitchen'), in the game's colours (game/assets/bg/, 192 x 288 each),
 until drawn ones come. The stations, the food and the people are drawn by the game itself; these are the rooms.
 
-    jachymov-kitchen     prababi Dalal's kitchen in the hotel in Jáchymov (learning her recipes): blue and white tiles,
+    jachymov-kitchen     prababi Dalal's kitchen in the hotel in Jáchymov (learning her dishes): blue and white tiles,
                          copper pans, a window onto the snowy spruce hill, the shelf for what goes in, the counter,
                          and the table at the front for everything cooked.
     maruska-kitchen      prababi Maruška's kitchen in Ostrov: green walls, a window with checked curtains, a wall clock,
